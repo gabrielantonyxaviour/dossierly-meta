@@ -74,14 +74,18 @@ export async function callback(env: ConnectionsEnv, accountId: string, req: Requ
   await retirePrevious(env, accountId);
   return intent.return_path;
 }
-export async function disconnect(env: ConnectionsEnv, accountId: string, category: Category) {
-  const row = await rowFor(env, accountId, category); if (!row) return { ok: true };
+export async function disconnectRemote(env: ConnectionsEnv, accountId: string,
+  row: Pick<AccountRow, "broker_id" | "provider" | "auth_config_id">, revoke = true) {
   // Do not delete a remote row until its ownership has been established, even if it is revoked.
   const remote = z.object({ id: z.string(), user_id: z.string(), toolkit: z.object({ slug: z.string() }), auth_config: z.object({ id: z.string() }) })
     .parse(await broker(env, `connected_accounts/${encodeURIComponent(row.broker_id)}`));
   if (remote.id !== row.broker_id || remote.user_id !== brokerUser(accountId) || remote.toolkit.slug !== toolkit(row.provider) || remote.auth_config.id !== row.auth_config_id) throw new ApiError(409, "This connection cannot be changed.", "connection_reconnect");
+  if (revoke) await broker(env, `connected_accounts/${encodeURIComponent(row.broker_id)}`, undefined, "DELETE");
+}
+export async function disconnect(env: ConnectionsEnv, accountId: string, category: Category) {
+  const row = await rowFor(env, accountId, category); if (!row) return { ok: true };
   const other = await rowFor(env, accountId, category === "mail" ? "calendar" : "mail");
-  if (other?.broker_id !== row.broker_id) await broker(env, `connected_accounts/${encodeURIComponent(row.broker_id)}`, undefined, "DELETE");
+  await disconnectRemote(env, accountId, row, other?.broker_id !== row.broker_id);
   await env.DB.prepare("DELETE FROM connection_accounts WHERE account_id = ? AND category = ? AND broker_id = ?").bind(accountId, category, row.broker_id).run();
   return { ok: true, providerRevocationRequired: other?.broker_id !== row.broker_id };
 }

@@ -40,6 +40,20 @@ async function claimFromPool(env: InboundEnv, accountId: string, now: number): P
 
 const nextLocal = (env: InboundEnv, accountId: string, now: number) => (pooled(env) ? claimFromPool(env, accountId, now) : Promise.resolve(generateLocalPart()));
 
+/** Retire live, rotated and orphaned pool claims permanently; never return a claim to the free pool. */
+export async function retireAccountAddress(env: InboundEnv, accountId: string, now = Date.now()) {
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO inbound_retired (local_part, account_id, retired_at)
+      SELECT local_part, account_id, ? FROM inbound_addresses WHERE account_id = ?`)
+      .bind(now, accountId),
+    env.DB.prepare(`INSERT OR IGNORE INTO inbound_retired (local_part, account_id, retired_at)
+      SELECT local_part, claimed_by, ? FROM inbound_pool WHERE claimed_by = ?`)
+      .bind(now, accountId),
+    env.DB.prepare("DELETE FROM inbound_pool WHERE claimed_by = ?").bind(accountId),
+    env.DB.prepare("DELETE FROM inbound_addresses WHERE account_id = ?").bind(accountId),
+  ]);
+}
+
 /** Insert a fresh unique local part; the UNIQUE index decides collisions, never a read-then-write. */
 async function insertUnique(env: InboundEnv, accountId: string, now: number): Promise<string> {
   for (let i = 0; i < 5; i++) {

@@ -1,6 +1,7 @@
 /** In-memory stand-ins so `next dev` and vitest work without wrangler. D1 runs on node:sqlite. */
 import type { D1Like, D1Prepared, DONamespaceLike, Env, KVLike, R2Like } from "./env";
 import { handleUserRequest, UserState } from "./userstate";
+import { DELETE_ALL_PATH, handleDeleteAll } from "./do-delete";
 
 type Sqlite = { DatabaseSync: new (path: string) => SqliteDb };
 type SqliteDb = {
@@ -64,6 +65,11 @@ function localDb(): D1Like {
 function localKv(): KVLike {
   const m = new Map<string, { v: string; exp: number | null }>();
   return {
+    async list({ prefix, cursor }) {
+      const keys = [...m.keys()].filter(k => k.startsWith(prefix) && (!cursor || k > cursor)).sort();
+      const page = keys.slice(0, 1000);
+      return { keys: page.map(name => ({ name })), list_complete: keys.length <= 1000, cursor: page.at(-1) };
+    },
     async get(k) {
       const e = m.get(k);
       if (!e) return null;
@@ -82,6 +88,11 @@ function localKv(): KVLike {
 function localR2(): R2Like {
   const m = new Map<string, Uint8Array>();
   return {
+    async list({ prefix, cursor }) {
+      const keys = [...m.keys()].filter(k => k.startsWith(prefix) && (!cursor || k > cursor)).sort();
+      const page = keys.slice(0, 1000);
+      return { objects: page.map(key => ({ key })), truncated: keys.length > 1000, cursor: page.at(-1) };
+    },
     async put(k, v) {
       m.set(k, typeof v === "string" ? new TextEncoder().encode(v) : new Uint8Array(v as ArrayBuffer));
     },
@@ -90,18 +101,22 @@ function localR2(): R2Like {
       return b ? { arrayBuffer: async () => b.slice().buffer as ArrayBuffer } : null;
     },
     async delete(k) {
-      m.delete(k);
+      for (const key of Array.isArray(k) ? k : [k]) m.delete(key);
     },
   };
 }
 
-function localDo(): DONamespaceLike {
+function localDo(secret: () => string): DONamespaceLike {
   const states = new Map<string, UserState>();
   return {
     idFromName: (n) => n,
     get: (id) => ({
       async fetch(input, init) {
         const key = String(id);
+        const req = new Request(input, init);
+        if (new URL(req.url).pathname === DELETE_ALL_PATH) {
+          return handleDeleteAll(req, { BRIDGE_SECRET: secret() }, async () => { states.delete(key); });
+        }
         let s = states.get(key);
         if (!s) {
           const data = new Map<string, unknown>();
@@ -112,7 +127,7 @@ function localDo(): DONamespaceLike {
           });
           states.set(key, s);
         }
-        return handleUserRequest(s, new Request(input, init));
+        return handleUserRequest(s, req);
       },
     }),
   };
@@ -124,11 +139,11 @@ export function localEnv(): Env {
   const g = globalThis as Globals;
   if (g.__settlaLocalEnv) return g.__settlaLocalEnv;
   const e = process.env;
-  g.__settlaLocalEnv = {
+  const local: Env = {
     DB: localDb(),
     CACHE: localKv(),
     BLOBS: localR2(),
-    USER_DO: localDo(),
+    USER_DO: localDo(() => local.BRIDGE_SECRET),
     MODEL_API_KEY: e.MODEL_API_KEY ?? "",
     ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY ?? "",
     META_USER_CONTENT: e.META_USER_CONTENT ?? "",
@@ -160,7 +175,8 @@ export function localEnv(): Env {
     APP_ENV: "local",
     MODELS_DISABLED: e.MODELS_DISABLED ?? "",
   };
-  return g.__settlaLocalEnv;
+  g.__settlaLocalEnv = local;
+  return local;
 }
 
 /** Fresh isolated stubs for tests. */
@@ -168,6 +184,7 @@ export function freshLocalEnv(overrides: Partial<Env> = {}): Env {
   const g = globalThis as Globals;
   delete g.__settlaLocalEnv;
   const env = { ...localEnv(), ...overrides };
+  if (!overrides.USER_DO) env.USER_DO = localDo(() => env.BRIDGE_SECRET);
   delete g.__settlaLocalEnv;
   return env;
 }

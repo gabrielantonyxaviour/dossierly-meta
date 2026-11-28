@@ -1,4 +1,5 @@
-import { getEnv, type DOStubLike } from "@/lib/server/env";
+import { getEnv, type Env, type DOStubLike } from "@/lib/server/env";
+import { DELETE_ALL_PATH, deleteAllFromStub, handleDeleteAll } from "@/lib/server/do-delete";
 import { handleCaseRequest } from "./handler";
 import { memorySql } from "./memory-sql";
 import { CaseStore } from "./store";
@@ -13,15 +14,24 @@ export class CaseClientError extends Error {
 const dev = globalThis as unknown as { __caseDev?: Map<string, CaseStore> };
 
 /** Stub for a user's CaseDO. Without the CASE_DO binding, non-production falls back to in-process memory. */
-function stubFor(userId: string): DOStubLike {
-  const env = getEnv() as unknown as { CASE_DO?: { idFromName(n: string): unknown; get(id: unknown): DOStubLike }; APP_ENV?: string };
+function stubFor(userId: string, env: Env = getEnv()): DOStubLike {
   if (env.CASE_DO) return env.CASE_DO.get(env.CASE_DO.idFromName(userId));
   if (env.APP_ENV === "production") throw new CaseClientError(503, "Case storage is unavailable", "case_unavailable");
   const stores = (dev.__caseDev ??= new Map());
   let store = stores.get(userId);
   if (!store) stores.set(userId, (store = new CaseStore(memorySql())));
   const s = store;
-  return { fetch: (input, init) => handleCaseRequest(s, new Request(input, init)) };
+  return { fetch: (input, init) => {
+    const req = new Request(input, init);
+    if (new URL(req.url).pathname === DELETE_ALL_PATH) {
+      return handleDeleteAll(req, env, async () => { stores.delete(userId); });
+    }
+    return handleCaseRequest(s, req);
+  } };
+}
+
+export async function deleteCaseData(env: Env, userId: string): Promise<void> {
+  await deleteAllFromStub(env, stubFor(userId, env), "case");
 }
 
 export interface CaseClient {

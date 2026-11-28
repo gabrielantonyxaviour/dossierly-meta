@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleUserRequest, UserState } from "../src/lib/server/userstate";
+import { DELETE_ALL_PATH, handleDeleteAll } from "../src/lib/server/do-delete";
 
 /** One per user: rate limits, entitlement cache, deadline alarms ({date, label} only). */
 export class UserDO extends DurableObject<Record<string, unknown>> {
@@ -15,6 +16,13 @@ export class UserDO extends DurableObject<Record<string, unknown>> {
   }
 
   fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === DELETE_ALL_PATH) {
+      return handleDeleteAll(request, { BRIDGE_SECRET: String(this.env.BRIDGE_SECRET ?? "") }, () =>
+        this.ctx.blockConcurrencyWhile(async () => {
+          await this.ctx.storage.deleteAlarm();
+          await this.ctx.storage.deleteAll();
+        }));
+    }
     return handleUserRequest(this.state, request);
   }
 

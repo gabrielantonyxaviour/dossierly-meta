@@ -104,6 +104,7 @@ export async function createAccountUser(env: Env, userId: string, kind: "passkey
 export async function accountFromCookie(raw: string | null | undefined, env: Env): Promise<UserState | null> {
   const id = await userIdFromCookieHeader(raw, env);
   if (!id || id === SAMPLE_USER_ID) return null;
+  if (await env.DB.prepare("SELECT 1 FROM account_deletions WHERE account_id = ?").bind(id).first()) return null;
   const state = await loadUserState(env, id);
   return state && state.accountKind ? state : null;
 }

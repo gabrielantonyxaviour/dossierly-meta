@@ -56,7 +56,7 @@ async function grantEntitlement(env: Env, p: Purchase, now: number): Promise<voi
     .bind(randomId("ent", 9), p.user_id, p.id, p.plan, cfg.people, start, addMonths(start, cfg.months)).run();
 }
 
-async function onPaymentSucceeded(env: Env, d: DodoEvent["data"], now: number): Promise<string> {
+async function onPaymentSucceeded(env: Env, d: DodoEvent["data"], now: number, webhookId: string): Promise<string> {
   const p = await findPurchase(env, d);
   if (!p) return "unknown_purchase";
   if (p.status === "refunded") return "already_refunded";
@@ -67,12 +67,30 @@ async function onPaymentSucceeded(env: Env, d: DodoEvent["data"], now: number): 
   const moved = await env.DB.prepare("UPDATE purchases SET status = 'succeeded', paid_at = ?, dodo_payment_id = COALESCE(dodo_payment_id, ?) WHERE id = ? AND status IN ('pending','expired','failed')")
     .bind(now, d.payment_id ?? null, p.id).run();
   if (!moved.meta?.changes && p.status !== "succeeded") return "ignored";
-  await grantEntitlement(env, p, now);
-  await ensureReferralCode(env, p.user_id);
+  const deleted = await env.DB.prepare("SELECT 1 FROM account_deletions WHERE account_id = ?")
+    .bind(p.user_id).first();
+  if (!deleted) {
+    await grantEntitlement(env, p, now);
+    await ensureReferralCode(env, p.user_id);
+  }
   if (moved.meta?.changes) {
     await recordPromoUse(env, p.id, now);
     // A whitelisted discount used by this purchase stays spent even if its reservation had lapsed.
     await env.DB.prepare("UPDATE account_discounts SET applied_purchase_id = ? WHERE id = (SELECT account_discount_id FROM purchases WHERE id = ?)").bind(p.id, p.id).run();
+  }
+  if (deleted) {
+    // Keep the financial receipt, but never restore an erased account or grant access to it.
+    await env.DB.prepare("UPDATE purchases SET dodo_payment_id = COALESCE(dodo_payment_id, ?) WHERE id = ?")
+      .bind(d.payment_id ?? null, p.id).run();
+    await env.DB.prepare(`INSERT OR IGNORE INTO payments
+      (webhook_id, event_type, payment_id, user_id, product, amount, currency, granted, created_at)
+      VALUES (?, 'payment.succeeded', ?, ?, ?, ?, ?, 0, ?)`)
+      .bind(webhookId, d.payment_id ?? null, p.user_id, p.plan, paid ?? p.amount_grosz, d.currency ?? CURRENCY, now)
+      .run();
+    await env.DB.prepare(`INSERT OR IGNORE INTO audit_log (id, at, actor, action, subject, detail)
+      VALUES (?, ?, 'dodo', 'payment.after_deletion', ?, ?)`)
+      .bind(`payment.after_deletion:${p.id}`, now, p.user_id, p.id).run();
+    return "after_deletion";
   }
   // A purchase that expired and got its credit back but was paid anyway must pay that credit again.
   if (wasExpired && p.credit_grosz > 0) await addCredit(env, p.user_id, -p.credit_grosz, "clawback", p.id);
@@ -108,7 +126,7 @@ export async function processWebhook(env: Env, webhookId: string, event: DodoEve
   if (!first.meta?.changes) return { status: 200, outcome: "duplicate" };
   try {
     const outcome =
-      event.type === "payment.succeeded" ? await onPaymentSucceeded(env, event.data, now)
+      event.type === "payment.succeeded" ? await onPaymentSucceeded(env, event.data, now, webhookId)
       : event.type === "refund.succeeded" || event.type === "dispute.lost" ? await onRevoked(env, event.data, now)
       : "ignored";
     await env.DB.prepare("UPDATE webhook_events SET outcome = ? WHERE id = ?").bind(outcome, webhookId).run();
