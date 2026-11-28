@@ -2,7 +2,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { ErrorState, IconLink, Segmented, Skeleton, TopBar } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
-import { permitLabel, stageLabel } from "../format";
+import { permitLabel } from "../format";
+import { currentStage } from "@/lib/residence/stage";
 import { useCaseData } from "../shell/case-data";
 import { CaseHeader } from "./CaseHeader";
 import { KeyCards } from "./KeyCards";
@@ -16,6 +17,7 @@ type Tab = (typeof TABS)[number];
 
 export function CaseScreen() {
   const t = useT("case");
+  const tr = useT("residence");
   const { status, snapshot, error, refresh } = useCaseData();
   const params = useSearchParams();
   const router = useRouter();
@@ -32,7 +34,7 @@ export function CaseScreen() {
       <TopBar
         title={t("title")}
         eyebrow={permitLabel(c.profile.permitType)}
-        sub={stageLabel(c.profile.stage)}
+        sub={tr(`stage_${currentStage(c)}`)}
         actions={<IconLink href={`/app/chat?q=${encodeURIComponent(t("askCaseQ"))}`} icon="sparkle" label={t("askAboutCase")} />}
       />
       <CaseHeader c={c} />

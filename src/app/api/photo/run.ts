@@ -1,5 +1,5 @@
 /*
- * One photo check: SAM 3.1 finds the head ("head" owns the hair and crown, "face" owns the chin) while Spark checks
+ * One photo check: SAM 3.1 (demo and test photos only) or Claude (real users) finds the head ("head" owns the hair and crown, "face" owns the chin) while Spark checks
  * the ID-photo rules, in parallel. Pure orchestration; the route owns auth, rate limit and error mapping.
  */
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { mergeHead, PHOTO_SPEC, planCrop, type Box, type CropPlan } from "@/lib/
 import { CHECK_IDS, CHECK_LABELS, normaliseChecks, photoCheck, type PhotoCheck } from "@/lib/look/photo-check";
 import { samConcept, type SamObject } from "@/lib/look/sam-concept";
 import { meterFixed } from "@/lib/model/meter";
+import { providerAllowed } from "@/lib/model/gate";
 import { ModelError, type ChatClient } from "@/lib/model/types";
 import type { Env } from "@/lib/server/env";
 import { recordLedger } from "@/lib/server/ledger";
@@ -39,6 +40,8 @@ export interface PhotoDeps {
   /** Test doubles. */
   client?: ChatClient;
   sam?: typeof samConcept;
+  /** Whose content this is (model/gate.ts); a real user's photo is "user". */
+  origin?: "user" | "demo" | "eval";
 }
 
 const area = (o: SamObject) => Math.max(0, o.box[2] - o.box[0]) * Math.max(0, o.box[3] - o.box[1]);
@@ -62,15 +65,21 @@ async function samMetered(deps: PhotoDeps, req: PhotoRequest, phrase: string) {
 const FATAL = new Set(["over_budget", "models_disabled", "no_key"]);
 
 export async function runPhotoCheck(deps: PhotoDeps, req: PhotoRequest): Promise<PhotoResponse> {
+  // SAM is a Meta model: a real person's photo never goes to it (model/gate.ts). Then Claude's own head box is used.
+  const useSam = !!deps.sam || providerAllowed("meta", deps.origin, deps.env);
+  const skip = Promise.reject(new ModelError("not used", "provider_blocked", 403));
+  skip.catch(() => undefined);
   const [headR, faceR, sparkR] = await Promise.allSettled([
-    samMetered(deps, req, "head"),
-    samMetered(deps, req, "face"),
-    photoCheck({ env: deps.env, userId: deps.userId, client: deps.client }, { image: req.image }),
+    useSam ? samMetered(deps, req, "head") : skip,
+    useSam ? samMetered(deps, req, "face") : skip,
+    photoCheck({ env: deps.env, userId: deps.userId, client: deps.client }, { image: req.image, width: req.width, height: req.height }),
   ]);
   for (const r of [headR, faceR, sparkR]) {
     if (r.status === "rejected" && r.reason instanceof ModelError && FATAL.has(r.reason.code)) throw r.reason;
   }
-  if (headR.status === "rejected" && faceR.status === "rejected") throw headR.reason;
+  const claudeHead = sparkR.status === "fulfilled" ? sparkR.value.head : null;
+  if (useSam && headR.status === "rejected" && faceR.status === "rejected" && !claudeHead) throw headR.reason;
+  if (!useSam && sparkR.status === "rejected") throw sparkR.reason;
 
   const heads = headR.status === "fulfilled" ? headR.value.objects : [];
   const faces = faceR.status === "fulfilled" ? faceR.value.objects : [];
@@ -80,7 +89,7 @@ export async function runPhotoCheck(deps: PhotoDeps, req: PhotoRequest): Promise
   const face = head
     ? faces.filter((f) => intersect(f.box, head.box) > 0).reduce<SamObject | null>((m, f) => (!m || intersect(f.box, head.box) > intersect(m.box, head.box) ? f : m), null)
     : biggest(faces);
-  const merged = mergeHead(head?.box ?? null, face?.box ?? null);
+  const merged = mergeHead(head?.box ?? null, face?.box ?? null) ?? claudeHead;
 
   let checks: ResponseCheck[];
   let sparkMs = 0;

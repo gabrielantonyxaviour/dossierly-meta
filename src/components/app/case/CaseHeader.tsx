@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { RESIDENCE_STAGES, type CaseSnapshot } from "@/lib/case/types";
+import { RESIDENCE_STAGES, type CaseSnapshot, type ResidenceStage } from "@/lib/case/types";
 import { currentStage } from "@/lib/residence/stage";
 import { Pill, Sheet, useToast } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -18,10 +18,13 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
   const tr = useT("residence");
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const stage = currentStage(c);
-  const at = RESIDENCE_STAGES.indexOf(stage);
-  const label = (s: (typeof RESIDENCE_STAGES)[number]) => tr(`stage_${s}`);
-  const next = RESIDENCE_STAGES[at + 1];
+  // Setup (the "start" stage) is done before the case page is reached, so the track shows the 7 stages after it.
+  const PATH = RESIDENCE_STAGES.slice(1);
+  const now = currentStage(c);
+  const stage = now === "start" ? "prepare" : now;
+  const at = PATH.indexOf(stage);
+  const label = (s: ResidenceStage) => tr(`stage_${s}`);
+  const next = PATH[at + 1];
   const facts = (["caseNumber", "office", "filedAt", "upoReceivedAt", "mosStatus", "inpolStatus"] as const).flatMap((k) => (c.facts[k] ? [[k, c.facts[k]!] as const] : []));
   const num = c.facts.caseNumber?.value;
   const copy = async (v: string) => {
@@ -43,7 +46,7 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
         {filed && /^\d{4}-\d{2}-\d{2}$/.test(filed) && <p className="cs-filed">{c.facts.filedAt?.source.type === "email" ? t("filedFromEmail", { date: filedLabel(filed) }) : t("filed", { date: filedLabel(filed) })}</p>}
       </div>
       <ol className="cs-stages" aria-label={t("caseStage")}>
-        {RESIDENCE_STAGES.map((s, i) => (
+        {PATH.map((s, i) => (
           <li key={s} className={i < at ? "is-done" : i === at ? "is-now" : undefined} aria-current={i === at ? "step" : undefined}>
             <span className="cs-stage-dot">{i < at && <Icon name="check" size={11} />}</span>
             <span className="cs-stage-label">{label(s)}</span>
@@ -52,7 +55,7 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
       </ol>
       <Link href={`/app/residence/${stage}`} className="cs-stage-caption">
         <b>{label(stage)}</b>
-        <span>{next ? t("stepOfNext", { n: at + 1, total: RESIDENCE_STAGES.length, next: label(next) }) : t("stepOf", { n: at + 1, total: RESIDENCE_STAGES.length })}</span>
+        <span>{next ? t("stepOfNext", { n: at + 1, total: PATH.length, next: label(next) }) : t("stepOf", { n: at + 1, total: PATH.length })}</span>
         <Icon name="forward" size={16} />
       </Link>
       <Sheet open={open} onClose={() => setOpen(false)} title={t("caseDetails")}>

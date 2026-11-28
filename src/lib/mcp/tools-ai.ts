@@ -18,7 +18,7 @@ const readLetter: ToolDef = {
   name: "read_letter",
   title: "Read a letter or screen",
   description:
-    "Read a photo of an official letter, decision, UPO or MOS/INPOL screen. Muse Spark grounds every important item with a bounding box, SAM 3.1 refines the boxes into outlines, and the fields are extracted (case number, office, what the letter asks, the deadline sentence). Optionally computes the KPA due date, and with save_to_case writes document, facts, deadline and tasks into the case (act scope). Nothing is submitted anywhere.",
+    "Read a photo of an official letter, decision, UPO or MOS/INPOL screen. Claude grounds every important item with a bounding box and the fields are extracted (case number, office, what the letter asks, the deadline sentence). Optionally computes the KPA due date, and with save_to_case writes document, facts, deadline and tasks into the case (act scope). Nothing is submitted anywhere.",
   scope: "read",
   usesModel: true,
   input: z.object({
@@ -74,7 +74,7 @@ const interpretTool: ToolDef = {
   name: "interpret",
   title: "Interpret",
   description:
-    "Faithful translation between Polish and one of en, uk, ru, hi, ta, zh, ja, vi, by Muse Spark 1.2 with office-term glossaries and a guard that refuses to turn interpretation into legal advice. The user's name from the case is masked before it reaches the model. One side must be 'pl'.",
+    "Faithful translation between Polish and one of en, uk, ru, hi, ta, zh, ja, vi, by Claude with office-term glossaries and a guard that refuses to turn interpretation into legal advice. The user's name from the case is masked before it reaches the model. One side must be 'pl'.",
   scope: "read",
   usesModel: true,
   input: z.object({

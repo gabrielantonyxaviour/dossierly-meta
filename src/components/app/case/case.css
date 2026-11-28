@@ -4,7 +4,7 @@
 .cs-done .ui-row-title { text-decoration: line-through; color: var(--ink-3); }
 
 .cs-head { display: grid; gap: var(--s-4); }
-.cs-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.cs-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cs-stages li { display: grid; gap: 8px; justify-items: start; position: relative; }
 .cs-stages li::before { content: ""; position: absolute; top: 8px; left: 18px; right: -2px; height: 2px; background: var(--line-strong); border-radius: 1px; }
 .cs-stages li:last-child::before { display: none; }

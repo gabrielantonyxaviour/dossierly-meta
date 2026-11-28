@@ -127,3 +127,24 @@ describe("request schema and path helper", () => {
     expect(translatePath("M1 1Z", 0, 0)).toBe("M1 1Z");
   });
 });
+
+describe("runPhotoCheck for a real user (no Meta)", () => {
+  it("never calls SAM and crops from Claude's own head box", async () => {
+    const env = freshLocalEnv({ MODEL_API_KEY: "k" });
+    const reply = JSON.stringify({ checks: CHECK_IDS.map((id) => ({ id, status: "pass", note: "ok" })), head: [250, 100, 750, 600] });
+    const { client, calls } = fakeClient(reply);
+    const out = await runPhotoCheck({ env, userId: "u", client }, req);
+    expect(calls).toHaveLength(1);
+    expect(out.head).toEqual([240, 128, 720, 768]);
+    expect(out.crop).not.toBeNull();
+    expect(out.checks.some((c) => c.id === "face_found")).toBe(false);
+  });
+
+  it("says no face was found when Claude sees no head", async () => {
+    const env = freshLocalEnv({ MODEL_API_KEY: "k" });
+    const reply = JSON.stringify({ checks: CHECK_IDS.map((id) => ({ id, status: "unsure", note: "?" })), head: null });
+    const out = await runPhotoCheck({ env, userId: "u", client: fakeClient(reply).client }, req);
+    expect(out.head).toBeNull();
+    expect(out.checks[0]).toMatchObject({ id: "face_found", status: "fail" });
+  });
+});

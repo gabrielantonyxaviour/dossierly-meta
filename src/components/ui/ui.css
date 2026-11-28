@@ -37,15 +37,18 @@
 .ui-icon-btn:active { transform: scale(0.94); }
 .ui-icon-btn--filled { background: var(--card); box-shadow: var(--e-1); }
 .ui-icon-btn--sm { width: 36px; height: 36px; }
-/* Themed hint for icon-only controls (replaces the browser's title tooltip): pointer hover or keyboard focus only. */
-.ui-icon-btn[data-tip]::after {
-  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; translate: -50% -2px;
+/* Themed hint for icon-only controls (replaces the browser's title tooltip). It exists only while shown, so a
+   hidden hint never widens the page; in a top bar it lines up with the button's right edge. */
+@keyframes ui-tip-in { from { opacity: 0; } to { opacity: 1; } }
+.ui-icon-btn[data-tip]:focus-visible::after,
+.ui-icon-btn[data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; translate: -50% 0;
   padding: 5px 9px; border-radius: 8px; background: var(--ink); color: var(--canvas); font-size: 0.75rem; font-weight: 600;
-  line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0;
-  transition: opacity 120ms ease, translate 120ms ease;
+  line-height: 1.2; white-space: nowrap; pointer-events: none; animation: ui-tip-in 120ms ease both;
 }
-@media (hover: hover) { .ui-icon-btn[data-tip]:hover::after { opacity: 1; translate: -50% 0; transition-delay: 400ms; } }
-.ui-icon-btn[data-tip]:focus-visible::after { opacity: 1; translate: -50% 0; }
+.ui-icon-btn[data-tip]:hover::after { animation-delay: 400ms; }
+@media (hover: none) { .ui-icon-btn[data-tip]:hover:not(:focus-visible)::after { content: none; } }
+.ui-topbar-actions .ui-icon-btn[data-tip]::after { left: auto; right: 0; translate: 0 0; }
 .ui-badge-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--deadline); box-shadow: 0 0 0 2px var(--canvas); }
 
 /* Cards */
