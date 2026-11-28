@@ -1,4 +1,5 @@
 import type { Env } from "../server/env";
+import { auditScrubStatements } from "./audit";
 
 /** Fixed schema allowlist; all values, including emails read by subqueries, stay inside D1. */
 export function personalDataStatements(env: Env, id: string, now: number) {
@@ -9,15 +10,13 @@ export function personalDataStatements(env: Env, id: string, now: number) {
     q(`UPDATE email_whitelist SET used_at = COALESCE(used_at, ?), used_by_account = COALESCE(used_by_account, ?),
        note = '' WHERE used_by_account = ? OR email IN (SELECT email FROM email_identities WHERE user_id = ?)`,
     now, id, id, id),
-    // Accounting rows have no email/name columns. Their free-text audit fields can contain either.
-    q(`UPDATE audit_log SET
-       actor = CASE WHEN EXISTS (SELECT 1 FROM email_identities WHERE user_id = ?
-         AND instr(audit_log.actor, email) > 0) THEN ? ELSE actor END,
-       subject = ?, detail = ''
-       WHERE actor = ? OR subject = ? OR instr(detail, ?) > 0
-       OR EXISTS (SELECT 1 FROM email_identities WHERE user_id = ?
-         AND (instr(audit_log.actor, email) > 0 OR instr(audit_log.subject, email) > 0
-           OR instr(audit_log.detail, email) > 0))`, id, id, id, id, id, id, id),
+    ...auditScrubStatements(env, id),
+    // Re-read addresses in the final transaction, including claims made during external cleanup.
+    q(`INSERT OR IGNORE INTO inbound_retired (local_part, account_id, retired_at)
+       SELECT local_part, account_id, ? FROM inbound_addresses WHERE account_id = ?`, now, id),
+    q(`INSERT OR IGNORE INTO inbound_retired (local_part, account_id, retired_at)
+       SELECT local_part, claimed_by, ? FROM inbound_pool WHERE claimed_by = ?`, now, id),
+    q("DELETE FROM inbound_pool WHERE claimed_by = ?", id),
     ...["promo_codes", "email_whitelist"].map(table => q(
       `UPDATE ${table} SET created_by = ?, note = '' WHERE created_by = ?
        OR created_by IN (SELECT email FROM email_identities WHERE user_id = ?)`, id, id, id)),
@@ -27,12 +26,15 @@ export function personalDataStatements(env: Env, id: string, now: number) {
     q("DELETE FROM budgets WHERE scope = ?", `user:${id}`),
     q("DELETE FROM mcp_tokens WHERE account_id = ? OR case_user_id = ?", id, id),
     q("DELETE FROM household_members WHERE holder_id = ?", id),
+    q("UPDATE runs SET user_id = NULL WHERE user_id = ?", id),
+    q("DELETE FROM account_discounts WHERE account_id = ? AND applied_purchase_id IS NULL", id),
+    q("UPDATE account_discounts SET account_id = 'deleted' WHERE account_id = ?", id),
     ...[
       "onboarding_progress", "connection_accounts", "connection_intents", "connection_event_receipts",
-      "connection_usage", "connection_retirements", "watch_accounts", "watch_messages", "account_discounts",
+      "connection_usage", "connection_retirements", "watch_accounts", "watch_messages",
       "inbound_addresses",
     ].map(table => q(`DELETE FROM ${table} WHERE account_id = ?`, id)),
-    ...["webauthn_credentials", "tasks", "runs", "asr_jobs", "referral_codes", "email_identities"]
+    ...["webauthn_credentials", "tasks", "asr_jobs", "referral_codes", "email_identities"]
       .map(table => q(`DELETE FROM ${table} WHERE user_id = ?`, id)),
     q("DELETE FROM users WHERE id = ?", id),
     // Deterministic audit id makes retries produce one erasure event, with no email or name.

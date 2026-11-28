@@ -8,6 +8,7 @@ import { freshLocalEnv } from "@/lib/server/local";
 import { emailAccount } from "@/lib/server/email-accounts";
 import { createAccountUser, requireUser, SAMPLE_USER_ID, sessionCookie } from "@/lib/server/session";
 import { rateLimit } from "@/lib/server/ratelimit";
+import * as ledger from "@/lib/server/ledger";
 import { POST } from "@/app/api/account/delete/route";
 import { ACCOUNT, BILLING_TABLES, EMAIL, PERSONAL_TABLES, seedAccount } from "./account-delete-fixtures";
 
@@ -52,7 +53,7 @@ describe("account deletion", () => {
     const audit = (await env.DB.prepare("SELECT * FROM audit_log").all()).results;
     expect(audit).toHaveLength(3);
     expect(JSON.stringify(audit)).not.toContain(EMAIL);
-    expect(JSON.stringify(audit)).not.toContain("Marta Kowalska");
+    expect(audit.find(row => row.id === "audit")?.detail).toBe("Marta Kowalska signed in");
     expect(audit.filter(row => row.action === "account.deleted")).toEqual([
       expect.objectContaining({ actor: ACCOUNT, subject: ACCOUNT, detail: "" }),
     ]);
@@ -95,7 +96,7 @@ describe("account deletion", () => {
     expect(await requireUser(request())).toMatchObject({ accountId: ACCOUNT });
     const response = await POST(request());
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
+    expect(await response.json()).toEqual({ ok: true, hadPaidPlan: false });
     expect(response.headers.get("set-cookie")).toContain("settla_uid=;");
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
     await expect(requireUser(request())).rejects.toMatchObject({ status: 401 });
@@ -136,8 +137,19 @@ describe("account deletion", () => {
     expect(await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(ACCOUNT).first()).toBeNull();
     const logs = (await env.DB.prepare("SELECT user_id,what,detail FROM ledger WHERE chain_id='global'").all()).results;
     expect(logs).toHaveLength(4);
-    expect(logs[0]).toEqual({ user_id: null, what: "account.delete.provider_failure", detail: JSON.stringify({ accountId: ACCOUNT }) });
+    expect(logs.map(row => JSON.parse(String(row.detail)))).toEqual([
+      { accountId: ACCOUNT, brokerId: "ca_mail" }, { accountId: ACCOUNT, brokerId: "ca_calendar" },
+      { accountId: ACCOUNT, brokerId: "ca_intent" }, { accountId: ACCOUNT, brokerId: "ca_retired" },
+    ]);
     expect(JSON.stringify(logs)).not.toContain("sensitive");
+  });
+
+  it("continues deleting when provider revocation and its ledger logging both fail", async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error("private provider failure"));
+    const log = vi.spyOn(ledger, "recordLedger").mockRejectedValue(new Error("private log failure"));
+    await expect(deleteAccount(env, ACCOUNT)).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledTimes(4);
+    expect(await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(ACCOUNT).first()).toBeNull();
   });
 
   it("wipes case state, deadlines and rate limits and paginates R2 and KV without touching another user", async () => {

@@ -7,10 +7,10 @@ export const PERSONAL_TABLES = [
   "users", "email_identities", "email_login_challenges", "webauthn_credentials", "onboarding_progress",
   "household_members", "connection_accounts", "connection_intents", "connection_event_receipts",
   "connection_usage", "connection_retirements", "watch_accounts", "watch_messages", "mcp_tokens", "tasks",
-  "runs", "ledger", "asr_jobs", "referral_codes", "account_discounts", "inbound_addresses", "budgets",
+  "ledger", "asr_jobs", "referral_codes", "account_discounts", "inbound_addresses", "budgets",
 ];
 export const BILLING_TABLES = [
-  "purchases", "payments", "webhook_events", "redemptions", "credit_ledger", "entitlements", "referral_events",
+  "purchases", "payments", "webhook_events", "redemptions", "credit_ledger", "entitlements", "referral_events", "runs",
 ];
 
 /** Exercise every account-owned table from migrations, including email-only and indirect ownership. */

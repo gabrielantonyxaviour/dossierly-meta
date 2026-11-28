@@ -4,7 +4,7 @@ CREATE TABLE account_deletions (
   deleted_at INTEGER NOT NULL
 );
 
-DROP TRIGGER ledger_no_delete;
+DROP TRIGGER IF EXISTS ledger_no_delete;
 CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger
 WHEN NOT EXISTS (
   SELECT 1 FROM account_deletions
