@@ -15,7 +15,7 @@ import { Speaker } from "./speaker";
 import type { Transport } from "./transport";
 import { MERGE_MS, caseKeywords, looksPolish, shortId, speechKey } from "./util";
 import { modeHandler, type ModeHandler } from "./modes";
-import { ASR_RECONNECTING, ASR_USER_ERROR, logAsrFailure } from "./user-errors";
+import { ASR_RECONNECTING, ASR_USER_ERROR, logAsrFailure, TURN_USER_ERROR, userVoiceError } from "./user-errors";
 
 export type VoiceEnv = Record<string, unknown> & { CASE_DO?: CaseNamespace; ELEVENLABS_API_KEY?: string; MODEL_API_KEY?: string; ELEVENLABS_DAILY_CHAR_CAP?: string };
 export type Via = NonNullable<VoiceTurn["via"]>;
@@ -110,7 +110,7 @@ export class VoiceSession {
       await this.asr.connect();
     } catch (e) {
       asrOk = false;
-      this.emit({ t: "error", error: e instanceof Error ? e.message : "Speech recognition unavailable", code: e instanceof ModelError ? e.code : "asr_unavailable" });
+      this.emit({ t: "error", error: userVoiceError(e, ASR_USER_ERROR, (x) => x instanceof ModelError), code: e instanceof ModelError ? e.code : "asr_unavailable" });
     }
     const name = this.snapshot?.profile.fullName ?? null;
     this.emit({ t: "ready", sessionId: this.ticket.s, mode: this.mode === "phone" ? "agent" : this.mode, userName: name, lang: this.lang, asr: asrOk });
@@ -214,7 +214,7 @@ export class VoiceSession {
       try {
         await fn(ctl.signal);
       } catch (e) {
-        if (!ctl.signal.aborted) this.emit({ t: "error", error: e instanceof Error ? e.message : "That turn failed", code: "turn_failed" });
+        if (!ctl.signal.aborted) this.emit({ t: "error", error: userVoiceError(e, TURN_USER_ERROR, (x) => x instanceof ModelError), code: "turn_failed" });
       }
     });
     if (this.handler?.bargeIn) this.turnAbort = ctl;

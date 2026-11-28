@@ -4,6 +4,7 @@
  */
 import { speak, type TtsSettings, type VoiceName } from "./tts";
 import type { Transport } from "./transport";
+import { TTS_USER_ERROR, userVoiceError } from "./user-errors";
 
 interface Clip {
   utterance: string;
@@ -47,7 +48,7 @@ export class Speaker {
       } catch (e) {
         if (!signal.aborted) {
           clip.failed = true;
-          this.hooks.onError?.(e instanceof Error ? e.message : "Speech output failed", (e as { code?: string }).code);
+          this.hooks.onError?.(userVoiceError(e, TTS_USER_ERROR, (x) => (x as { code?: string })?.code === "tts_cap"), (e as { code?: string }).code);
         }
       } finally {
         clip.done = true;
