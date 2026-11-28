@@ -30,7 +30,7 @@ export async function readJson<T>(req: Request, schema: { parse(v: unknown): T }
 }
 
 /** Bridge auth for /api/bridge/*: `Authorization: Bearer <BRIDGE_SECRET>`. */
-export function requireBridge(req: Request, env: Env): void {
+export function requireBridge(req: Request, env: Pick<Env, "BRIDGE_SECRET">): void {
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!env.BRIDGE_SECRET || !token || !timingSafeEqual(token, env.BRIDGE_SECRET)) {

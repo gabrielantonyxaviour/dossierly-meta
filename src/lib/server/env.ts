@@ -13,14 +13,20 @@ export interface D1Like {
   batch(statements: D1Prepared[]): Promise<unknown[]>;
 }
 export interface KVLike {
+  list?(opts: { prefix: string; cursor?: string }): Promise<{
+    keys: { name: string }[]; list_complete: boolean; cursor?: string;
+  }>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
 }
 export interface R2Like {
+  list?(opts: { prefix: string; cursor?: string }): Promise<{
+    objects: { key: string }[]; truncated: boolean; cursor?: string;
+  }>;
   put(key: string, value: ArrayBuffer | Uint8Array | string): Promise<unknown>;
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
-  delete(key: string): Promise<void>;
+  delete(key: string | string[]): Promise<void>;
 }
 export interface DOStubLike {
   fetch(input: string | Request, init?: RequestInit): Promise<Response>;
@@ -38,6 +44,7 @@ export type Env = {
   CACHE: KVLike;
   BLOBS: R2Like;
   USER_DO: DONamespaceLike;
+  CASE_DO?: DONamespaceLike;
   PREPARE_FALLBACK?: WorkflowLike;
   LETTER_PIPELINE?: WorkflowLike;
   NIGHTLY_WATCH?: WorkflowLike;
