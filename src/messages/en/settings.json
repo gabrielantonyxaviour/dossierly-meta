@@ -104,5 +104,15 @@
   "revokeTitle": "Revoke this token?",
   "revokeBody": "“{name}” stops working immediately. Any assistant using it loses access to your case.",
   "keepIt": "Keep it",
-  "plan": "Plan and payment"
+  "plan": "Plan and payment",
+  "deleteSection": "Your data",
+  "deleteTitle": "Delete account",
+  "deleteSub": "Removes your case file and everything in it",
+  "deleteSheetTitle": "Delete your account?",
+  "deleteBody": "Your case file, letters, photos, notes, mail and calendar connections and your forwarding address are removed at once. This cannot be undone.",
+  "deleteKeep": "Payment records stay, without your name or email, because accounting law requires them. A paid plan ends with the account.",
+  "deleteAck": "I understand this cannot be undone",
+  "deleteConfirm": "Delete my account",
+  "deleteFailed": "Couldn’t delete your account. Check your connection and try again.",
+  "deletePending": "A payment is still being processed. Try again in a few minutes."
 }

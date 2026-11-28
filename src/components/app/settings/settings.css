@@ -17,3 +17,5 @@
 .st-copy .ui-btn { align-self: start; }
 .st-lang { display: grid; gap: var(--s-3, 12px); }
 .st-lang p { margin: 0; }
+
+.st-delete { display: grid; gap: var(--s-3, 12px); }

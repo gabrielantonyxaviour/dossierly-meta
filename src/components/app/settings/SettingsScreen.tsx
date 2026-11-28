@@ -9,6 +9,7 @@ import { useCaseData } from "../shell/case-data";
 import { CHAT_KEY } from "../chat/useAgentChat";
 import { AssistantSection } from "./AssistantSection";
 import { ConnectionsSection } from "./ConnectionsSection";
+import { DeleteAccount } from "./DeleteAccount";
 import { PhoneSection } from "./PhoneSection";
 import { ProfileSheet } from "./ProfileSheet";
 import { PreviewTools, type PreviewFlow } from "./PreviewTools";
@@ -98,7 +99,8 @@ export function SettingsScreen() {
       </Section>
 
       {account?.previewFlow && <PreviewTools flow={account.previewFlow} />}
-      <Button variant="danger" block onClick={() => void signOut()} loading={signingOut} icon="out">{t("signOut")}</Button>
+      <Button variant="secondary" block onClick={() => void signOut()} loading={signingOut} icon="out">{t("signOut")}</Button>
+      {account && !account.sampleCase && <DeleteAccount />}
       <p className="ui-meta st-foot">{t("foot")}</p>
       <ProfileSheet key={editing ? "open" : "closed"} open={editing} onClose={() => setEditing(false)} profile={p} />
     </div>
