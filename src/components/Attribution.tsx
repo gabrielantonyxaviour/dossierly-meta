@@ -13,7 +13,7 @@ export function Attribution({ run, runs, prefix }: { run?: Run; runs?: Run[]; pr
   const cost = list.reduce((s, r) => s + r.costUsd, 0);
   const tokens = list.reduce((s, r) => s + r.tokensIn + r.tokensOut, 0);
   return (
-    <span className="attribution" title={t("attrTotal", { cost: usd(cost), tokens })}>
+    <span className="attribution">
       <span className={`dot${replay ? " replay" : ""}`} aria-hidden="true" />
       {prefix ? `${prefix} · ` : ""}
       {[...new Map(list.map((r) => [r.model, r])).values()].map((r) => runLabel({ ...r, ms: list.filter((x) => x.model === r.model).reduce((s, x) => s + x.ms, 0) })).join(" + ")}

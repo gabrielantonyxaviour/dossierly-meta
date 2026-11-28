@@ -21,7 +21,7 @@ function FieldRow({ n, field, value }: { n: number; field: MosField; value: stri
     <li className={`mos-field${value ? " has-value" : ""}`}>
       <span className="mos-n mono" aria-hidden="true">{n}</span>
       <div className="mos-labels">
-        <b lang="pl">{field.labelPl}{field.required && <span className="mos-req" title={t("required")}> *</span>}</b>
+        <b lang="pl">{field.labelPl}{field.required && <span className="mos-req"><span aria-hidden="true"> *</span><span className="sr-only">{t("required")}</span></span>}</b>
         <small>{trData(t, `l.${field.id}`, field.labelEn)}</small>
         {value ? <span className="mos-val mono">{value}</span> : <span className="mos-hint">{trData(t, `h.${field.id}`, field.hint)} <span className="muted">{rich(t("example"), { value: <span lang="pl">{field.example}</span> })}</span></span>}
       </div>

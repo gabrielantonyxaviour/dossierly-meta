@@ -52,7 +52,7 @@ export function LatencyLine({ metrics }: { metrics: TurnMetric[] }) {
   const median = sorted[Math.floor(sorted.length / 2)];
   const s = (ms?: number) => (typeof ms === "number" ? `${(ms / 1000).toFixed(1)} s` : "–");
   return (
-    <p className="vc-latency" title={t("latencyTitle")}>
+    <p className="vc-latency" aria-label={t("latencyTitle")}>
       <span>{t("lastReply", { s: s(last.totalMs) })}</span>
       <span>{t("latencyParts", { asr: s(last.asrMs), llm: s(last.llmMs), tts: s(last.ttsMs) })}</span>
       {done.length > 1 && <span>{t("median", { s: s(median), n: done.length })}</span>}

@@ -34,7 +34,7 @@ export function LookItems({ items, uncertain, active, traced, onSelect }: Props)
               <span className="lk-num" aria-hidden="true">{n + 1}</span>
               <span className="lk-item-label">{it.label}</span>
               {unsure && <span className="ui-pill ui-pill--warn">{t("checkThis")}</span>}
-              {traced.has(it.id) && <span className="lk-traced" title={t("outlinedBy")}>{t("outlined")}</span>}
+              {traced.has(it.id) && <span className="lk-traced">{t("outlined")}<span className="sr-only"> · {t("outlinedBy")}</span></span>}
             </button>
             <blockquote className="lk-verbatim" lang="pl">{it.text}</blockquote>
             {it.meaning && <p className="lk-meaning">{it.meaning}</p>}

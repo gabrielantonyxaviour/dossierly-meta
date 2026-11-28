@@ -4,7 +4,7 @@
 .cs-done .ui-row-title { text-decoration: line-through; color: var(--ink-3); }
 
 .cs-head { display: grid; gap: var(--s-4); }
-.cs-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.cs-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
 .cs-stages li { display: grid; gap: 8px; justify-items: start; position: relative; }
 .cs-stages li::before { content: ""; position: absolute; top: 8px; left: 18px; right: -2px; height: 2px; background: var(--line-strong); border-radius: 1px; }
 .cs-stages li:last-child::before { display: none; }
@@ -70,13 +70,16 @@
 .dt-preview { aspect-ratio: 0.72; max-height: 60vh; width: 100%; border-radius: var(--r-md); background: var(--card-2); box-shadow: var(--e-1); display: grid; place-items: center; overflow: hidden; }
 .dt-preview img { width: 100%; height: 100%; object-fit: contain; }
 .dt-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.cs-stage-caption { display: none; margin: -4px 0 0; }
-/* Phones: dots only, with the current stage spelled out underneath (five labels don't fit at 360px). */
-@media (max-width: 599px) {
+.cs-stage-caption { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "b i" "s i"; column-gap: 12px; row-gap: 2px; align-items: center; margin: -4px 0 0; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); text-decoration: none; transition: background-color var(--d-1) var(--ease); }
+.cs-stage-caption:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.cs-stage-caption b { grid-area: b; font-size: 0.9375rem; font-weight: 600; }
+.cs-stage-caption span { grid-area: s; font-size: var(--t-sm); color: var(--ink-3); }
+.cs-stage-caption svg { grid-area: i; color: var(--ink-3); }
+/* Below tablet-landscape: dots only (eight labels don't fit); the caption underneath names the stage. */
+@media (max-width: 899px) {
   .cs-stage-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .cs-stage-caption { display: grid; gap: 2px; }
-  .cs-stage-caption b { font-size: 0.9375rem; font-weight: 600; }
-  .cs-stage-caption span { font-size: var(--t-sm); color: var(--ink-3); }
+}
+@media (max-width: 599px) {
   .cs-tabs .ui-seg button { padding: 0 8px; flex: 1 0 auto; }
 }
 

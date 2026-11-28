@@ -36,11 +36,10 @@
 .op-fieldset legend { font-size: .875rem; font-weight: 500; margin-bottom: 10px; padding: 0; }
 .op-fieldset > .op-help { margin: -4px 0 14px; }
 .op-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
-.op-radio { flex: 1 1 80px; cursor: pointer; position: relative; }
-.op-radio input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.op-radio { flex: 1 1 80px; cursor: pointer; position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 .op-radio span { display: grid; place-items: center; text-align: center; overflow-wrap: anywhere; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-strong); font-size: .875rem; }
-.op-radio input:checked + span { color: var(--brand-ink); border-color: var(--brand); background: var(--brand); }
-.op-radio input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.op-radio[aria-checked="true"] span { color: var(--brand-ink); border-color: var(--brand); background: var(--brand); }
+.op-radio:focus-visible span { outline: 3px solid var(--focus); outline-offset: 2px; }
 .op-needs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .op-choice { padding: 15px 13px; border: 1px solid var(--line-strong); border-radius: 12px; gap: 10px; min-width: 0; transition: border-color .15s, background .15s; }
 .op-choice:has(input:checked) { border-color: var(--ink-2); background: var(--surface-2); }

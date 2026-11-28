@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Button, ButtonLink, InlineError, MobileFlowHeader, MobilePage, ScreenTitle, StickyActionBar } from "@/components/ui";
 import { prepareImage, type PreparedImage } from "../look/image";
 import { errorText } from "../look/ndjson";
@@ -134,7 +135,7 @@ export function PhotoFlow() {
                 </ul>
                 {out && (
                   <>
-                    <label className="check ph-recent"><input type="checkbox" checked={recent} onChange={(e) => setRecent(e.target.checked)} /> {t("recent")}</label>
+                    <Checkbox className="ph-recent" checked={recent} onChange={setRecent}>{t("recent")}</Checkbox>
                     <p className="tiny muted" style={{ margin: 0 }}>{t("onlyCropped")}</p>
                   </>
                 )}

@@ -5,7 +5,7 @@
   "lead": "One private agent per person, with you before, during and after every visit.",
   "prepareTitle": "Prepare",
   "prepareBody": "Before an appointment, your agent reads today's official pages and builds a checklist where every line cites its paragraph.",
-  "meetTitle": "Meet",
+  "meetTitle": "Counter",
   "meetBody": "At the counter, lay the phone flat. Each side reads in their own language, and a watcher flags dates, amounts and documents.",
   "wrapTitle": "Wrap-up",
   "wrapBody": "After the visit: what was agreed, what to bring and which dates were named, filed into your case.",
@@ -25,10 +25,11 @@
   "q2": "Can I open my case on another device?",
   "a2": "Yes. Sign in with a code sent to your email and your case opens on any device. Only your chat history stays in the browser where you had it.",
   "q3": "How do I delete everything?",
-  "a3": "Write to gabriel@larinova.com from the email you sign in with. We delete your case file and your account.",
+  "a3": "Open Settings and choose Delete account. Your case file, letters, photos, connections and forwarding address are removed at once. Payment records stay, without your name or email, because the law requires them.",
   "q4": "Who can I write to?",
   "a4": "gabriel@larinova.com. Dossierly is operated by Larinova Private Limited.",
   "limits": "What we cannot promise yet",
   "terms": "Terms",
-  "privacyNotice": "Privacy notice"
+  "privacyNotice": "Privacy notice",
+  "backHome": "Back to home"
 }

@@ -33,12 +33,11 @@ export function SituationStep({ answers, update, error }: Props) {
   return <div className="op-fields">
     <fieldset className="op-fieldset" aria-describedby={error ? "op-error" : undefined}>
       <legend>{t("reasonLegend")}</legend>
-      <div className="op-reasons">
-        {reasons.map((reason) => <label className="op-radio" key={reason}>
-          <input type="radio" name="reason" value={reason} checked={answers.reason === reason}
-            onChange={() => update({ reason })} />
+      <div className="op-reasons" role="radiogroup" aria-label={t("reasonLegend")}>
+        {reasons.map((reason) => <button type="button" role="radio" aria-checked={answers.reason === reason}
+          className="op-radio" key={reason} onClick={() => update({ reason })}>
           <span>{reasonLabel(reason, t)}</span>
-        </label>)}
+        </button>)}
       </div>
     </fieldset>
     <div className="field">

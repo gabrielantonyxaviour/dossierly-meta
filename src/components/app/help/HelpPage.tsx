@@ -1,64 +1,70 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { Card, Row, Section, TopBar } from "@/components/ui";
+import { Icon, type IconName } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
-import { Icon, type IconName } from "../../Icon";
+import { SUPPORT_EMAIL } from "@/lib/support";
+import "@/components/ui/shell.css";
+import "./help.css";
 
+/* What each part of Dossierly does, with a link to where it lives, plus the guard, the FAQ and the legal links. */
 const STEPS: { icon: IconName; key: string; href: string }[] = [
-  { icon: "prepare", key: "prepare", href: "/app/prepare" },
-  { icon: "meet", key: "meet", href: "/app/meet" },
-  { icon: "calendar", key: "wrap", href: "/app/meet" },
-  { icon: "letter", key: "letters", href: "/app/letters" },
+  { icon: "prepare", key: "prepare", href: "/app/residence/prepare" },
+  { icon: "counter", key: "meet", href: "/app/counter" },
+  { icon: "calendar", key: "wrap", href: "/app/residence/visit" },
+  { icon: "letter", key: "letters", href: "/app/case/documents" },
 ];
 
 const FAQ = ["1", "2", "3", "4"];
 
 export function HelpPage() {
   const t = useT("help");
+  const [open, setOpen] = useState<string | null>(null);
 
   return (
-    <div className="page page-wide help">
-      <span className="tab-label">{t("kicker")}</span>
-      <h1 className="page-title">{t("title")}</h1>
-      <p className="muted lead">{t("lead")}</p>
+    <div className="sh-page hp">
+      <TopBar title={t("title")} back={{ href: "/app", label: t("backHome") }} sub={t("lead")} />
 
-      <div className="help-steps">
-        {STEPS.map((s) => (
-          <Link key={s.key} href={s.href} className="help-step">
-            <span className="help-ic"><Icon name={s.icon} size={20} /></span>
-            <b>{t(`${s.key}Title`)}</b>
-            <span>{t(`${s.key}Body`)}</span>
-          </Link>
-        ))}
-      </div>
+      <Section title={t("kicker")}>
+        <Card flush>
+          {STEPS.map((s) => <Row key={s.key} icon={s.icon} title={t(`${s.key}Title`)} sub={t(`${s.key}Body`)} href={s.href} chevron />)}
+        </Card>
+      </Section>
 
-      <div className="help-grid">
-        <section className="card help-card" aria-labelledby="agent-h">
-          <span className="tab-label">{t("agentKicker")}</span>
-          <h2 id="agent-h" className="h-card">{t("agentTitle")}</h2>
-          <p className="muted small">{t("agentBody")}</p>
-          <Link className="btn btn-small" href="/app/privacy">{t("agentLink")}</Link>
-        </section>
+      <Section title={t("agentKicker")}>
+        <Card flush>
+          <Row icon="sparkle" title={t("agentTitle")} sub={t("agentBody")} href="/legal/privacy" chevron />
+          <Row icon="shield" title={t("guardTitle")} sub={`${t("guardBody")} ${t("guardLawyer")}`} />
+        </Card>
+      </Section>
 
-        <section className="card help-card" aria-labelledby="guard-h">
-          <span className="tab-label">{t("guardKicker")}</span>
-          <h2 id="guard-h" className="h-card">{t("guardTitle")}</h2>
-          <p className="muted small">{t("guardBody")}</p>
-          <p className="muted small" style={{ margin: 0 }}>{t("guardLawyer")}</p>
-        </section>
-      </div>
+      <Section title={t("faqTitle")}>
+        <Card flush className="hp-faq">
+          {FAQ.map((n) => {
+            const isOpen = open === n;
+            return (
+              <div key={n} className="hp-q">
+                <button type="button" className="hp-q-btn" aria-expanded={isOpen} aria-controls={`hp-a${n}`} onClick={() => setOpen(isOpen ? null : n)}>
+                  <span>{t(`q${n}`)}</span>
+                  <Icon name="chevron" size={16} />
+                </button>
+                <div id={`hp-a${n}`} className="hp-a" hidden={!isOpen}><p>{t(`a${n}`)}</p></div>
+              </div>
+            );
+          })}
+        </Card>
+      </Section>
 
-      <section className="help-faq" aria-labelledby="faq-h">
-        <h2 id="faq-h">{t("faqTitle")}</h2>
-        {FAQ.map((n) => (
-          <details key={n} className="faq-item">
-            <summary>{t(`q${n}`)}</summary>
-            <p>{t(`a${n}`)}</p>
-          </details>
-        ))}
-      </section>
-      <p className="small muted">
-        <Link href="/limits">{t("limits")}</Link> · <Link href="/legal/terms">{t("terms")}</Link> · <Link href="/legal/privacy">{t("privacyNotice")}</Link>
+      <p className="ui-meta hp-foot">
+        <Link href="/limits">{t("limits")}</Link>
+        <span aria-hidden="true">·</span>
+        <Link href="/legal/terms">{t("terms")}</Link>
+        <span aria-hidden="true">·</span>
+        <Link href="/legal/privacy">{t("privacyNotice")}</Link>
+        <span aria-hidden="true">·</span>
+        <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
       </p>
     </div>
   );

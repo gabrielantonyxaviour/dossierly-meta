@@ -25,7 +25,7 @@ export function HeroMock({ t }: { t: T }) {
         <span className="lp-app-mark">D</span>
         <div className="lp-app-rail-icons">
           {RAIL.map((r) => (
-            <span key={r.key} className={`lp-app-ic${r.on ? " is-on" : ""}`} title={t(r.key)}>
+            <span key={r.key} className={`lp-app-ic${r.on ? " is-on" : ""}`} aria-label={t(r.key)} role="img">
               <Icon name={r.icon} size={17} />
             </span>
           ))}

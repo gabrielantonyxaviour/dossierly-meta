@@ -37,7 +37,7 @@ type IconBtnBase = { icon: IconName; label: string; filled?: boolean; small?: bo
 /** 44px round icon-only control. `label` is required for screen readers. */
 export function IconButton({ icon, label, filled, small, dot, className, ...rest }: IconBtnBase & Omit<ComponentProps<"button">, "children">) {
   return (
-    <button type="button" aria-label={label} title={label} className={cx("ui-icon-btn", filled && "ui-icon-btn--filled", small && "ui-icon-btn--sm", className)} {...rest}>
+    <button type="button" aria-label={label} data-tip={label} className={cx("ui-icon-btn", filled && "ui-icon-btn--filled", small && "ui-icon-btn--sm", className)} {...rest}>
       <Icon name={icon} size={small ? 18 : 22} />
       {dot && <span className="ui-badge-dot" aria-hidden="true" />}
     </button>
@@ -45,7 +45,7 @@ export function IconButton({ icon, label, filled, small, dot, className, ...rest
 }
 export function IconLink({ icon, label, filled, small, dot, className, ...rest }: IconBtnBase & Omit<ComponentProps<typeof Link>, "children">) {
   return (
-    <Link aria-label={label} title={label} className={cx("ui-icon-btn", filled && "ui-icon-btn--filled", small && "ui-icon-btn--sm", className)} {...rest}>
+    <Link aria-label={label} data-tip={label} className={cx("ui-icon-btn", filled && "ui-icon-btn--filled", small && "ui-icon-btn--sm", className)} {...rest}>
       <Icon name={icon} size={small ? 18 : 22} />
       {dot && <span className="ui-badge-dot" aria-hidden="true" />}
     </Link>

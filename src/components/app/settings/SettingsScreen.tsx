@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Avatar, Button, Card, ErrorState, Row, Section, Skeleton, TopBar, useToast } from "@/components/ui";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/client";
-import { permitLabel, stageLabel } from "../format";
+import { permitLabel } from "../format";
+import { currentStage } from "@/lib/residence/stage";
 import { useCaseData } from "../shell/case-data";
 import { CHAT_KEY } from "../chat/useAgentChat";
 import { AssistantSection } from "./AssistantSection";
@@ -22,6 +23,7 @@ export function SettingsScreen() {
   const { snapshot, status, error, refresh } = useCaseData();
   const t = useT("settings");
   const tc = useT("common");
+  const tr = useT("residence");
   const { toast } = useToast();
   const [account, setAccount] = useState<AccountSettings | null>(null);
   const [editing, setEditing] = useState(false);
@@ -61,7 +63,7 @@ export function SettingsScreen() {
 
       <Section title={t("yourCase")}>
         <Card flush>
-          <Row icon="case" title={permitLabel(p.permitType)} sub={stageLabel(p.stage)} href="/app/case" chevron />
+          <Row icon="case" title={permitLabel(p.permitType)} sub={tr(`stage_${currentStage(snapshot)}`)} href="/app/case" chevron />
           <Row icon="globe" title={t("chatLanguage")} sub={t("chatLanguageSub")} end={<span>{LANG[p.preferredLanguage] ?? p.preferredLanguage}</span>} onClick={() => setEditing(true)} />
           <Row icon="clock" title={t("timeZone")} end={<span>{t("warsaw")}</span>} />
         </Card>

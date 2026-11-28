@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Profile } from "@/lib/case/types";
 import { Button, InlineError, Sheet, useToast } from "@/components/ui";
+import { Select } from "@/components/ui/Select";
 import { useT } from "@/lib/i18n/client";
 import { useCaseData } from "../shell/case-data";
 import { LANGS } from "./SettingsScreen";
@@ -36,13 +37,11 @@ export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClos
         {field("fullName", t("fullName"), "Arjun Raman", "name")}
         {field("city", t("city"), t("cityPlaceholder"), "address-level2")}
         {field("organisation", t("organisation"), "Warsaw University of Technology", "organization")}
-        <label className="ui-field">
-          <span>{t("chatLanguage")}</span>
-          <select className="ui-input" value={form.preferredLanguage} onChange={(e) => setForm((f) => ({ ...f, preferredLanguage: e.target.value }))}>
-            {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+        <div className="ui-field">
+          <span id="st-chat-lang">{t("chatLanguage")}</span>
+          <Select labelledBy="st-chat-lang" value={form.preferredLanguage} onChange={(v) => setForm((f) => ({ ...f, preferredLanguage: v }))} options={LANGS.map(([value, label]) => ({ value, label }))} />
           <small>{t("chatLanguageHint")}</small>
-        </label>
+        </div>
         {err && <InlineError message={err} />}
       </div>
     </Sheet>

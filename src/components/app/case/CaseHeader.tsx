@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { STAGES, type CaseSnapshot } from "@/lib/case/types";
+import Link from "next/link";
+import { RESIDENCE_STAGES, type CaseSnapshot } from "@/lib/case/types";
+import { currentStage } from "@/lib/residence/stage";
 import { Pill, Sheet, useToast } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
 import { currentTag } from "@/lib/i18n/current";
-import { stageLabel } from "../format";
 import { factLabel, sourceLabel } from "../home/CaseStrip";
 
 const filedLabel = (d: string) => new Intl.DateTimeFormat(currentTag(), { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`)).replace("Sept", "Sep");
@@ -14,9 +15,13 @@ const filedLabel = (d: string) => new Intl.DateTimeFormat(currentTag(), { day: "
 export function CaseHeader({ c }: { c: CaseSnapshot }) {
   const t = useT("case");
   const th = useT("home");
+  const tr = useT("residence");
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const at = STAGES.indexOf(c.profile.stage);
+  const stage = currentStage(c);
+  const at = RESIDENCE_STAGES.indexOf(stage);
+  const label = (s: (typeof RESIDENCE_STAGES)[number]) => tr(`stage_${s}`);
+  const next = RESIDENCE_STAGES[at + 1];
   const facts = (["caseNumber", "office", "filedAt", "upoReceivedAt", "mosStatus", "inpolStatus"] as const).flatMap((k) => (c.facts[k] ? [[k, c.facts[k]!] as const] : []));
   const num = c.facts.caseNumber?.value;
   const copy = async (v: string) => {
@@ -38,18 +43,18 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
         {filed && /^\d{4}-\d{2}-\d{2}$/.test(filed) && <p className="cs-filed">{c.facts.filedAt?.source.type === "email" ? t("filedFromEmail", { date: filedLabel(filed) }) : t("filed", { date: filedLabel(filed) })}</p>}
       </div>
       <ol className="cs-stages" aria-label={t("caseStage")}>
-        {STAGES.map((s, i) => (
+        {RESIDENCE_STAGES.map((s, i) => (
           <li key={s} className={i < at ? "is-done" : i === at ? "is-now" : undefined} aria-current={i === at ? "step" : undefined}>
             <span className="cs-stage-dot">{i < at && <Icon name="check" size={11} />}</span>
-            <span className="cs-stage-label">{stageLabel(s)}</span>
+            <span className="cs-stage-label">{label(s)}</span>
           </li>
         ))}
       </ol>
-      {at >= 0 && (
-        <p className="cs-stage-caption" aria-hidden="true">
-          <span>{STAGES[at + 1] ? t("stepOfNext", { n: at + 1, total: STAGES.length, next: stageLabel(STAGES[at + 1]) }) : t("stepOf", { n: at + 1, total: STAGES.length })}</span>
-        </p>
-      )}
+      <Link href={`/app/residence/${stage}`} className="cs-stage-caption">
+        <b>{label(stage)}</b>
+        <span>{next ? t("stepOfNext", { n: at + 1, total: RESIDENCE_STAGES.length, next: label(next) }) : t("stepOf", { n: at + 1, total: RESIDENCE_STAGES.length })}</span>
+        <Icon name="forward" size={16} />
+      </Link>
       <Sheet open={open} onClose={() => setOpen(false)} title={t("caseDetails")}>
         <dl className="cs-facts">
           {facts.map(([k, f]) => (
