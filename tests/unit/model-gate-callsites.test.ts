@@ -69,6 +69,14 @@ describe("speech never reaches Meta, for any origin", () => {
   });
 });
 
+describe("the assistant's turns", () => {
+  it("run on Claude Haiku 5.5 for real users, and the gate refuses a Meta route for user content", () => {
+    expect(resolveRole("agent", KEYS, "user", "assistant_turn")).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(() => resolveRole("agent", { ...KEYS, MODEL_AGENT_USER_PROVIDER: "meta" }, undefined, "assistant_turn"))
+      .toThrowError(expect.objectContaining({ code: "provider_blocked" }));
+  });
+});
+
 describe("case review model", () => {
   it("real users' cases review on Claude Sonnet, demo cases on Wonder, STRATEGIST_MODEL overrides", () => {
     expect(createWonderClient(KEYS).model).toBe("claude-sonnet-5-5");

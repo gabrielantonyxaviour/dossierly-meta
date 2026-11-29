@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import { IconButton } from "./primitives";
+import { useImmersiveFlow } from "@/lib/client/immersive";
 
 function useLockAndEscape(open: boolean, onClose: () => void) {
   useEffect(() => {
@@ -82,6 +83,7 @@ export const BottomSheet = Sheet;
 export function FullScreenFlow({ title, onClose, children, footer, step, dark }: { title?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; step?: { at: number; of: number }; dark?: boolean }) {
   const t = useT("ui");
   useLockAndEscape(true, onClose);
+  useImmersiveFlow();
   return (
     <div className={`ui-flow${dark ? " ui-flow--dark" : ""}`} role="dialog" aria-modal="true">
       <header className="ui-flow-bar">

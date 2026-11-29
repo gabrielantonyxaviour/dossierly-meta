@@ -70,6 +70,17 @@ describe("account deletion review: retained rows", () => {
       .toEqual([{ ...applied, account_id: "deleted" }]);
   });
 
+  it("erases the assistant's content-free progress and daily question count with the account", async () => {
+    const env = freshLocalEnv();
+    await createAccountUser(env, ACCOUNT, "device");
+    await env.DB.prepare("INSERT INTO assistant_progress VALUES (?, 'count_deadline', 1)").bind(ACCOUNT).run();
+    await env.DB.prepare("INSERT INTO budgets VALUES ('2026-11-30', ?, 'assistant_turns', 3000000)").bind(`user:${ACCOUNT}`).run();
+    await env.DB.prepare("INSERT INTO budgets VALUES ('2026-11-30', 'global', 'assistant_usd', 1000)").run();
+    await env.DB.batch(personalDataStatements(env, ACCOUNT, 456));
+    expect((await env.DB.prepare("SELECT * FROM assistant_progress").all()).results).toEqual([]);
+    expect((await env.DB.prepare("SELECT scope, kind FROM budgets").all()).results).toEqual([{ scope: "global", kind: "assistant_usd" }]);
+  });
+
   it.each([true, false])("applies the migration with an existing ledger trigger: %s", existing => {
     const db = new DatabaseSync(":memory:");
     try {

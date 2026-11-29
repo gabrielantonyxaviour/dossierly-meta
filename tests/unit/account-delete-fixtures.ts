@@ -7,7 +7,7 @@ export const PERSONAL_TABLES = [
   "users", "email_identities", "email_login_challenges", "webauthn_credentials", "onboarding_progress",
   "people", "household_members", "connection_accounts", "connection_intents", "connection_event_receipts",
   "connection_usage", "connection_retirements", "watch_accounts", "watch_messages", "mcp_tokens", "tasks",
-  "ledger", "asr_jobs", "referral_codes", "account_discounts", "inbound_addresses", "budgets",
+  "ledger", "asr_jobs", "referral_codes", "account_discounts", "inbound_addresses", "budgets", "assistant_progress",
 ];
 export const BILLING_TABLES = [
   "purchases", "payments", "webhook_events", "redemptions", "credit_ledger", "entitlements", "referral_events", "runs",
@@ -51,6 +51,8 @@ export async function seedAccount(env: Env) {
     q("INSERT INTO inbound_pool (local_part,claimed_by,claimed_at) VALUES ('case-bbbbbbbbbb',NULL,NULL)"),
     q("INSERT INTO inbound_addresses (account_id,local_part,created_at) VALUES (?,'case-aaaaaaaaaa',1)", ACCOUNT),
     q("INSERT INTO budgets VALUES ('2026-11-29',?,'search_calls',1)", `user:${ACCOUNT}`),
+    q("INSERT INTO budgets VALUES ('2026-11-29',?,'assistant_turns',1000000)", `user:${ACCOUNT}`),
+    q("INSERT INTO assistant_progress VALUES (?,'count_deadline',1)", ACCOUNT),
     q(`INSERT INTO purchases
       (id,user_id,plan,base_grosz,amount_grosz,reserved_until,created_at,promo_id,status) VALUES ( 'purchase'
       ,?, 'one_case' ,100,50,2,1, 'promo' , 'succeeded' )`, ACCOUNT),

@@ -6,39 +6,47 @@ import { DELETE_ALL_PATH, RETIRE_CASE_HEADER, deleteAllFromStub, handleDeleteAll
 import { handleCaseRequest } from "./handler";
 import { memorySql } from "./memory-sql";
 import { CaseStore } from "./store";
+import { ChatStore } from "../assistant/store";
+import { localChatSql } from "../assistant/local-sql";
 import type { Collection, CaseItemMap, CaseSnapshot, Facts, Profile } from "./types";
 import type { ResidenceAction } from "../residence/actions";
 
 export class CaseClientError extends ApiError {}
 
-const dev = globalThis as unknown as { __caseDev?: Map<string, CaseStore> };
+type DevCase = { store: CaseStore; chat: ChatStore };
+const dev = globalThis as unknown as { __caseDev?: Map<string, DevCase> };
+
+function openDev(): DevCase {
+  const store = new CaseStore(memorySql());
+  return { store, chat: new ChatStore(localChatSql(), () => store.isRetired()) };
+}
 
 /** Stub for a user's CaseDO. Without the CASE_DO binding, non-production falls back to in-process memory. */
-function stubFor(userId: string, env: Env = getEnv()): DOStubLike {
+export function caseStub(userId: string, env: Env = getEnv()): DOStubLike {
   if (env.CASE_DO) return env.CASE_DO.get(env.CASE_DO.idFromName(userId));
   if (env.APP_ENV === "production") throw new CaseClientError(503, "Case storage is unavailable", "case_unavailable");
   const stores = (dev.__caseDev ??= new Map());
-  let store = stores.get(userId);
-  if (!store) stores.set(userId, (store = new CaseStore(memorySql())));
-  const s = store;
+  let entry = stores.get(userId);
+  if (!entry) stores.set(userId, (entry = openDev()));
+  const s = entry;
   return { fetch: (input, init) => {
     const req = new Request(input, init);
     if (new URL(req.url).pathname === DELETE_ALL_PATH) {
       return handleDeleteAll(req, env, async () => {
         stores.delete(userId);
         if (req.headers.get(RETIRE_CASE_HEADER) === "1") {
-          const retired = new CaseStore(memorySql());
-          retired.retire();
+          const retired = openDev();
+          retired.store.retire();
           stores.set(userId, retired);
         }
       });
     }
-    return handleCaseRequest(s, req);
+    return handleCaseRequest(s.store, req, s.chat);
   } };
 }
 
 export async function deleteCaseData(env: Env, userId: string): Promise<void> {
-  await deleteAllFromStub(env, stubFor(userId, env), "case", userId.includes("~"));
+  await deleteAllFromStub(env, caseStub(userId, env), "case", userId.includes("~"));
 }
 
 export interface CaseClient {
@@ -55,7 +63,7 @@ export interface CaseClient {
 
 export function caseClient(userId: string, env: Env = getEnv()): CaseClient {
   const call = async <T>(path: string, method = "GET", body?: unknown): Promise<T> => {
-    const res = await stubFor(userId, env).fetch(`https://case.do/${path}`, {
+    const res = await caseStub(userId, env).fetch(`https://case.do/${path}`, {
       method,
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
     });
@@ -77,14 +85,14 @@ export function caseClient(userId: string, env: Env = getEnv()): CaseClient {
 }
 
 export async function seedPersonProfile(env: Env, key: string, profile: Pick<Profile, "fullName" | "permitType">) {
-  const res = await stubFor(key, env).fetch("https://case.do/internal/seed-profile", {
+  const res = await caseStub(key, env).fetch("https://case.do/internal/seed-profile", {
     method: "POST", body: JSON.stringify(profile),
   });
   if (!res.ok) throw new CaseClientError(503, "Could not open this case", "case_unavailable");
 }
 
 export async function removeLegacyHouseholdMember(env: Env, accountId: string, legacyProfileId: string) {
-  const res = await stubFor(accountId, env).fetch("https://case.do/internal/remove-member", {
+  const res = await caseStub(accountId, env).fetch("https://case.do/internal/remove-member", {
     method: "POST", body: JSON.stringify(legacyProfileId),
   });
   if (!res.ok) throw new CaseClientError(503, "Could not update the household", "case_unavailable");

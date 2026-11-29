@@ -57,3 +57,21 @@
 @keyframes ui-up { from { transform: translateY(24px); opacity: 0; } }
 @keyframes ui-pop { from { transform: scale(0.96); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ui-orb--breathe, .ui-orb--live::after { animation: none; } }
+
+/* Mila's avatar: the orb with a folder edge and eyes. Blink every 6 s, glance while working, wider eyes listening. */
+.ui-mila { position: relative; display: inline-grid; place-items: center; border-radius: 50%; flex: none; isolation: isolate;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 10%); }
+.ui-mila svg { display: block; border-radius: 50%; }
+.ui-mila-eyes rect { fill: var(--bg); }
+.ui-mila-eyes { transform-box: fill-box; transform-origin: center; }
+.ui-mila--idle { animation: ui-breathe 4.8s ease-in-out infinite; }
+.ui-mila--idle .ui-mila-eyes, .ui-mila--still .ui-mila-eyes { animation: ui-mila-blink 6s infinite; }
+.ui-mila--working .ui-mila-eyes { animation: ui-mila-glance 1.8s ease-in-out infinite; }
+.ui-mila--listening .ui-mila-eyes { transform: scaleY(1.12); }
+.ui-mila--speaking::after { content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--agent-a) 50%, transparent); animation: ui-ripple 1.6s var(--ease-out) infinite; z-index: -1; }
+@keyframes ui-mila-blink { 0%, 96.5%, 100% { transform: scaleY(1); } 98.2% { transform: scaleY(0.15); } }
+@keyframes ui-mila-glance { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6%); } 75% { transform: translateX(6%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-mila--idle, .ui-mila-eyes, .ui-mila--speaking::after { animation: none !important; }
+}

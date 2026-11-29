@@ -16,7 +16,8 @@ export type ModelTask =
   | "prepare"
   | "mail_scan"
   | "welcome"
-  | "intake";
+  | "intake"
+  | "assistant_turn";
 
 export type Role = "interpret" | "guard" | "reason" | "agent" | "vision" | "draft";
 export const ROLES: readonly Role[] = ["interpret", "guard", "reason", "agent", "vision", "draft"];
@@ -63,6 +64,8 @@ export const USER_ROLE_DEFAULTS: Record<Role, Route> = {
 export const USER_TASK_MODEL: Partial<Record<ModelTask, string>> = {
   hub_summary: "claude-haiku-5-5",
   watch: "claude-haiku-5-5",
+  /** Mila's chat turns: Haiku, thinking off (docs/agent-design.md decision 5). One config line moves them to Sonnet. */
+  assistant_turn: "claude-haiku-5-5",
 };
 
 export const TASK_ROLE: Record<ModelTask, Role> = {
@@ -81,6 +84,7 @@ export const TASK_ROLE: Record<ModelTask, Role> = {
   mail_scan: "reason",
   welcome: "draft",
   intake: "interpret",
+  assistant_turn: "agent",
 };
 
 export const MODEL_SAM = "sam-3.1";

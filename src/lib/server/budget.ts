@@ -2,19 +2,24 @@ import type { Env } from "./env";
 import { splitCaseKey } from "../people/identity";
 import { dayKey } from "./util";
 
-export type BudgetKind = "model_usd" | "search_calls";
+export type BudgetKind = "model_usd" | "search_calls" | "assistant_turns" | "assistant_usd";
 const MICRO = 1_000_000;
 /** Daily global caps; MODEL_DAILY_USD_CAP and SEARCH_DAILY_CAP override them. */
-export const GLOBAL_CAPS: Record<BudgetKind, number> = { model_usd: 5, search_calls: 40 };
+export const GLOBAL_CAPS: Record<BudgetKind, number> = { model_usd: 5, search_calls: 40, assistant_turns: 0, assistant_usd: 1.5 };
 const USER_CAPS: Partial<Record<BudgetKind, number>> = { search_calls: 5 };
 
 function globalCap(env: Env, kind: BudgetKind): number {
-  const raw = (env as unknown as Record<string, unknown>)[kind === "model_usd" ? "MODEL_DAILY_USD_CAP" : "SEARCH_DAILY_CAP"];
+  const names: Record<BudgetKind, string> = {
+    model_usd: "MODEL_DAILY_USD_CAP", search_calls: "SEARCH_DAILY_CAP",
+    assistant_turns: "ASSISTANT_DAILY_TURNS_CAP", assistant_usd: "ASSISTANT_DAILY_USD_CAP",
+  };
+  const raw = (env as unknown as Record<string, unknown>)[names[kind]];
   const n = typeof raw === "string" ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? n : GLOBAL_CAPS[kind];
 }
 
-async function spend(env: Env, scope: string, kind: BudgetKind, micro: number, capMicro: number): Promise<boolean> {
+/** Reserves `micro` in one (scope, kind) row of today when it stays within `capMicro`. */
+export async function spend(env: Env, scope: string, kind: BudgetKind, micro: number, capMicro: number): Promise<boolean> {
   const day = dayKey();
   for (let i = 0; i < 2; i++) {
     const upd = await env.DB.prepare(
@@ -22,7 +27,11 @@ async function spend(env: Env, scope: string, kind: BudgetKind, micro: number, c
     ).bind(micro, day, scope, kind, micro, capMicro).run();
     if ((upd.meta?.changes ?? 0) > 0) return true;
     const exists = await env.DB.prepare("SELECT 1 AS x FROM budgets WHERE day = ? AND scope = ? AND kind = ?").bind(day, scope, kind).first();
-    if (exists) return false;
+    // A row that appeared between the update and this check may belong to a concurrent first spend: retry once.
+    if (exists) {
+      if (i === 0) continue;
+      return false;
+    }
     const ins = await env.DB.prepare(
       "INSERT OR IGNORE INTO budgets (day, scope, kind, spent_micro) SELECT ?, ?, ?, ? WHERE ? <= ?",
     ).bind(day, scope, kind, micro, micro, capMicro).run();
@@ -50,6 +59,19 @@ export async function checkAndSpend(
       .bind(micro, dayKey(), userScope, kind).run();
   }
   return false;
+}
+
+/** Gives a reservation in one (scope, kind) row back (never below 0). */
+export async function refundScoped(env: Env, scope: string, kind: BudgetKind, micro: number): Promise<void> {
+  await env.DB.prepare("UPDATE budgets SET spent_micro = MAX(0, spent_micro - ?) WHERE day = ? AND scope = ? AND kind = ?")
+    .bind(micro, dayKey(), scope, kind).run();
+}
+
+/** What one (scope, kind) row of today holds, in micro units. */
+export async function spentToday(env: Env, scope: string, kind: BudgetKind): Promise<number> {
+  const row = await env.DB.prepare("SELECT spent_micro FROM budgets WHERE day = ? AND scope = ? AND kind = ?")
+    .bind(dayKey(), scope, kind).first<{ spent_micro: number }>();
+  return row?.spent_micro ?? 0;
 }
 
 /**

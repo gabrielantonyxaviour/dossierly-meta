@@ -38,6 +38,8 @@ export function memorySql(): SqlLike {
           items.delete(k(b[0], b[1]));
           return [];
         default:
+          // Mila's chat tables share the object but live in ChatStore; this stand-in only has to accept their setup.
+          if (/^CREATE (TABLE|INDEX) IF NOT EXISTS chat_/.test(query)) return [];
           throw new Error(`memorySql: unsupported statement ${query}`);
       }
     },

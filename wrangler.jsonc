@@ -1,5 +1,5 @@
 {
-  // DEMO_CALL_EMAILS and SAMPLE_ADMIN_EMAILS hold personal addresses: they are set as secrets (`wrangler secret put DEMO_CALL_EMAILS`), never committed. The empty values below only keep the var names.
+  // DEMO_CALL_EMAILS and SAMPLE_ADMIN_EMAILS hold personal addresses: they are set as secrets (`wrangler secret put DEMO_CALL_EMAILS`), never committed. The empty values below only keep the var names. ASSISTANT_MODE (off|allow|on) is a plain var; ASSISTANT_ALLOW (exact emails or +tag fragments) is a secret, never committed.
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-01",
@@ -125,6 +125,7 @@
     }
   ],
   "vars": {
+    "ASSISTANT_MODE": "off",
     "APP_ENV": "production",
     "APP_URL": "https://dossierly.cosmiclan.com",
     "DEMO_CALL_EMAILS": ""
@@ -255,6 +256,7 @@
         }
       ],
       "vars": {
+        "ASSISTANT_MODE": "off",
         "APP_ENV": "production",
         "APP_URL": "https://dossierly.larinova.com",
         "DEMO_CALL_EMAILS": "",
@@ -383,6 +385,7 @@
         }
       ],
       "vars": {
+        "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-onboarding.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -505,6 +508,7 @@
         }
       ],
       "vars": {
+        "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-app.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -627,6 +631,7 @@
         }
       ],
       "vars": {
+        "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-voice.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -749,6 +754,7 @@
         }
       ],
       "vars": {
+        "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-look.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",

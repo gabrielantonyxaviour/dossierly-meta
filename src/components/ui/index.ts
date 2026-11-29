@@ -4,5 +4,6 @@ export { EmptyState, ErrorState, InlineError, ToastProvider, useNow, useToast } 
 export { BottomSheet, FullScreenFlow, Sheet } from "./overlay";
 export { MobileFlowHeader, MobilePage, OptionGrid, OptionList, ScreenTitle, StickyActionBar, useKeyboardInset, type Option } from "./mobile";
 export { AgentOrb } from "./AgentOrb";
+export { AgentAvatar, type AvatarState } from "./AgentAvatar";
 export { TopBar } from "./TopBar";
 export { Markdown } from "./Markdown";

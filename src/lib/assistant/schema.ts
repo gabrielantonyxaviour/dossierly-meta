@@ -1,0 +1,167 @@
+/*
+ * The assistant's wire contract. One zod schema validates blocks on both sides (the server before it saves or
+ * sends, the UI before it renders); an unknown block is dropped, never rendered.
+ */
+import { z } from "zod";
+import { ENTITY_KINDS, PAGE_IDS } from "./registry/pages";
+import { LOCALES } from "@/lib/i18n/locales";
+import { CHAT, TURN } from "./limits";
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const short = (max: number) => z.string().max(max);
+
+export const countdownBlock = z.object({
+  type: z.literal("countdown"),
+  deadlineId: id,
+  title: short(200),
+  dueDate: isoDate,
+  daysLeft: z.number().int(),
+  article: z.object({ label: short(120), url: z.string().url().max(400) }).optional(),
+}).strict();
+
+export const lawQuoteBlock = z.object({
+  type: z.literal("law_quote"),
+  act: z.enum(["KPA", "UoC", "OP"]),
+  article: short(10),
+  paragraph: short(10).optional(),
+  text: short(6000),
+  sourceUrl: z.string().url().max(400),
+}).strict();
+
+export const caseItemsBlock = z.object({
+  type: z.literal("case_items"),
+  items: z.array(z.object({
+    collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]),
+    id, title: short(200), date: isoDate.optional(),
+  }).strict()).max(8),
+}).strict();
+
+export const letterBlock = z.object({
+  type: z.literal("letter"),
+  documentId: id,
+  from: short(200).optional(),
+  dated: isoDate.optional(),
+  reference: short(120).optional(),
+}).strict();
+
+export const blockSchema = z.discriminatedUnion("type", [countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock]);
+export type Block = z.infer<typeof blockSchema>;
+export type CountdownBlock = z.infer<typeof countdownBlock>;
+export type LawQuoteBlock = z.infer<typeof lawQuoteBlock>;
+export type CaseItemsBlock = z.infer<typeof caseItemsBlock>;
+export type LetterBlock = z.infer<typeof letterBlock>;
+
+/** Keeps the blocks this version knows and drops the rest (an older client reading a newer reply, or a bad block). */
+export function parseBlocks(value: unknown): Block[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((b) => {
+    const r = blockSchema.safeParse(b);
+    return r.success ? [r.data] : [];
+  });
+}
+
+/** Where an answer came from: a law article or a case item. Shown as the sources row. */
+export const refSchema = z.object({
+  kind: z.enum(["law", "case_item"]),
+  label: short(200),
+  url: z.string().url().max(400).optional(),
+  collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]).optional(),
+  id: id.optional(),
+}).strict();
+export type Ref = z.infer<typeof refSchema>;
+
+/** A follow-up the person may tap. `key` is a message key the client resolves, never model text. */
+export const suggestionSchema = z.object({ key: short(80) }).strict();
+export type Suggestion = z.infer<typeof suggestionSchema>;
+
+export const pageIdSchema = z.enum(PAGE_IDS);
+export const entitySchema = z.object({ kind: z.enum(ENTITY_KINDS), id: short(64) }).strict();
+
+/** What a screen publishes. Ids only: no page text and no chat history ever leave the browser. */
+export const pageContextSchema = z.object({
+  page: pageIdSchema,
+  entity: entitySchema.optional(),
+  targets: z.array(short(80)).max(TURN.maxTargets).optional(),
+  rows: z.array(short(64)).max(TURN.maxRows).optional(),
+}).strict();
+export type PageContext = z.infer<typeof pageContextSchema>;
+
+export const turnInputSchema = z.object({
+  thread_id: id.optional(),
+  text: z.string().trim().min(1).max(TURN.maxTextChars),
+  page_context: pageContextSchema.optional(),
+  origin: z.enum(["page", "sheet"]),
+  mode: z.literal("chat"),
+  locale: z.enum(LOCALES),
+}).strict();
+export type TurnInput = z.infer<typeof turnInputSchema>;
+
+export const stageEventSchema = z.object({ key: short(80), params: z.record(z.string(), z.union([z.string(), z.number()])).optional() });
+export type StageEvent = z.infer<typeof stageEventSchema>;
+
+export const finalEventSchema = z.object({
+  text: z.string().max(12_000),
+  blocks: z.array(blockSchema).max(8).optional(),
+  refs: z.array(refSchema).max(12).optional(),
+  suggestions: z.array(suggestionSchema).max(TURN.maxSuggestions).optional(),
+  thread_id: short(64),
+  message_ids: z.array(short(64)).max(2),
+  left_today: z.number().int().min(0).optional(),
+});
+export type FinalEvent = z.infer<typeof finalEventSchema>;
+
+/** Codes a turn can end with (the SSE `error` event, or the JSON error of a request refused before it started). */
+export const TURN_ERROR_CODES = [
+  "over_budget", "rate_limited", "models_disabled", "daily_limit", "not_in_case", "invalid", "thread_busy",
+  "chat_full", "model_error",
+] as const;
+export type TurnErrorCode = (typeof TURN_ERROR_CODES)[number];
+
+export const originPageSchema = z.object({
+  page: pageIdSchema,
+  entity: entitySchema.optional(),
+  label: short(200),
+}).strict();
+export type OriginPage = z.infer<typeof originPageSchema>;
+
+export const threadCreateSchema = z.object({
+  origin: z.enum(["page", "sheet"]),
+  page_context: pageContextSchema.optional(),
+}).strict();
+
+export const threadPatchSchema = z.object({
+  title: z.string().trim().min(1).max(CHAT.maxTitleChars).optional(),
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+
+export const threadsQuerySchema = z.object({
+  page: pageIdSchema.optional(),
+  q: z.string().trim().max(CHAT.maxSearchChars).optional(),
+  archived: z.enum(["0", "1"]).optional(),
+});
+
+export const messagesQuerySchema = z.object({
+  cursor: z.string().regex(/^\d{1,12}$/).optional(),
+});
+
+export interface ThreadDto {
+  id: string;
+  title: string;
+  pinned: boolean;
+  origin: "page" | "sheet" | "call";
+  originPage: OriginPage | null;
+  updatedAt: string;
+}
+
+export interface MessageDto {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  blocks?: Block[];
+  refs?: Ref[];
+  suggestions?: Suggestion[];
+  page?: string;
+  createdAt: string;
+}
