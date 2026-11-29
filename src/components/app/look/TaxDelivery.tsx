@@ -5,6 +5,9 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import type { CommitRequest } from "@/lib/look/types";
 import { useT } from "@/lib/i18n/client";
 import { warsawToday } from "./CitedDeadline";
+import { useState } from "react";
+import { assist } from "../assistant/guide/assist";
+import { assistEvent } from "../assistant/guide/events";
 
 /*
  * How a tax-office letter reached the person. The Tax Ordinance counts delivery differently from the KPA: an awizo
@@ -37,6 +40,14 @@ export function taxDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitReque
 export function TaxDeliveryForm({ value, onChange, tax = true }: { value: TaxDeliveryState; onChange(v: TaxDeliveryState): void; tax?: boolean }) {
   const t = useT("look");
   const set = (p: Partial<TaxDeliveryState>) => onChange({ ...value, ...p });
+  // Mila's guide: which controls the person changed here. A pre-filled answer is never theirs (contract §3.2).
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  const tap = (field: "route" | "inbox" | "done" | "date") => {
+    setTouched((s) => (s.has(field) ? s : new Set(s).add(field)));
+    assistEvent(`delivery.${field}`);
+  };
+  const mark = (field: "route" | "inbox" | "done" | "date", v: string) =>
+    ({ ...assist(`letter.delivery.${field}`, { value: v, touched: touched.has(field) }), onClickCapture: field === "date" ? undefined : () => tap(field) });
   const routes: { value: TaxRoute; label: string }[] = [
     { value: "hand", label: t("taxViaHand") }, { value: "awizo", label: t("taxViaAwizo") }, { value: "online", label: t("taxViaOnline") },
   ];
@@ -50,18 +61,26 @@ export function TaxDeliveryForm({ value, onChange, tax = true }: { value: TaxDel
   return (
     <div className="lk-via stack" style={{ ["--gap" as string]: "12px" }}>
       <p className="label" style={{ margin: 0 }}>{t("viaQuestion")}</p>
-      <Segmented value={value.route} onChange={(route) => set({ route, done: true })} options={routes} label={t("viaLabel")} />
+      <div {...mark("route", value.route)}>
+        <Segmented value={value.route} onChange={(route) => set({ route, done: true })} options={routes} label={t("viaLabel")} />
+      </div>
       {tax && value.route === "online" && (
-        <Segmented value={value.inbox} onChange={(inbox) => set({ inbox })} label={t("taxInboxLabel")}
-          options={[{ value: "e_urzad_skarbowy", label: "e-Urząd Skarbowy" }, { value: "e_doreczenia", label: "e-Doręczenia" }]} />
+        <div {...mark("inbox", value.inbox)}>
+          <Segmented value={value.inbox} onChange={(inbox) => set({ inbox })} label={t("taxInboxLabel")}
+            options={[{ value: "e_urzad_skarbowy", label: "e-Urząd Skarbowy" }, { value: "e_doreczenia", label: "e-Doręczenia" }]} />
+        </div>
       )}
       {value.route !== "hand" && (
-        <Segmented value={value.done ? "yes" : "no"} onChange={(v) => set({ done: v === "yes" })}
-          label={value.route === "awizo" ? t("taxCollectedLabel") : t("taxOpenedLabel")}
-          options={value.route === "awizo" ? yesNo(t("taxCollectedYes"), t("taxCollectedNo")) : yesNo(t("taxOpenedYes"), t("taxOpenedNo"))} />
+        <div {...mark("done", value.done ? "yes" : "no")}>
+          <Segmented value={value.done ? "yes" : "no"} onChange={(v) => set({ done: v === "yes" })}
+            label={value.route === "awizo" ? t("taxCollectedLabel") : t("taxOpenedLabel")}
+            options={value.route === "awizo" ? yesNo(t("taxCollectedYes"), t("taxCollectedNo")) : yesNo(t("taxOpenedYes"), t("taxOpenedNo"))} />
+        </div>
       )}
       <p className="small muted" style={{ margin: 0 }}>{help}</p>
-      <DatePicker value={value.date} onChange={(date) => set({ date })} max={warsawToday()} ariaLabel={dateLabel} />
+      <div {...mark("date", value.date)}>
+        <DatePicker value={value.date} onChange={(date) => { set({ date }); tap("date"); }} max={warsawToday()} ariaLabel={dateLabel} />
+      </div>
     </div>
   );
 }

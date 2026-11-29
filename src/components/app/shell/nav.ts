@@ -1,16 +1,16 @@
 import type { IconName } from "@/components/Icon";
 
 /** `label` is a key in the "shell" message namespace. */
-export type NavItem = { href: string; label: string; icon: IconName; match?: string[] };
+export type NavItem = { href: string; label: string; icon: IconName; match?: string[]; assist?: string };
 
 /** Bottom tab bar (phones). The agent sits in the centre as the orb. */
 export const TABS_LEFT: NavItem[] = [
-  { href: "/app", label: "navHome", icon: "home" },
-  { href: "/app/case", label: "navCase", icon: "case" },
+  { href: "/app", label: "navHome", icon: "home", assist: "nav.home" },
+  { href: "/app/case", label: "navCase", icon: "case", assist: "nav.case" },
 ];
 export const TABS_RIGHT: NavItem[] = [
-  { href: "/app/look", label: "navLook", icon: "scan", match: ["/app/look", "/app/letters", "/app/photo-check", "/app/mos-sheet", "/app/visit-plan"] },
-  { href: "/app/counter", label: "navCounter", icon: "counter", match: ["/app/counter", "/app/rehearse"] },
+  { href: "/app/look", label: "navLook", icon: "scan", assist: "nav.look", match: ["/app/look", "/app/letters", "/app/photo-check", "/app/mos-sheet", "/app/visit-plan"] },
+  { href: "/app/counter", label: "navCounter", icon: "counter", assist: "nav.counter", match: ["/app/counter", "/app/rehearse"] },
 ];
 export const AGENT: NavItem = { href: "/app/chat", label: "navAgent", icon: "sparkle", match: ["/app/chat"] };
 

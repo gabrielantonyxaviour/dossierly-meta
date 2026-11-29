@@ -34,7 +34,8 @@ function TabLink({ item, path }: { item: NavItem; path: string }) {
   const t = useT("shell");
   const active = isActive(path, item);
   return (
-    <Link href={item.href} className={`sh-tab${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} className={`sh-tab${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}
+      data-assist-target={item.assist}>
       <Icon name={item.icon} size={23} />
       <span>{t(item.label)}</span>
     </Link>
@@ -45,7 +46,8 @@ function SideLink({ item, path, badge }: { item: NavItem; path: string; badge?: 
   const t = useT("shell");
   const active = isActive(path, item);
   return (
-    <Link href={item.href} className={`sh-side-link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} className={`sh-side-link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}
+      data-assist-target={item.assist}>
       <Icon name={item.icon} size={20} />
       <span>{t(item.label)}</span>
       {!!badge && <span className="sh-count" aria-label={t("unreadCount", { n: badge })}>{badge}</span>}

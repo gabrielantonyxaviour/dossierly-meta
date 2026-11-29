@@ -9,6 +9,7 @@ import "./case.css";
 import { isPhotoTask, photoCheckHref } from "../photo-link";
 import { DeadlineDone } from "./DeadlineDone";
 import { AskAbout } from "../assistant/AskAbout";
+import { assist } from "../assistant/guide/assist";
 import { useAssistPage } from "../assistant/useAssistPage";
 
 /** One deadline: countdown, the counting steps, the legal rule and what it's for. */
@@ -29,7 +30,7 @@ export function DeadlineDetail({ id }: { id: string }) {
   return (
     <div className={`sh-page ${d.status !== "missed" ? "sh-page--actions2" : "sh-page--actions"}`}>
       <TopBar title={d.title} back={back} eyebrow={d.computation.rule ?? t("deadline")} actions={<Pill tone={d.status === "done" ? "ok" : d.status === "missed" ? "deadline" : urgent ? "deadline" : "neutral"} dot>{d.status === "open" ? t("statusOpen") : d.status === "done" ? t("done") : t("missed")}</Pill>} />
-      <Card className="dt-hero" raised>
+      <Card className="dt-hero" raised {...assist("deadline.countdown")}>
         <div className={`dt-due${urgent ? " dt-due--urgent" : ""}`}>
           {d.status === "open" && <span className="ui-display ui-num">{Math.abs(left)}</span>}
           <span className="ui-body">{d.status !== "open" ? "" : left < 0 ? t("unitDaysOverdue") : left === 0 ? t("unitDueToday") : left === 1 ? t("unitDayLeft") : t("unitDaysLeft")}</span>
@@ -39,7 +40,7 @@ export function DeadlineDetail({ id }: { id: string }) {
       </Card>
 
       <Section title={t("howCounted")}>
-        <Card>
+        <Card {...assist("deadline.steps")}>
           {d.computation.steps.length ? (
             <ol className="dt-steps">{d.computation.steps.map((s, i) => <li key={i}><p>{s}</p></li>)}</ol>
           ) : <p className="ui-body">{t("noSteps")}</p>}
@@ -48,12 +49,12 @@ export function DeadlineDetail({ id }: { id: string }) {
 
       {(d.computation.rule || d.computation.legalRefUrl) && (
         d.computation.legalRefUrl ? (
-          <a className="dt-law" href={d.computation.legalRefUrl} target="_blank" rel="noreferrer">
+          <a className="dt-law" href={d.computation.legalRefUrl} target="_blank" rel="noreferrer" {...assist("deadline.law")}>
             <Icon name="scale" size={22} />
             <span><b>{d.computation.rule ?? t("legalSource")}</b><small>{t("readOfficial")}</small></span>
             <Icon name="external" size={18} />
           </a>
-        ) : <div className="dt-law"><Icon name="scale" size={22} /><span><b>{d.computation.rule}</b></span></div>
+        ) : <div className="dt-law" {...assist("deadline.law")}><Icon name="scale" size={22} /><span><b>{d.computation.rule}</b></span></div>
       )}
 
       {trigger && (

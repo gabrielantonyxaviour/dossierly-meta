@@ -7,6 +7,8 @@ import { Block } from "@/components/residence/parts";
 import { CitedDeadline } from "../look/CitedDeadline";
 import { initialTaxDelivery, residenceDeliveryRequest, TaxDeliveryForm, taxDeliveryRequest, type TaxDeliveryState } from "../look/TaxDelivery";
 import "../look/look.css";
+import { assist } from "../assistant/guide/assist";
+import { assistEvent } from "../assistant/guide/events";
 
 /*
  * A letter that arrived by email or forward has no delivery date, so its deadline cannot be counted yet. The person
@@ -28,16 +30,25 @@ export function LetterDelivery({ documentId, tax }: { documentId: string; tax: b
     }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { deadline?: Deadline & { id: string }; code?: string } | null;
     setBusy(false);
-    if (res?.ok && body?.deadline) { setDeadline(body.deadline); return; }
+    if (res?.ok && body?.deadline) {
+      setDeadline(body.deadline);
+      assistEvent("saved", { kind: "confirm_delivery", ref: { collection: "deadlines", id: body.deadline.id },
+        dueDate: body.deadline.dueDate, rule: body.deadline.rule ?? null });
+      return;
+    }
     setError(body?.code === "no_deadline_rule" ? t("deliveryNoRule") : t("deliveryFailed"));
   };
-  if (deadline) return <CitedDeadline deadline={deadline} />;
+  if (deadline) return <div {...assist("letter.deadline_card")}><CitedDeadline deadline={deadline} /></div>;
   return (
     <Block title={t("deliveryTitle")}>
+      <div data-assist-fields={JSON.stringify({ document_id: documentId })} className="stack" style={{ ["--gap" as string]: "12px" }}>
       <p className="rp-note">{t("deliveryIntro")}</p>
       <TaxDeliveryForm value={value} onChange={setValue} tax={tax} />
       {error && <InlineError message={error} />}
-      <Button variant="primary" loading={busy} onClick={() => void save()}>{t("deliveryCount")}</Button>
+      <Button variant="primary" loading={busy} onClick={() => void save()} {...assist("letter.delivery.count")}>
+        {t("deliveryCount")}
+      </Button>
+      </div>
     </Block>
   );
 }

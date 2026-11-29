@@ -1,0 +1,57 @@
+/* Mila's guide: the pointer layer, the step card and the step bars. Built on the app's tokens; never red. */
+
+/* Pointer layer: above everything but toasts' own layer order (mounted before the toast host) */
+.gd-layer { position: fixed; inset: 0; z-index: 120; pointer-events: none; }
+.gd-layer * { pointer-events: none; }
+.gd-cursor { position: absolute; left: 0; top: 0; transition: transform 450ms var(--ease-out); will-change: transform; }
+.gd-cursor--instant { transition: none; }
+.gd-arrow { display: block; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 45%)); }
+.gd-arrow path { fill: var(--ink); stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: round; }
+.gd-face { position: absolute; left: 12px; top: 16px; width: 28px; height: 28px; border-radius: 50%; display: grid;
+  place-items: center; background: var(--card); box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 4px 12px rgb(0 0 0 / 40%); }
+.gd-face .ui-mila-eyes { translate: var(--lx, 0) var(--ly, 0); transition: translate 200ms var(--ease-out); }
+.gd-ring { position: absolute; border: 2px solid color-mix(in srgb, var(--agent-a) 60%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--agent-a) 10%, transparent); animation: gd-ring 220ms var(--ease-out); }
+@keyframes gd-ring { from { opacity: 0; transform: scale(1.03); } }
+.gd-caption { position: absolute; margin: 0; max-width: min(18rem, calc(100vw - 32px)); padding: 8px 11px; border-radius: 6px;
+  background: var(--card); color: var(--ink); font-size: var(--t-sm); line-height: 1.4; font-weight: 500;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 8px 24px rgb(0 0 0 / 45%); animation: gd-cap 180ms var(--ease-out);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes gd-cap { from { opacity: 0; } }
+.gd-caption::before { content: ""; position: absolute; width: 8px; height: 8px; background: var(--card); rotate: 45deg;
+  box-shadow: -1px -1px 0 0 rgb(255 255 255 / 10%); }
+.gd-caption--below::before { top: -4px; left: 14px; }
+.gd-caption--above::before { bottom: -4px; left: 14px; box-shadow: 1px 1px 0 0 rgb(255 255 255 / 10%); }
+.gd-caption--left::before { right: -4px; top: 12px; box-shadow: 1px -1px 0 0 rgb(255 255 255 / 10%); }
+.gd-caption--right::before { left: -4px; top: 12px; }
+
+/* Step card: one card, placed in the chat, as a top bar on phones, or floating on desktop */
+.gd-card { display: grid; gap: 8px; padding: 10px 12px 10px; border-radius: var(--r-md); background: var(--card-2);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 8%); }
+.gd-segs { display: flex; gap: 3px; }
+.gd-segs span { flex: 1; height: 3px; border-radius: 2px; background: var(--line-strong); }
+.gd-segs span.is-done { background: var(--agent-a); }
+.gd-segs span.is-now { background: color-mix(in srgb, var(--agent-a) 55%, var(--line-strong)); }
+.gd-head { display: flex; align-items: center; gap: 8px; font-size: var(--t-xs); color: var(--ink-3); font-weight: 600; }
+.gd-say { margin: 0; font-size: var(--t-md); font-weight: 500; line-height: 1.45; color: var(--ink); animation: gd-say 160ms var(--ease-out); }
+.gd-say--warn { color: var(--warn); }
+@keyframes gd-say { from { opacity: 0; transform: translateY(2px); } }
+.gd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gd-actions .gd-grow { flex: 1; }
+.gd-result { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--sunken); }
+.gd-result b { font-size: var(--t-md); }
+.gd-result small { font-size: var(--t-xs); color: var(--ink-3); }
+
+.gd-bar { position: fixed; z-index: 66; animation: gd-drop 200ms var(--ease-out); }
+.gd-bar .gd-card { background: var(--card); box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px rgb(0 0 0 / 50%); }
+.gd-bar--top { top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; }
+.gd-bar--top.is-over { z-index: 110; }
+@keyframes gd-drop { from { opacity: 0; transform: translateY(-6px); } }
+.gd-bar--float { z-index: 65; bottom: 20px; width: min(34rem, calc(100vw - 264px - 48px)); left: calc(264px + (100vw - 264px) / 2);
+  translate: -50% 0; animation: gd-rise 220ms var(--ease-out); }
+@keyframes gd-rise { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-cursor { transition: none; }
+  .gd-ring, .gd-caption, .gd-say, .gd-bar { animation: none; }
+}
