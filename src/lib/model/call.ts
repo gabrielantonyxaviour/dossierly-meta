@@ -28,6 +28,7 @@ export interface Ctx {
 
 export interface ModelCall<T> {
   task: ModelTask;
+  requiredProvider?: "anthropic";
   /** Rules and schema only: a stable prefix, never user data, never masked. */
   system: string;
   /** Case context. Masked here before it leaves. */
@@ -81,6 +82,9 @@ export async function runModel<T>(ctx: Ctx, call: ModelCall<T>): Promise<ModelOu
   const role = TASK_ROLE[call.task];
   const origin = normaliseOrigin(ctx.origin ?? (ctx.userId === SAMPLE_USER_ID ? "demo" : undefined));
   const cfg = resolveRole(role, ctx.env, origin, call.task);
+  if (call.requiredProvider && cfg.provider !== call.requiredProvider) {
+    throw new ModelError("The provider configured for this feature is unavailable.", "provider_blocked", 403);
+  }
   const model = cfg.model;
   const context = call.context ? call.masker.mask(call.context) : undefined;
   const input = call.masker.mask(call.input);

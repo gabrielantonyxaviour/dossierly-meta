@@ -90,6 +90,7 @@ The two Gdańsk accounts in the suite match the office's published transfer tabl
 | Email and setup | Pass | Letter situation allows an unknown stay expiry. There is no invented file-by or start date. |
 | Plan and filing | Pass | Work fee estimate is 540 zł. Recording her actual 3 Sep filing keeps the case in Waiting. |
 | Paid access | Pass | Simulated One case checkout at the founding price of 99 zł. Signed webhook activates the plan. |
+| Joint PIT for 2023 | Pass | Kraków tax office, awizo 4 Dec → service 18 Dec → due 4 Jan 2027 under Ordynacja. The residence reference, office and Waiting stage persist. The Polish reply, sending instructions and adviser pack refer to the tax letter. |
 | Uncollected awizo | Pass | First notice 3 Dec → deemed service 17 Dec → nominal 24 Dec → due Mon 28 Dec. |
 | Unopened e-Doręczenia | Pass | Arrived 8 Dec → service 23 Dec → nominal 6 Jan → due Thu 7 Jan. Article 42 persists. |
 | Enter electronic service | Fail | Look asks only for inbox arrival and sends the mode for effective delivery. |
@@ -236,7 +237,7 @@ appeal write. Government fees are separate from the simulated Dodo purchases. Mi
 databases. The exact-image billing retry window is five minutes. Production settlement and migration were untested.
 
 All nine scenario blocks ran, covering 14 complete applicant journeys and one incomplete-setup regression.
-All 1,110 tests passed. The local Vitest run began at 07:05:37 IST. Its final lines follow.
+At the original journey checkpoint, all 1,110 tests passed. That local Vitest run began at 07:05:37 IST. Its final lines follow.
 
 ```text
  Test Files  99 passed (99)
@@ -251,3 +252,11 @@ All 1,110 tests passed. The local Vitest run began at 07:05:37 IST. Its final li
 `npx tsc --noEmit -p .` exited 0 and produced no output. The separate Worker TypeScript project also exited 0
 with no output. ESLint ran with `--max-warnings 0` on all 62 changed TypeScript and TSX files and exited 0
 with no output.
+
+
+### Local tax integration
+
+Olena forwards the joint PIT letter with the original awizo date. The scenario checks the stored tax deadline,
+the Polish reply and its sending instructions, and the adviser pack through her authenticated routes.
+Her residence facts and Waiting stage are compared before and after the letter. The tax deadline stays open
+through the move to Visit, then Olena marks it complete on 4 January. The remaining residence steps run to erasure.

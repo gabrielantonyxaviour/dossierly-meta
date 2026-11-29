@@ -126,7 +126,7 @@ describe("EU Blue Card renewal · Karthik Subramanian", () => {
 });
 
 describe("Already filed · Olena Kovalenko", () => {
-  it("reads uncollected paper and electronic summonses and a forwarded letter", async () => {
+  it("handles her joint PIT inquiry alongside paper, electronic and forwarded residence letters", async () => {
     const s = await open(olena);
     await buyPass(s, "one_case");
     await finish(s, { alreadyFiled: "2026-09-03", extraLetters: true });

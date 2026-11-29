@@ -9,6 +9,7 @@ import { checklist } from "@/lib/residence/checklist";
 import { appealDeadline } from "@/lib/residence/dates";
 import { decisionClockNotice } from "@/lib/legal/summons";
 import type { JourneySession } from "./session";
+import { jointPitLetter } from "./correspondence-tax";
 import { readCorrespondence } from "./correspondence";
 import { planVisit } from "./visit";
 import { checkAfterDuties, checkRefusal, checkStage } from "./stage-screens";
@@ -61,6 +62,7 @@ async function file(s: JourneySession, alreadyFiled?: string) {
 
 async function replyAndVisit(s: JourneySession, extraLetters: boolean) {
   clock(extraLetters ? "2026-12-23" : "2026-12-03");
+  const taxDeadlineId = extraLetters ? await jointPitLetter(s) : null;
   const { documentIds, deadlineIds, appointmentId } = await readCorrespondence(s, extraLetters);
   const c = await s.snapshot();
   checkStage(c, "letter");
@@ -75,6 +77,11 @@ async function replyAndVisit(s: JourneySession, extraLetters: boolean) {
   expect(openLetterDeadline(visit)).toBeNull();
   checkStage(visit, "visit");
   expect(nextAppointment(visit)?.id).toBe(appointmentId);
+  if (taxDeadlineId) {
+    expect(visit.deadlines.find((d) => d.id === taxDeadlineId)?.status).toBe("open");
+    clock("2027-01-04");
+    await complete(s, "deadlines", taxDeadlineId);
+  }
   clock("2027-01-08");
   await planVisit(s, appointmentId);
   const planned = await s.snapshot();

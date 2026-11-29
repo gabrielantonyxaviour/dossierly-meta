@@ -8,6 +8,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { Icon } from "@/components/Icon";
 import { CitedDeadline, longDate, warsawToday } from "./CitedDeadline";
 import { commitLook } from "./useLook";
+import { initialTaxDelivery, TaxDeliveryForm, taxDeliveryRequest, type TaxDeliveryState } from "./TaxDelivery";
 import { announceCaseChange } from "../shell/case-data";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
@@ -37,6 +38,8 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
   const isLetter = !!read.letter && (read.kind === "letter" || read.kind === "decision");
   const rule = read.letter?.deadlineRule;
   const needsDelivery = isLetter && !!rule?.amount && rule.from === "delivery";
+  const tax = read.authorityFamily === "tax";
+  const [taxVia, setTaxVia] = useState<TaxDeliveryState>(initialTaxDelivery);
   const [via, setVia] = useState<Via>("delivered");
   const [date, setDate] = useState(warsawToday());
   const [facts, setFacts] = useState<Record<string, string>>(() => ({ ...read.facts }) as Record<string, string>);
@@ -49,7 +52,7 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
     setBusy(true);
     setError(null);
     const corrections = Object.fromEntries(Object.entries(facts).filter(([k, v]) => v.trim() && v !== (read.facts as Record<string, string>)[k]));
-    const delivery: CommitRequest["delivery"] = needsDelivery ? (via === "notice" ? { kind: "notice", firstNoticeDate: date } : { kind: via, date }) : undefined;
+    const delivery: CommitRequest["delivery"] = !needsDelivery ? undefined : tax ? taxDeliveryRequest(taxVia) : (via === "notice" ? { kind: "notice", firstNoticeDate: date } : { kind: via, date });
     try {
       const result = await commitLook({ lookId: read.lookId, delivery, corrections: Object.keys(corrections).length ? corrections : undefined });
       announceCaseChange();
@@ -89,7 +92,11 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
       {isLetter && rule?.amount && rule.from === "letter_date" && read.letter?.dateOnLetter && (
         <p style={{ margin: 0 }}>{t("fromLetterDate", { date: longDate(read.letter.dateOnLetter, tag) })}</p>
       )}
-      {needsDelivery && (
+      {tax && (
+        <p className="lk-authority"><span className="ui-pill">{t("taxBadge")}</span><span className="small muted">{t("taxCounted")}</span></p>
+      )}
+      {needsDelivery && tax && <TaxDeliveryForm value={taxVia} onChange={setTaxVia} />}
+      {needsDelivery && !tax && (
         <div className="lk-via">
           <p className="label" style={{ margin: "0 0 10px" }}>{t("viaQuestion")}</p>
           <Segmented value={via} onChange={setVia} options={VIA} label={t("viaLabel")} />

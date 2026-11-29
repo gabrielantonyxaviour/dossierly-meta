@@ -9,7 +9,7 @@ const quote = "Dokument należy przedłożyć do dnia 8 stycznia 2027 r.";
 const sender = "Małopolski Urząd Wojewódzki";
 const subject = "Wezwanie do przedstawienia potwierdzenia opłaty";
 const extraction = {
-  relevant: true, category: "summons", sender, summary: "The office requests the stamp-duty receipt.",
+  relevant: true, authorityFamily: "residence", category: "summons", sender, summary: "The office requests the stamp-duty receipt.",
   documents: [{ title: "Stamp-duty receipt", kind: "other", status: "requested" }],
   deadline: {
     title: "Send the stamp-duty receipt", statedDate: "2027-01-08", quote, legalBasis: "art. 50 § 1 KPA",
@@ -50,7 +50,8 @@ export async function forwardLetter(session: JourneySession) {
     expect(await handleInbound(session.env, message())).toEqual({ status: "duplicate" });
   });
   const snap = await session.snapshot();
-  const letters = snap.documents.filter((d) => d.source === "email" && d.kind === "letter");
+  const letters = snap.documents.filter((d) => d.source === "email" && d.kind === "letter"
+    && d.extractedFields.authorityFamily === "residence");
   expect(letters).toHaveLength(1);
   const doc = letters[0];
   expect(doc.extractedFields).toMatchObject({ deadlineQuote: quote, fromEmail: expect.stringContaining(subject) });

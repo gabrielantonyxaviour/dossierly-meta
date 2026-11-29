@@ -1,3 +1,4 @@
+import type { CaseDocument } from "../case/types";
 import { daysBetween, warsawDate, warsawToday } from "../case/next-step";
 import type { Finding } from "../onboarding/findings";
 import { warsawIso } from "../onboarding/time";
@@ -45,10 +46,14 @@ export function urgency(findings: Finding[], now: Date): { urgent: boolean; dueD
   };
 }
 
-export function letterDoc(a: { id: string; title: string; msg: { receivedAt: string; from: string; subject: string }; sender: string; asks: string }) {
+export function letterDoc(a: {
+  id: string; title: string; msg: { receivedAt: string; from: string; subject: string };
+  sender: string; asks: string; fields: CaseDocument["extractedFields"];
+}) {
   return {
     id: a.id, kind: "letter", source: "email", status: "have", title: clip(a.title, 200),
-    extractedFields: { received: warsawDate(a.msg.receivedAt), asks: a.asks, sender: clip(a.sender || a.msg.from, 300), subject: clip(a.msg.subject, 300) },
+    extractedFields: { ...a.fields, received: warsawDate(a.msg.receivedAt),
+      asks: a.asks, sender: clip(a.sender || a.msg.from, 300), subject: clip(a.msg.subject, 300) },
   };
 }
 

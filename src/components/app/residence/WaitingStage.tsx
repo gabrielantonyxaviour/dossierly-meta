@@ -47,7 +47,8 @@ export function WaitingStage({ c }: { c: CaseSnapshot }) {
       )}
       <Block title={t("canDoNow")}>
         <div className="rp-stack">
-          <Fact icon="shield" tone="ok" title={t("canStay")} sub={t("canStaySub")} />
+          <Fact icon="shield" tone="ok" title={t("canStay")} sub={t("canStaySub")}
+            end={filed ? <ButtonLink href="/app/stay" size="sm" variant="secondary">{t("stayShow")}</ButtonLink> : undefined} />
           <Fact icon="case" tone="warn" title={t(workKey)} sub={t(`${workKey}Sub`)} />
           {cardUntil
             ? <Fact icon="alert" tone="warn" title={t("travelCard", { date: shortDate(cardUntil) })} sub={t("travelCardSub", { date: shortDate(cardUntil) })} />

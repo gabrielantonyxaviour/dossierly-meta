@@ -53,7 +53,7 @@ export function lookReply(kind: LetterKind, call: MessagesCall) {
   expect(call.system).toContain("You read one photo");
   expect(inputText(call)).toContain("1000x800");
   return jsonBlocks({
-    kind: "letter", readable: true, title: f.title, summary: f.ask, actions: [f.ask],
+    kind: "letter", authorityFamily: "residence", readable: true, title: f.title, summary: f.ask, actions: [f.ask],
     items: [{ role: kind === "visit" ? "date" : "deadline", text: f.quote, label: f.title, meaning: f.ask }],
     facts: {}, uncertain: [], letter: {
       dateOnLetter: f.date, asks: [f.ask], asksLocal: [f.local], legalBasis: f.basis,

@@ -42,7 +42,7 @@ export type ResidencePlan = {
   profile?: Record<string, unknown>;
   facts?: Record<string, unknown>;
   /** Created or replaced (same id). */
-  deadline?: Pick<Deadline, "id" | "title" | "dueDate" | "computation" | "triggeredBy" | "status">;
+  deadline?: Pick<Deadline, "engine" | "id" | "title" | "dueDate" | "computation" | "triggeredBy" | "status">;
   /** Deletes this deadline if it exists (a corrected decision). */
   removeDeadline?: string;
 };
@@ -113,7 +113,7 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
         const sameRefusal = p.decision?.outcome === "refused" && p.decision.deliveredOn === a.deliveredOn;
         const d = appealDeadline(a.deliveredOn);
         plan.deadline = {
-          id: APPEAL_DEADLINE_ID,
+          engine: "kpa", id: APPEAL_DEADLINE_ID,
           title: "Appeal against the refusal",
           dueDate: d.dueDate,
           computation: { steps: d.steps.slice(0, 20), rule: d.rule, legalRefUrl: d.citations[0]?.url ?? null },

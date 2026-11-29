@@ -40,16 +40,21 @@ export function storedStage(p: Profile): ResidenceStage {
 
 /** An open deadline that came from a letter (triggered by a document) or a summons. */
 export function openLetterDeadline(c: CaseSnapshot) {
-  const letters = new Set(c.documents.filter((d) => d.kind === "letter").map((d) => d.id));
+  const documents = new Map(c.documents.map((doc) => [doc.id, doc]));
   return c.deadlines
-    .filter((d) => d.status === "open" && d.triggeredBy && letters.has(d.triggeredBy))
+    .filter((d) => {
+      if (d.status !== "open" || d.engine === "ordynacja" || !d.triggeredBy) return false;
+      const doc = documents.get(d.triggeredBy);
+      return doc?.kind === "letter" && !doc.extractedFields.draft
+        && (doc.extractedFields.authorityFamily ?? "residence") === "residence";
+    })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
 }
 
 /** The nearest appointment today or later. */
 export function nextAppointment(c: Pick<CaseSnapshot, "appointments">, now = new Date()) {
   const today = warsawToday(now);
-  return c.appointments.filter((a) => warsawDate(a.at) >= today)
+  return c.appointments.filter((a) => (a.authorityFamily ?? "residence") === "residence" && warsawDate(a.at) >= today)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
 }
 

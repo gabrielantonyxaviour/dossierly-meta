@@ -1,7 +1,8 @@
 import { caseClient, CaseClientError } from "../case/client";
+import type { DraftLetter } from "../legal/tax/evidence";
 import type { CaseSnapshot } from "../case/types";
-import { commitFindings } from "../onboarding/commit";
-import type { Finding } from "../onboarding/findings";
+import { commitFindings, letterIdFor, sourceFields } from "../onboarding/commit";
+import { isolateLetterFacts, type Finding } from "../onboarding/findings";
 import { ApiError } from "../server/http";
 import type { ConnectionsEnv } from "../server/connections/types";
 import { claimCall, claimMessage, finishMessage, recordCall } from "./state";
@@ -38,26 +39,30 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
       await finishMessage(env, a.accountId, messageId, deps.now(), { status: "done", receivedAt: receivedMs });
       return null;
     }
-    const findings = reading.findings;
-    const letterId = await stableDocId("ltr", messageId);
+    const findings = isolateLetterFacts(reading.findings);
+    const sourceId = letterIdFor(messageId);
+    const filedSource = findings.some((f) => f.kind === "document" && f.id === sourceId);
+    const letterId = filedSource ? sourceId : await stableDocId("ltr", messageId);
     await commitWithCalendar(env, deps, a, findings, letterId);
     const asks = asksOf(findings);
     const snap = await c.snapshot();
-    const out = await draftsFor(env, deps, a, msg, snap, asks, isActionable(findings));
-    const now = new Date(deps.now());
+    const filed = snap.documents.find((d) => d.id === letterId);
+    const ownSource = findings[0]?.source;
+    const fields = {
+      ...(filed?.extractedFields ?? (ownSource ? sourceFields(ownSource) : {})),
+      sender: reading.sender || msg.from,
+    };
     const requested = requestedDoc(findings);
-    const title = out.letterTitle || (requested ? `Request for ${requested.title.toLowerCase()}` : msg.subject);
-    // (a) letter, (b) deadline, (c) drafts, (d) event: all before any call or email.
+    const fallbackTitle = requested ? `Request for ${requested.title.toLowerCase()}` : msg.subject;
+    const letter = { ...filed, title: filed?.title ?? fallbackTitle, extractedFields: fields };
+    const out = await draftsFor(env, deps, a, msg, snap, asks, isActionable(findings), letter);
+    const now = new Date(deps.now());
+    const title = out.letterTitle || fallbackTitle;
     const dl = deadlineOf(findings);
-    const letter = letterDoc({ id: letterId, title, msg, sender: reading.sender, asks });
-    const sourceFields = snap.documents.find((d) => d.id === letterId)?.extractedFields;
-    await upsert(c, "documents", {
-      ...letter,
-      extractedFields: {
-        ...sourceFields, ...letter.extractedFields,
-        ...(dl?.quote ? { deadlineQuote: dl.quote.slice(0, 1000) } : {}),
-      },
-    });
+    await upsert(c, "documents", letterDoc({
+      id: letterId, title, msg, sender: reading.sender, asks,
+      fields: { ...fields, ...(dl?.quote ? { deadlineQuote: dl.quote } : {}) },
+    }));
     if (dl) {
       await c.patch("deadlines", dl.id, deadlinePatch(letterId, now, a.demo));
       item.deadlineId = dl.id;
@@ -101,10 +106,10 @@ async function commitWithCalendar(
   }
 }
 
-async function draftsFor(env: ConnectionsEnv, deps: Deps, a: AccountCtx, msg: Parameters<Deps["draft"]>[2], snap: CaseSnapshot, asks: string, actionable: boolean) {
+async function draftsFor(env: ConnectionsEnv, deps: Deps, a: AccountCtx, msg: Parameters<Deps["draft"]>[2], snap: CaseSnapshot, asks: string, actionable: boolean, letter: DraftLetter) {
   if (!actionable) return { letterTitle: "", drafts: [] as Draft[] };
   try {
-    return await deps.draft(env, a.userId, msg, snap, asks);
+    return await deps.draft(env, a.userId, msg, snap, asks, letter);
   } catch {
     return { letterTitle: "", drafts: [] as Draft[] };
   }

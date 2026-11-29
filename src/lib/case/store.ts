@@ -1,3 +1,5 @@
+import { storedDeliverySchema } from "../legal/tax/evidence";
+import { letterSnapshot } from "./letter-snapshot";
 import {
   COLLECTIONS,
   type Collection,
@@ -43,6 +45,15 @@ export const CASE_QUERIES = Q;
 
 const now = () => new Date().toISOString();
 const newId = (kind: string) => `${kind.slice(0, 3)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+function readItem<K extends Collection>(kind: K, json: string): CaseItemMap[K] {
+  const item = JSON.parse(json);
+  const deadline = kind === "documents" && item.taxEvidence?.deadline;
+  if (deadline?.delivery?.kind === "electronic_unopened") {
+    deadline.delivery = storedDeliverySchema.parse(deadline.delivery);
+  }
+  return item;
+}
 
 function sortItems<K extends Collection>(kind: K, rows: CaseItemMap[K][]): CaseItemMap[K][] {
   const key = (r: Record<string, unknown>): string =>
@@ -91,13 +102,13 @@ export class CaseStore {
   }
 
   list<K extends Collection>(kind: K): CaseItemMap[K][] {
-    const rows = this.sql.exec<{ json: string }>(Q.list, kind).map((r) => JSON.parse(r.json) as CaseItemMap[K]);
+    const rows = this.sql.exec<{ json: string }>(Q.list, kind).map((r) => readItem(kind, r.json));
     return sortItems(kind, rows);
   }
 
   get<K extends Collection>(kind: K, id: string): CaseItemMap[K] | null {
     const row = this.sql.exec<{ json: string }>(Q.getItem, kind, id)[0];
-    return row ? (JSON.parse(row.json) as CaseItemMap[K]) : null;
+    return row ? readItem(kind, row.json) : null;
   }
 
   create<K extends Collection>(kind: K, input: unknown): CaseItemMap[K] {
@@ -134,7 +145,7 @@ export class CaseStore {
     const [documents, deadlines, tasks, events, appointments] = COLLECTIONS.map((k) => this.list(k)) as [
       CaseSnapshot["documents"], CaseSnapshot["deadlines"], CaseSnapshot["tasks"], CaseSnapshot["events"], CaseSnapshot["appointments"],
     ];
-    return { profile: this.getProfile(), facts: this.getFacts(), documents, deadlines, tasks, events, appointments };
+    return { profile: this.getProfile(), facts: this.getFacts(), ...letterSnapshot(documents, deadlines), tasks, events, appointments };
   }
 
   /** Apply facts, progress and any appeal together, using the latest state of this one case. */
