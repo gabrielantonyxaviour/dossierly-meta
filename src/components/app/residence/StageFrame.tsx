@@ -1,8 +1,8 @@
 "use client";
+import { useSetupT } from "./start/SetupCopy";
 import type { ReactNode } from "react";
 import { ErrorState, Skeleton, TopBar } from "@/components/ui";
 import type { CaseSnapshot, ResidenceStage } from "@/lib/case/types";
-import { useT } from "@/lib/i18n/client";
 import { useCaseData } from "../shell/case-data";
 import "@/components/residence/residence.css";
 import "./residence-app.css";
@@ -11,7 +11,7 @@ const N: Record<ResidenceStage, number> = { start: 0, prepare: 1, file: 2, waiti
 
 /** Loading, error and the stage header around a stage screen. `children` gets the loaded case. */
 export function StageFrame({ stage, title, children }: { stage: ResidenceStage; title: (c: CaseSnapshot) => string; children: (c: CaseSnapshot) => ReactNode }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const { status, snapshot, error, refresh } = useCaseData();
   if (status === "loading" && !snapshot) {
     return (

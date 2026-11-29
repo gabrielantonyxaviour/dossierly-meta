@@ -16,7 +16,7 @@ vi.mock("@/components/app/people/usePeople", () => ({
 }));
 
 it("keeps the holder's name, initials and city in the sidebar while PersonBar names the selected client", () => {
-  const html = renderToStaticMarkup(createElement(AppShell, { children: null }));
+  const html = renderToStaticMarkup(createElement(AppShell, null, null));
   const sidebar = html.match(/<aside\b[^>]*>(.*?)<\/aside>/s)?.[1];
   expect(sidebar).toContain("Eva Novak");
   expect(sidebar).toContain(">EN<");

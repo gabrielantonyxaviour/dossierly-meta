@@ -1,6 +1,7 @@
 "use client";
+import { useCaseData } from "../shell/case-data";
+import { SetupCopy, useSetupT } from "./start/SetupCopy";
 import type { CaseSnapshot, ResidenceStage } from "@/lib/case/types";
-import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
 import { nextAppointment, openLetterDeadline } from "@/lib/residence/stage";
 import { StageFrame } from "./StageFrame";
@@ -28,7 +29,13 @@ function title(t: T, stage: ResidenceStage, c: CaseSnapshot): string {
 
 /** One residence stage screen with its loading and error states. */
 export function ResidenceStageScreen({ stage }: { stage: ResidenceStage }) {
-  const t = useT("residence");
+  const { snapshot } = useCaseData();
+  const content = <Stage stage={stage} />;
+  return stage === "start" ? <SetupCopy fullName={snapshot?.profile.fullName}>{content}</SetupCopy> : content;
+}
+
+function Stage({ stage }: { stage: ResidenceStage }) {
+  const t = useSetupT("residence");
   const Screen = SCREEN[stage];
   return <StageFrame stage={stage} title={(c) => title(t, stage, c)}>{(c) => <Screen c={c} />}</StageFrame>;
 }

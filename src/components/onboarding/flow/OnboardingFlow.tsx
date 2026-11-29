@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { SetupCopy, useSetupT } from "@/components/app/residence/start/SetupCopy";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Profile } from "@/lib/case/types";
 import type { OnboardingState } from "@/lib/server/onboarding";
 import { failure, flowApi } from "@/lib/client/onboarding-flow";
 import { MobileFlowHeader, MobilePage, ScreenTitle } from "@/components/ui";
 import { LanguagePicker } from "@/components/LanguagePicker";
-import { useT } from "@/lib/i18n/client";
 import { ONBOARDING_FLOW, SetupWizard, stepTitle } from "@/components/app/residence/start/SetupWizard";
 import { wantsLetter } from "@/components/app/residence/start/YouExtra";
 import { CaseFile } from "./CaseFile";
@@ -18,19 +18,27 @@ import "@/components/app/residence/residence-app.css";
  * every answer is saved to the server case and the step to the profile (and D1), so a refresh resumes on the same step. Mail, calendar,
  * forwarding and phone alerts are optional cards on the case home, not setup steps.
  */
-export function OnboardingFlow({ initial, profile: initialProfile }: { initial: OnboardingState; profile: Profile }) {
-  const t = useT("residence");
+type FormProps = { initial: OnboardingState; profile: Profile };
+
+export function OnboardingFlow({ initial, profile: startingProfile }: FormProps) {
+  const [profile, setProfile] = useState(startingProfile);
+  return (
+    <SetupCopy fullName={profile.fullName}>
+      <OnboardingSteps initial={initial} profile={profile} setProfile={setProfile} />
+    </SetupCopy>
+  );
+}
+
+function OnboardingSteps({ initial, profile, setProfile }: FormProps & { setProfile: (p: Profile) => void }) {
+  const t = useSetupT("residence");
   const router = useRouter();
-  const [profile, setProfile] = useState(initialProfile);
   // The exact step lives in the profile; it counts only while D1 agrees (a restart sets D1 back to 1).
-  const saved = initialProfile.setupStep;
+  const saved = profile.setupStep;
   const [at, setAt] = useState(saved && Math.min(6, saved) === initial.step ? saved - 1 : 0);
   const [error, setError] = useState<string | null>(null);
   const id = ONBOARDING_FLOW[at]!;
   const [title, sub] = stepTitle(t, id, profile);
 
-  // A review run (?again=1) restarts once; a refresh must not restart again.
-  useEffect(() => { if (new URLSearchParams(window.location.search).has("again")) window.history.replaceState(null, "", "/onboarding"); }, []);
   const signIn = useCallback(() => router.push("/signin?next=%2Fonboarding"), [router]);
 
   const onStep = useCallback(async (i: number) => {
@@ -39,7 +47,7 @@ export function OnboardingFlow({ initial, profile: initialProfile }: { initial: 
     if (bad) { if (bad.status === 401) signIn(); else setError(failure(bad) ?? t("saveFailed")); return false; }
     if (p.ok) setProfile(p.data);
     return true;
-  }, [signIn, t]);
+  }, [setProfile, signIn, t]);
   const saveProfile = useCallback(async (patch: Partial<Profile>) => {
     const r = await flowApi.profile(patch);
     if (!r.ok && r.status === 401) signIn();

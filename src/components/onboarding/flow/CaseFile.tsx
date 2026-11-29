@@ -1,16 +1,17 @@
+import { useSetupT } from "@/components/app/residence/start/SetupCopy";
 import type { Profile } from "@/lib/case/types";
 import { LANGUAGE_META } from "@/lib/config";
 import { LanguageSchema } from "@/lib/schemas";
 import { fileByDate } from "@/lib/residence/dates";
 import { VOIVODESHIP_INFO } from "@/lib/residence/model";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useLocale } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import { permitShort } from "@/components/app/residence/start/FamilyPlan";
 
 /** The case taking shape as the person answers: amber marks what they told us, purple what came from official mail. */
 export function CaseFile({ profile, step }: { profile: Profile; step: number }) {
-  const t = useT("onboarding");
-  const tr = useT("residence");
+  const t = useSetupT("onboarding");
+  const tr = useSetupT("residence");
   const tag = LOCALE_TAGS[useLocale()];
   const lang = LanguageSchema.catch("en").parse(profile.preferredLanguage);
   const day = (ymd: string) => new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
