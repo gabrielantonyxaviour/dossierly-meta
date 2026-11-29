@@ -1,3 +1,6 @@
+import "./tax-test-guard";
+import { writeDrafts } from "@/lib/watch/drafts";
+import { caseAdviserPack } from "@/lib/legal/tax/case-pack";
 import { describe, expect, it } from "vitest";
 import { caseClient } from "../../src/lib/case/client";
 import { extractionSchema } from "../../src/lib/onboarding/extract";
@@ -110,6 +113,39 @@ describe("inbound mail", () => {
     const s = await caseClient(id).snapshot();
     expect(s.documents.filter((d) => d.id.startsWith("ltr_"))).toHaveLength(1);
     expect(s.documents.find((d) => d.id.startsWith("ltr_"))).toMatchObject({ source: "email" });
+  });
+  it.each([true, false])("files tax mail once and keeps residence facts (known delivery: %s)", async (delivered) => {
+    const { id, env } = await setup();
+    const c = caseClient(id);
+    const fact = (value: string) => ({ value, source: { type: "user", ref: null }, confirmedByUser: true });
+    const facts = await c.patchFacts({ caseNumber: fact("WSC-II-P.6151.50112.2026"),
+      office: fact("Małopolski Urząd Wojewódzki") });
+    const to = (await getOrCreateAddress(env, id)).address;
+    const office = "Pierwszy Urząd Skarbowy w Krakowie";
+    const tax = extractionSchema.parse({ ...extraction, authorityFamily: "tax", letterType: "tax_documents",
+      facts: { office, caseNumber: "US-KR.4210.305.2026", filedAt: "2026-11-03" },
+      deadline: { ...extraction.deadline, days: 14, from: "delivery", letterDate: "2026-11-10",
+        quote: "w terminie 14 dni", statedDate: null },
+      delivery: delivered ? { kind: "picked_up", date: "2026-11-16" } : null });
+    const d = { ...deps({ reads: 0 }), draft: writeDrafts,
+      readMail: async (...args: Parameters<Deps["readMail"]>) => buildFindings(args[2], tax, "en") };
+    const raw = mime({ to, subject: "Tax office request", id: "tax@mail.example" });
+    expect(await handleInbound(env, msg(to, raw).m, d)).toEqual({ status: "processed" });
+    expect((await handleInbound(env, msg(to, raw).m, d)).status).toBe("duplicate");
+    const s = await c.snapshot();
+    expect(s.facts).toEqual(facts);
+    const source = s.documents.filter((doc) => doc.extractedFields.authorityFamily === "tax");
+    expect(source).toHaveLength(1);
+    const letter = source[0];
+    expect(letter.extractedFields).toMatchObject({ office, caseNumber: "US-KR.4210.305.2026", letterType: "tax_documents" });
+    expect(s.documents.find((doc) => doc.extractedFields.draft)?.extractedFields.to).toBe(office);
+    const pack = await caseAdviserPack(s, letter, id);
+    expect(pack.data.letters[0].deadline.delivery).toEqual(tax.delivery);
+    expect(pack.data.letters[0].calculation.dueDate).toBe(delivered ? "2026-11-30" : null);
+    expect(pack.data.case.documents).toEqual([expect.objectContaining({ title: "Certificate of enrolment", status: "needed" })]);
+    expect(pack.data.case.openTasks).toContainEqual(expect.objectContaining({ letterId: letter.id, title: "Get: Certificate of enrolment" }));
+    if (delivered) expect(s.deadlines[0]).toMatchObject({ triggeredBy: letter.id, engine: "ordynacja" });
+    else expect(s.deadlines).toEqual([]);
   });
   it("keeps a failed run and retries it from the stored copy", async () => {
     const { id, env } = await setup(); const to = (await getOrCreateAddress(env, id)).address; const log = { reads: 0 };

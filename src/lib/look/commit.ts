@@ -6,7 +6,7 @@ import { caseClient, CaseClientError, type CaseClient } from "../case/client";
 import { FACT_KEYS } from "../case/types";
 import { warsawToday } from "../case/next-step";
 import { DeadlineInputError } from "../legal/deadlines";
-import { authorityForLetter } from "../legal/authority";
+import { authorityForLetter, issuingFamily } from "../legal/authority";
 import { computeAuthorityDeadline, type LetterDeadlineInput } from "../legal/letter-deadline";
 import type { Env } from "../server/env";
 import { ApiError } from "../server/http";
@@ -76,9 +76,13 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
 
   // Computing first: a bad delivery date must fail before anything is written.
   let computed: (CitedDeadline & { warnings: string[] }) | null = null;
-  const family = authorityForLetter(read.authorityFamily, facts.office, letter?.legalBasis);
+  const office = facts.office || (isLetter ? read.items.find((i) => i.role === "office")?.text : undefined);
+  const family = issuingFamily(read.authorityFamily, office, letter?.legalBasis);
+  const prior = family === "tax" && !req.delivery
+    ? (await c.snapshot()).documents.find((d) => d.id === `doc_${rec.lookId}`) : null;
+  const delivery = req.delivery ?? prior?.taxEvidence?.deadline.delivery ?? undefined;
   const start = letter && (family !== "tax" || letter.deadlineRule.from)
-    ? startFor(rec, req.delivery, dateOnLetter) : null;
+    ? startFor(rec, delivery, dateOnLetter) : null;
   if (letter && (start || letter.deadlineRule.fixedDate)) {
     const input: LetterDeadlineInput = {
       start,
@@ -91,7 +95,7 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
       ...(family === "tax" ? { today: warsawToday() } : {}),
     };
     try {
-      computed = computeAuthorityDeadline(family, input);
+      computed = computeAuthorityDeadline(authorityForLetter(family, office, letter.legalBasis), input);
     } catch (e) {
       if (e instanceof DeadlineInputError) throw new ApiError(400, e.message, "invalid_delivery");
       throw e;
@@ -100,7 +104,7 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
 
   const source = { type: isLetter ? "letter" : "screenshot", ref: rec.lookId } as const;
   const patch = Object.fromEntries(Object.entries(facts).filter(([, v]) => v).map(([k, v]) => [k, { value: clip(v, 300), source, confirmedByUser: true }]));
-  if (Object.keys(patch).length) {
+  if ((!isLetter || family === "residence") && Object.keys(patch).length) {
     await c.patchFacts(patch);
     result.factsWritten = Object.keys(patch);
   }
@@ -109,14 +113,23 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
   const docKind = isLetter ? "letter" : read.kind === "upo" ? "upo" : null;
   if (docKind) {
     const fields: Record<string, string | null | undefined> = {
-      caseNumber, dateOnLetter, office: facts.office, legalBasis: letter?.legalBasis,
+      caseNumber, dateOnLetter, office, legalBasis: letter?.legalBasis,
       deadlineQuote: letter?.deadlineRule.quote, requested: letter?.asks.join("; "), filedAt: facts.filedAt,
-      authorityFamily: family, letterType: read.letterType,
+      authorityFamily: family, letterType: read.letterType ?? "other", summary: read.summary,
     };
     const extractedFields = Object.fromEntries(Object.entries(fields).flatMap(([k, v]) => (v ? [[k, clip(v, 1000)]] : [])));
     const title = clip(caseNumber ? `${read.title} (${caseNumber})` : read.title, 200);
     const id = `doc_${rec.lookId}`;
-    await upsert(c, "documents", id, { kind: docKind, title, status: "have", fileKey: imageKey, pages: 1, extractedFields, source: "scan" }, { title, extractedFields, fileKey: imageKey });
+    const rule = letter?.deadlineRule;
+    const taxEvidence = family === "tax" ? { taxEvidence: {
+      asks: letter?.asks ?? [], requestedDocumentIds: [],
+      deadline: { period: rule?.amount && rule.unit ? { amount: rule.amount, unit: rule.unit } : null,
+        from: rule?.from ?? null, fixedDate: rule?.fixedDate ?? null, quote: rule?.quote ?? "",
+        delivery: delivery?.kind === "delivered" ? { kind: "signed", date: delivery.date }
+          : delivery?.kind === "notice" ? { kind: "not_collected", firstNoticeDate: delivery.firstNoticeDate }
+          : delivery?.kind === "electronic" ? { kind: "electronic_opened", date: delivery.date } : delivery ?? null },
+    } } : {};
+    await upsert(c, "documents", id, { ...taxEvidence, kind: docKind, title, status: "have", fileKey: imageKey, pages: 1, extractedFields, source: "scan" }, { ...taxEvidence, title, extractedFields, fileKey: imageKey });
     result.documentId = id;
   }
 
@@ -127,14 +140,15 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const steps = [...computed.steps, ...computed.warnings.map((w) => `Check: ${w}`)].map((s) => clip(s, 400)).slice(0, 20);
     const computation = { steps, rule: clip(computed.rule, 200), legalRefUrl: computed.citations[0]?.url ?? null };
     const id = `ddl_${rec.lookId}`;
-    await upsert(c, "deadlines", id, { title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId, status: "open" }, { title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId });
+    const engine = family === "tax" ? "ordynacja" : "kpa";
+    await upsert(c, "deadlines", id, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId, status: "open" }, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId });
     result.deadline = { id, dueDate: computed.dueDate, startDate: computed.startDate, steps, rule: computed.rule, citations: computed.citations };
   }
 
   for (const [i, ask] of (letter?.asks ?? []).entries()) {
     const id = `tsk_${rec.lookId}_${i + 1}`;
     const local = letter?.asksLocal[i];
-    await upsert(c, "tasks", id, { title: clip(ask, 200), detail: local ? `As written in the letter: ${local}` : "", dueDeadlineId: result.deadline?.id ?? null, origin: "letter", status: "open" }, result.deadline ? { dueDeadlineId: result.deadline.id } : null);
+    await upsert(c, "tasks", id, { letterId: result.documentId, title: clip(ask, 200), detail: local ? `As written in the letter: ${local}` : "", dueDeadlineId: result.deadline?.id ?? null, origin: "letter", status: "open" }, { letterId: result.documentId, dueDeadlineId: result.deadline?.id ?? null });
     result.taskIds.push(id);
   }
 
@@ -143,7 +157,7 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const id = `apt_${rec.lookId}`;
     const at = warsawToUtc(appt.date, appt.time ?? "09:00");
     const [name, ...rest] = (appt.place ?? "Place as given in the letter").split(",");
-    const input = { title: clip(appt.purpose ?? read.title, 200), at, location: { name: clip(name, 160) || "Office", address: clip(rest.join(",").trim(), 300) }, purpose: clip(caseNumber ? `${read.title} (${caseNumber})${appt.time ? "" : ". Time not stated in the letter."}` : read.title, 500) };
+    const input = { authorityFamily: family, title: clip(appt.purpose ?? read.title, 200), at, location: { name: clip(name, 160) || "Office", address: clip(rest.join(",").trim(), 300) }, purpose: clip(caseNumber ? `${read.title} (${caseNumber})${appt.time ? "" : ". Time not stated in the letter."}` : read.title, 500) };
     await upsert(c, "appointments", id, input, input);
     result.appointmentId = id;
   }

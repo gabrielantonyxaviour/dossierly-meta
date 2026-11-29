@@ -7,7 +7,7 @@ import { importGmail } from "../server/connections/mail";
 import { owned, rowFor } from "../server/connections/store";
 import type { ConnectionsEnv } from "../server/connections/types";
 import { sha256Hex } from "../server/util";
-import { findingSchema, KPA_URL, type Finding } from "./findings";
+import { findingSchema, isolateLetterFacts, letterIdFor, KPA_URL, type Finding } from "./findings";
 import { mergeDocuments } from "./merge";
 import { warsawIso } from "./time";
 
@@ -49,6 +49,7 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
     await noteCalendar(c, calendar);
     return { saved: 0, calendar };
   }
+  const findings = isolateLetterFacts(input.findings);
   const snap = await c.snapshot();
   const profile = snap.profile;
   const held = new Set(snap.documents.filter((d) => d.status === "have").map((d) => d.id));
@@ -56,57 +57,61 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
   const facts: Record<string, unknown> = {};
   const byMessage = new Map<string, string[]>();
   const note = (f: Finding) => byMessage.set(f.source.messageId, [...(byMessage.get(f.source.messageId) ?? []), f.id]);
-  const deadlineFor = new Map(input.findings.filter((f) => f.kind === "deadline").map((f) => [f.source.messageId, f.id]));
+  const deadlineFor = new Map(findings.filter((f) => f.kind === "deadline").map((f) => [f.source.messageId, f.id]));
   // Tasks first so appointments can point at them.
-  for (const f of input.findings) {
-    if (f.kind === "fact") facts[f.key] = { value: f.value, source: { type: "email", ref: f.source.messageId }, confirmedByUser: true };
-    if (f.kind === "task") await upsert(c, "tasks", { id: f.id, title: f.title, detail: f.detail, origin: "email", dueDeadlineId: null, status: "open" });
+  for (const f of findings) {
+    if (f.kind === "fact" && (f.source.authorityFamily ?? "residence") === "residence") facts[f.key] = { value: f.value, source: { type: "email", ref: f.source.messageId }, confirmedByUser: true };
+    if (f.kind === "task") await upsert(c, "tasks", { id: f.id, title: f.title, detail: f.detail, letterId: letterIdFor(f.source.messageId), origin: "email", dueDeadlineId: null, status: "open" });
     if (f.kind !== "document") note(f);
   }
-  for (const merged of mergeDocuments(input.findings)) {
+  for (const merged of mergeDocuments(findings)) {
     // Asked for again but already in the case: it stays "have" (the request is noted on it).
     const f = merged.status === "missing" && held.has(merged.id) ? { ...merged, status: "have" as const, file: null } : merged;
-    const fileKey = f.file && f.status === "have" ? await storeAttachment(env, ids, f) : null;
-    const extractedFields: Record<string, string> = { fromEmail: f.source.subject.slice(0, 200), ...f.fields, ...(fileKey && f.file ? { file: f.file.name } : {}) };
-    await upsert(c, "documents", { id: f.id, kind: f.docKind, title: f.title, status: f.status, source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
+    const sourceLetter = f.id === letterIdFor(f.source.messageId);
+    const fileKey = sourceLetter ? await storeFile(env, ids, f.source.messageId, f.id, letterFile)
+      : f.file && f.status === "have" ? await storeAttachment(env, ids, f) : null;
+    const extractedFields: Record<string, string> = { fromEmail: f.source.subject.slice(0, 200), ...f.fields, ...(sourceLetter ? sourceFields(f.source) : {}), ...(fileKey && f.file ? { file: f.file.name } : {}) };
+    await upsert(c, "documents", { id: f.id, kind: f.docKind, title: f.title, status: f.status, source: "email", extractedFields, ...(f.taxEvidence ? { taxEvidence: f.taxEvidence } : {}), ...(fileKey ? { fileKey } : {}) });
     note(f);
     // Asked for and not found anywhere in the inbox: a task to get it, due with the summons.
-    if (f.status === "missing") await upsert(c, "tasks", { id: `get_${f.id.slice(4)}`.slice(0, 64), title: `Get: ${f.title}`.slice(0, 200), detail: `The office asked for this in “${f.source.subject.slice(0, 160)}” and I could not find it in your email.`, origin: "email", dueDeadlineId: deadlineFor.get(f.source.messageId) ?? null, status: "open" });
+    if (f.status === "missing") await upsert(c, "tasks", { id: `get_${f.id.slice(4)}`.slice(0, 64), title: `Get: ${f.title}`.slice(0, 200), detail: `The office asked for this in “${f.source.subject.slice(0, 160)}” and I could not find it in your email.`, origin: "email", letterId: letterIdFor(f.source.messageId), dueDeadlineId: deadlineFor.get(f.source.messageId) ?? null, status: "open" });
   }
-  for (const f of input.findings) {
+  for (const f of findings) {
     if (f.kind === "deadline") {
       const asked = f.source.subject.slice(0, 160);
-      const asks = mergeDocuments(input.findings).filter((x) => x.fields?.requestedBy === asked || (x.source.messageId === f.source.messageId && x.status !== "have")).map((x) => x.title);
-      const letterId = await saveLetter(env, ids, c, f, asks);
+      const asks = mergeDocuments(findings).filter((x) => x.fields?.requestedBy === asked || (x.source.messageId === f.source.messageId && x.status !== "have")).map((x) => x.title);
+      const id = letterIdFor(f.source.messageId);
+      const letterId = findings.some((item) => item.kind === "document" && item.id === id)
+        ? id : await saveLetter(env, ids, c, f, asks);
       note({ ...f, id: letterId });
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
       const legalRefUrl = f.source.authorityFamily === "tax" ? TAX_SOURCE_URL
         : f.rule.includes("KPA") ? KPA_URL : null;
-      await upsert(c, "deadlines", { id: f.id, title: f.title, dueDate: f.dueDate,
+      await upsert(c, "deadlines", { id: f.id, engine: f.source.authorityFamily === "tax" ? "ordynacja" : "kpa", title: f.title, dueDate: f.dueDate,
         computation: { steps: f.steps.length ? f.steps : ["Date read from the email."], rule: f.rule || null,
           legalRefUrl }, triggeredBy: letterId, status: "open", reminders: [remind] });
     }
     if (f.kind === "appointment") {
       let prep: string[] = [];
       if (f.bring.length) {
-        const task = await upsert(c, "tasks", { id: `prp_${f.id.slice(4)}`.slice(0, 64), title: `Prepare for ${f.title}`.slice(0, 200), detail: `Bring: ${f.bring.join("; ")}`.slice(0, 2000), origin: "email", dueDeadlineId: null, status: "open" });
+        const task = await upsert(c, "tasks", { id: `prp_${f.id.slice(4)}`.slice(0, 64), title: `Prepare for ${f.title}`.slice(0, 200), detail: `Bring: ${f.bring.join("; ")}`.slice(0, 2000), letterId: letterIdFor(f.source.messageId), origin: "email", dueDeadlineId: null, status: "open" });
         prep = [task.id];
       }
-      await upsert(c, "appointments", { id: f.id, title: f.title, at: warsawIso(f.date, f.time ?? "09:00"), location: { name: f.place || "Office", address: f.address }, purpose: f.purpose, prepTaskIds: prep });
+      await upsert(c, "appointments", { id: f.id, authorityFamily: f.source.authorityFamily, title: f.title, at: warsawIso(f.date, f.time ?? "09:00"), location: { name: f.place || "Office", address: f.address }, purpose: f.purpose, prepTaskIds: prep });
     }
   }
   // Link email tasks to the deadline from the same email so they sort by its date.
-  for (const f of input.findings) if (f.kind === "task" && deadlineFor.has(f.source.messageId)) await c.patch("tasks", f.id, { dueDeadlineId: deadlineFor.get(f.source.messageId) });
+  for (const f of findings) if (f.kind === "task" && deadlineFor.has(f.source.messageId)) await c.patch("tasks", f.id, { dueDeadlineId: deadlineFor.get(f.source.messageId) });
   if (Object.keys(facts).length) await c.patchFacts(facts);
   for (const s of input.summaries) {
     const refs = (byMessage.get(s.messageId) ?? []).slice(0, 20);
     if (!s.summary) continue;
     await upsert(c, "events", { id: `evt_${s.messageId}`.slice(0, 64), type: "email_received", at: s.receivedAt, summary: s.summary, refs });
   }
-  const calendar = input.addToCalendar ? await addToCalendar(env, ids, input.findings) : [];
+  const calendar = input.addToCalendar ? await addToCalendar(env, ids, findings) : [];
   await noteCalendar(c, calendar);
   await inferCity(c, profile, facts);
-  return { saved: input.findings.length, calendar };
+  return { saved: findings.length, calendar };
 }
 
 /** On the timeline, so the agent (welcome call, chat) knows the dates are in the person's calendar. */
@@ -159,7 +164,14 @@ const letterFile = (a: Attachment[]) => {
   const ok = a.filter((x) => LETTER_TYPES.includes(x.mime) && x.size <= 4_000_000);
   return ok.find((x) => x.mime === "application/pdf") ?? ok[0];
 };
-export const letterIdFor = (messageId: string) => `doc_ltr_${messageId}`.slice(0, 64);
+export { letterIdFor };
+export function sourceFields(source: Finding["source"]): Record<string, string> {
+  return { authorityFamily: source.authorityFamily ?? "residence", letterType: source.letterType ?? "other",
+    ...(source.office ? { office: source.office } : {}), ...(source.caseNumber ? { caseNumber: source.caseNumber } : {}),
+    ...(source.dateOnLetter ? { dateOnLetter: source.dateOnLetter } : {}), ...(source.summary ? { summary: source.summary } : {}),
+    received: source.receivedAt.slice(0, 10), sender: source.from,
+  };
+}
 const SUMMONS = /wezwani|summons|braków|brakow|art\. ?64/i;
 
 /** The official letter behind a deadline, saved as a case document with its file; the deadline points at it. */
@@ -168,10 +180,9 @@ async function saveLetter(env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extra
   const summons = d.source.authorityFamily !== "tax" && SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
   const fileKey = await storeFile(env, ids, d.source.messageId, id, letterFile);
   const extractedFields: Record<string, string> = {
-    fromEmail: d.source.subject.slice(0, 200), received: d.source.receivedAt.slice(0, 10), sender: d.source.from.slice(0, 300),
+    fromEmail: d.source.subject.slice(0, 200),
     ...(asks.length ? { asks: asks.join("; ").slice(0, 1000) } : {}),
-    ...(d.source.authorityFamily ? { authorityFamily: d.source.authorityFamily } : {}),
-    ...(d.source.letterType ? { letterType: d.source.letterType } : {}),
+    ...sourceFields(d.source),
   };
   await upsert(c, "documents", { id, kind: "letter", title: summons ? "Summons to complete the application" : `Letter: ${d.title}`.slice(0, 200), status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
   return id;

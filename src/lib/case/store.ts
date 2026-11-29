@@ -1,3 +1,4 @@
+import { letterSnapshot } from "./letter-snapshot";
 import {
   COLLECTIONS,
   type Collection,
@@ -131,6 +132,6 @@ export class CaseStore {
     const [documents, deadlines, tasks, events, appointments] = COLLECTIONS.map((k) => this.list(k)) as [
       CaseSnapshot["documents"], CaseSnapshot["deadlines"], CaseSnapshot["tasks"], CaseSnapshot["events"], CaseSnapshot["appointments"],
     ];
-    return { profile: this.getProfile(), facts: this.getFacts(), documents, deadlines, tasks, events, appointments };
+    return { profile: this.getProfile(), facts: this.getFacts(), ...letterSnapshot(documents, deadlines), tasks, events, appointments };
   }
 }

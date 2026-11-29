@@ -24,18 +24,24 @@ tax_audit = kontrola. Extract only printed periods, including weeks and months; 
 or compute a deadline date. Record a fixed printed deadline as a date in the schema's fixed-date field.
 ${TAX_NO_ADVICE}`;
 
-/** Recognised issuing headers override a mistaken model label. Missing labels support stored legacy reads. */
-export function authorityForLetter(
-  declared: AuthorityFamily | undefined,
-  office?: string | null,
-  legalBasis?: string | null,
+/** Recognised issuing headers override a mistaken label. Missing labels support stored legacy reads. */
+export function issuingFamily(
+  declared: AuthorityFamily | undefined, office?: string | null, legalBasis?: string | null,
 ): AuthorityFamily {
   const header = (office ?? "").normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
   if (/skarbow|\bKAS\b|krajow\w* administracj/i.test(header)) return "tax";
   if (/wojewod|\bUdSC\b|cudzoziemc/i.test(header)) return "residence";
-  if (declared === "other" && /\bKPA\b|k\.p\.a|postępowania administracyjnego/i.test(legalBasis ?? "")) return "residence";
   if (declared) return declared;
   if (/ordynacj\w* podatkow/i.test(legalBasis ?? "")) return "tax";
   // Only old records omit the field. New readers explicitly emit "other" for unidentified authorities.
   return "residence";
+}
+
+/** An explicitly cited KPA can govern another issuer's deadline without making it a residence letter. */
+export function authorityForLetter(
+  declared: AuthorityFamily | undefined, office?: string | null, legalBasis?: string | null,
+): AuthorityFamily {
+  const issuer = issuingFamily(declared, office, legalBasis);
+  if (issuer === "other" && /\bKPA\b|k\.p\.a|postępowania administracyjnego/i.test(legalBasis ?? "")) return "residence";
+  return issuer;
 }
