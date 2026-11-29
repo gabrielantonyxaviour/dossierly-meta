@@ -39,7 +39,9 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function CaseDataProvider({ children }: { children: ReactNode }) {
-  const directory = usePeople();
+  const { people, error: peopleError, refresh: refreshPeople } = usePeople();
+  const directory = useMemo(() => ({ people, error: peopleError, refresh: refreshPeople }),
+    [people, peopleError, refreshPeople]);
   const holder = directory.people?.find((person) => person.id === HOLDER) ?? null;
   const [snapshot, setSnapshot] = useState<CaseSnapshot | null>(null);
   const [status, setStatus] = useState<Status>("loading");
@@ -93,7 +95,8 @@ export function CaseDataProvider({ children }: { children: ReactNode }) {
 
   const replace = useCallback((s: CaseSnapshot) => { setSnapshot(s); setStatus("ready"); setError(null); }, []);
   const next = useMemo(() => (snapshot ? nextStep(snapshot) : null), [snapshot]);
-  const value = { status, error, snapshot, next, refresh, patchItem, patchProfile, replace, directory, holder };
+  const value = useMemo(() => ({ status, error, snapshot, next, refresh, patchItem, patchProfile, replace, directory, holder }),
+    [status, error, snapshot, next, refresh, patchItem, patchProfile, replace, directory, holder]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
