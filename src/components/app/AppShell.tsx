@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { AgentAvatar, AgentOrb, Avatar, ToastProvider } from "@/components/ui";
-import { MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
+import { MilaGuideMount, MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
 import { mila, useMila } from "./assistant/store";
 import { noSheet } from "./assistant/pages";
 import { CaseDataProvider, StaticCaseData, useCaseData } from "./shell/case-data";
@@ -131,6 +131,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         {isLegacyRoute(path) ? <LegacyBoundary>{children}</LegacyBoundary> : children}
       </main>
       <MilaMount />
+      <MilaGuideMount />
       {!immersive && <TabBar path={path} />}
     </div>
   );

@@ -13,6 +13,9 @@ import { mila, useMila } from "./store";
 import { useThread, type Failure, type Pending } from "./useThread";
 import { useCurrentPage } from "./useAssistPage";
 import { usePageLabel, usePrompts } from "./usePrompts";
+import { useRouter } from "next/navigation";
+import { GuideSlot } from "./guide/AssistLayer";
+import { startWalkthrough, useRunUiActions } from "./guide/ui-actions";
 
 const FAILURE_KEY: Record<string, string> = {
   stopped: "errStopped", offline: "errOffline", closed: "errOffline", over_budget: "errBudget",
@@ -24,11 +27,10 @@ const FINAL = new Set(["daily_limit", "not_in_case", "chat_full", "chat_limit"])
 
 type Chip = NonNullable<Message["suggestions"]>[number];
 /** A chip's action: a route chip sends its label with the choice; a walkthrough chip starts the run with no turn. */
-export const startWalk = (id: string, documentId?: string) =>
-  window.dispatchEvent(new CustomEvent("dossierly:mila-walk", { detail: { id, document_id: documentId } }));
-
-function Bot({ m, onAsk }: { m: Message; onAsk: (q: string, chip?: Chip) => void }) {
+function Bot({ m, onAsk, fresh }: { m: Message; onAsk: (q: string, chip?: Chip) => void; fresh: boolean }) {
   const t = useT("assistant");
+  // A reply's navigate / point / walkthrough actions run once, and only for a reply that arrived live in this tab.
+  useRunUiActions(m.ui_actions, { key: m.id, fresh });
   return (
     <div className="as-bot">
       <AgentAvatar size={28} state="still" />
@@ -84,6 +86,7 @@ export function ChatSection({ origin, empty, booting = false }: {
   origin: "page" | "sheet"; empty: React.ReactNode; booting?: boolean;
 }) {
   const t = useT("assistant");
+  const router = useRouter();
   const threadId = useMila((s) => s.threadId);
   const page = useCurrentPage();
   const eye = useMila((s) => s.eye);
@@ -114,7 +117,7 @@ export function ChatSection({ origin, empty, booting = false }: {
   const context = eye && withPage && origin === "sheet" ? page : null;
   const ask = (text: string, chip?: Chip) => {
     const a = chip?.action;
-    if (a?.type === "walkthrough") { startWalk(a.id, a.document_id); return; }
+    if (a?.type === "walkthrough") { startWalkthrough(a.id, a.document_id, (r) => router.push(r)); return; }
     setDraft("");
     void chat.send(text, context, a?.type === "route" ? { route_choice: { walkthrough: a.walkthrough, route: a.route } } : {});
   };
@@ -143,12 +146,13 @@ export function ChatSection({ origin, empty, booting = false }: {
           {fresh && empty}
           {chat.messages.map((m) => m.role === "user"
             ? <div key={m.id} className="as-user"><p>{m.text}</p></div>
-            : <Bot key={m.id} m={m} onAsk={ask} />)}
+            : <Bot key={m.id} m={m} onAsk={ask} fresh={chat.fresh.has(m.id)} />)}
           {chat.pending && <Working p={chat.pending} />}
           {chat.failure && <Failed f={chat.failure} onRetry={retry} />}
           <div ref={end} />
         </div>
       </div>
+      <GuideSlot />
       <MilaComposer
         value={draft} onChange={setDraft} onSubmit={() => ask(draft)} onStop={chat.stop} busy={!!chat.pending}
         chip={origin === "sheet" && eye && withPage ? page : null} onDropChip={() => setWithPage(false)}

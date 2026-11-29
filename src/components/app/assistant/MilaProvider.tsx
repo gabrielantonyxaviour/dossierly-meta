@@ -8,6 +8,7 @@ import { MilaSheet, useRoomy } from "./MilaSheet";
 import { noSheet } from "./pages";
 import { mila, useMila } from "./store";
 import "./assistant.css";
+import { AssistLayer } from "./guide/AssistLayer";
 
 const Enabled = createContext(false);
 /** True when Mila is on for this account (resolved on the server; the client can never turn it on). */
@@ -44,6 +45,15 @@ function Shortcuts() {
     return () => window.removeEventListener("keydown", on);
   }, [path, flow]);
   return null;
+}
+
+/** Mila's pointer and walkthrough bars: on the same screens as the panel, also while the panel is closed. */
+export function MilaGuideMount() {
+  const on = useMilaEnabled();
+  const path = usePathname();
+  const flow = useAnyImmersiveFlow();
+  if (!on || flow || (noSheet(path) && path !== "/app/chat")) return null;
+  return <AssistLayer />;
 }
 
 /** Mila's panel, placed by the shell inside its grid so the docked panel takes a column beside the page. */

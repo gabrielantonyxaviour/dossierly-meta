@@ -29,8 +29,10 @@ export function TaxDeliveryForm({ value, onChange, tax = true }: { value: TaxDel
     setTouched((s) => (s.has(field) ? s : new Set(s).add(field)));
     assistEvent(`delivery.${field}`);
   };
-  const mark = (field: "route" | "inbox" | "done" | "date", v: string) =>
-    ({ ...assist(`letter.delivery.${field}`, { value: v, touched: touched.has(field) }), onClickCapture: field === "date" ? undefined : () => tap(field) });
+  const TARGET = { route: "letter.delivery.route", inbox: "letter.delivery.inbox", done: "letter.delivery.done",
+    date: "letter.delivery.date" } as const;
+  const mark = (field: keyof typeof TARGET, v: string) => ({ ...assist(TARGET[field], { value: v, touched: touched.has(field) }),
+    onClickCapture: field === "date" ? undefined : () => tap(field) });
   const routes: { value: TaxRoute; label: string }[] = [
     { value: "hand", label: t("taxViaHand") }, { value: "awizo", label: t("taxViaAwizo") }, { value: "online", label: t("taxViaOnline") },
   ];

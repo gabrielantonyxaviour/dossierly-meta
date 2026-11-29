@@ -4,6 +4,8 @@ import { useLocale } from "@/lib/i18n/client";
 import { useActivePerson } from "../people/usePeople";
 import { assistantApi, runTurn, type Final, type Message, type OriginPage, type TurnInput } from "./api";
 import { mila, type PageContext } from "./store";
+import { visibleTargets } from "./guide/dom";
+import { walkthrough } from "./guide/walkthrough-store";
 
 export type Pending = { text: string; stage: { key: string; params?: Record<string, string> } | null };
 export type Failure = { code: string; text: string };
@@ -27,6 +29,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leftToday, setLeftToday] = useState<number | null>(null);
   const [again, setAgain] = useState(0);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
   const gen = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const shown = useRef<string | null>(null);
@@ -75,13 +78,15 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
     const clean = text.trim();
     if (!clean || pending) return;
     const mine = gen.current;
+    const walk = walkthrough.get();
     const ctl = new AbortController();
     abort.current = ctl;
     setFailure(null);
     setPending({ text: clean, stage: null });
     const run = runTurn({
       thread_id: missing ? undefined : threadId ?? undefined, text: clean, origin, mode: "chat", locale,
-      page_context: page ?? undefined, ...extra,
+      page_context: page ? { ...page, targets: visibleTargets() } : undefined,
+      ...(walk ? { walkthrough: { id: walk.id, step: walk.step } } : {}), ...extra,
     }, { stage: (k, params) => { if (gen.current === mine) setPending({ text: clean, stage: { key: k, params } }); } },
     ctl.signal);
     const done = run.then(() => null, () => null);
@@ -99,6 +104,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
         { id: botId ?? `a${Date.now()}`, role: "assistant", text: final.text, blocks: final.blocks, refs: final.refs,
           suggestions: final.suggestions, createdAt: now }]);
       setMissing(false);
+      if (botId) setFresh((s) => new Set(s).add(botId));
       shown.current = tid;
       setShownId(tid);
       if (tid !== threadId) mila.setThread(tid);
@@ -125,6 +131,6 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
     if (text) void send(text, page);
   }, [failure, send]);
 
-  return { messages, loading, missing, pending, failure, leftToday, originPage, send, stop, retry,
+  return { messages, loading, missing, pending, failure, leftToday, originPage, fresh, send, stop, retry,
     clearFailure: () => setFailure(null) };
 }

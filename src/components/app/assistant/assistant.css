@@ -219,3 +219,13 @@ button.sh-side-link { border: 0; background: transparent; font: inherit; width: 
 .as-walked span { flex: 1; }
 .as-walked svg:last-child { transform: rotate(-90deg); color: var(--ink-3); }
 .as-next button.is-route { background: var(--agent-soft); color: var(--agent-ink); font-weight: 600; }
+
+/* Making room for a pointed control: the sheet drops to a handle on phones, the floating panel tucks to a tab. */
+.as-sheet--min { height: calc(28px + env(safe-area-inset-bottom)); overflow: hidden; }
+.as-sheet--min > :not(.as-grip) { visibility: hidden; }
+@media (min-width: 1024px) {
+  .as-sheet--tucked { width: 44px !important; overflow: hidden; }
+  .as-sheet--tucked > * { visibility: hidden; }
+}
+.gd-slot { padding: 0 var(--s-3) 6px; max-width: calc(var(--content) + 2 * var(--gutter)); width: 100%; margin: 0 auto; }
+@media (max-width: 1023px) { .sh:has(.as-sheet--min) .sh-main { padding-bottom: calc(var(--tabbar-h) + 56px); } }
