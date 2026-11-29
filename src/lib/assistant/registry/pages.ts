@@ -53,7 +53,8 @@ export const isPageId = (v: unknown): v is PageId =>
 
 const matches = (route: string, parts: string[]): boolean => {
   const want = route.split("/").filter(Boolean);
-  return want.length === parts.length && want.every((seg, i) => seg.startsWith(":") || seg === parts[i]);
+  return want.length === parts.length && want.every((seg, i) =>
+    seg.startsWith(":") ? /^[A-Za-z0-9_-]{1,64}$/.test(parts[i]!) : seg === parts[i]);
 };
 
 /** The page id for a browser path such as "/app/case/documents/doc_1?tab=x". Anything unlisted is "other". */

@@ -4,20 +4,27 @@
  * An error returns a message the model can act on, with a valid example of the call.
  */
 import type { ToolSpec } from "../../model/anthropic-tools";
+import { normaliseHints } from "../guide/hints";
+import { refuse } from "../guide/refusal";
+import { appGuide, pointAt, navigateTo, startWalkthrough } from "./guide";
+import { countDeadline } from "./count";
+import { guideSpecs } from "./guide-specs";
 import { getCaseItem } from "./item";
 import { getLetter } from "./letter";
 import { quoteArticle } from "./article";
 import { residenceStatus } from "./residence";
-import { toolError, type ToolCtx, type ToolOutcome } from "./types";
+import { toolError, type ReadToolCtx, type ToolCtx, type ToolOutcome } from "./types";
 
 export type { ToolCtx, ToolOutcome } from "./types";
 
 const fn = (name: string, description: string, parameters: Record<string, unknown>): ToolSpec => ({
   type: "function", function: { name, description, parameters },
 });
-export const TOOL_NAMES = ["get_case_item", "get_letter", "quote_article", "residence_status"] as const;
+export const TOOL_NAMES = ["get_case_item", "get_letter", "quote_article", "residence_status",
+  "app_guide", "point_at", "navigate", "start_walkthrough", "count_deadline"] as const;
 
 export const TOOL_DEFS: ToolSpec[] = [
+  ...guideSpecs,
   fn("get_case_item", "Read one item of this case in full: a document, deadline, task, event or appointment, " +
     "by collection and id from the case summary.", {
     type: "object",
@@ -44,14 +51,24 @@ export const TOOL_DEFS: ToolSpec[] = [
 ];
 
 /** Runs one tool call and returns what the model sees. Never throws; unknown names and bad JSON come back as errors. */
-export function assistTool(name: string, rawArgs: string, ctx: ToolCtx): ToolOutcome {
+export function assistTool(name: string, rawArgs: string, ctx: ReadToolCtx | ToolCtx): ToolOutcome {
   let args: unknown;
   try {
     args = rawArgs ? JSON.parse(rawArgs) : {};
   } catch {
-    return { content: toolError("The arguments were not valid JSON."), stage: null };
+    return refuse("schema", "Pass valid JSON.", {});
   }
   try {
+    if ("guide" in ctx) {
+      const normalized = normaliseHints(name, args);
+      switch (name) {
+        case "app_guide": return appGuide(normalized, ctx);
+        case "point_at": return pointAt(normalized, ctx);
+        case "navigate": return navigateTo(normalized, ctx);
+        case "start_walkthrough": return startWalkthrough(normalized, ctx);
+        case "count_deadline": return countDeadline(normalized, ctx);
+      }
+    }
     switch (name) {
       case "get_case_item": return getCaseItem(args, ctx);
       case "get_letter": return getLetter(args, ctx);

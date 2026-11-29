@@ -7,10 +7,10 @@ import { currentStage, nextAppointment, storedStage } from "../../residence/stag
 import { warsawDate, warsawTime } from "../../case/warsaw";
 import { modelView } from "../model-data";
 import { fit } from "./fit";
-import type { ToolCtx, ToolOutcome } from "./types";
+import type { ReadToolCtx, ToolOutcome } from "./types";
 
 /** Where this residence case stands. Only structured dates from this case receive date tokens. */
-export function residenceStatus(ctx: ToolCtx): ToolOutcome {
+export function residenceStatus(ctx: ReadToolCtx): ToolOutcome {
   const { snapshot: c, ledger, now } = ctx;
   const today = ledger.today;
   const items = checklist(c);

@@ -6,12 +6,12 @@ import { sourceLetter } from "../../case/source-letter";
 import { modelText, modelView } from "../model-data";
 import { fit } from "./fit";
 import { letterFields } from "./letter-fields";
-import { toolError, type ToolCtx, type ToolOutcome } from "./types";
+import { toolError, type ReadToolCtx, type ToolOutcome } from "./types";
 
 export const letterArgs = z.object({ document_id: z.string().min(1).max(64) });
 const EXAMPLE = { document_id: "doc_abc123" };
 
-export function getLetter(raw: unknown, ctx: ToolCtx): ToolOutcome {
+export function getLetter(raw: unknown, ctx: ReadToolCtx): ToolOutcome {
   const parsed = letterArgs.safeParse(raw);
   if (!parsed.success) {
     return { content: toolError("Pass the letter's document_id from the case summary.", EXAMPLE), stage: null };
@@ -26,6 +26,7 @@ export function getLetter(raw: unknown, ctx: ToolCtx): ToolOutcome {
   const stage = "stage.reading_letter";
   if (!doc || doc.extractedFields.triggeredBy) {
     return {
+      refusal: "not_in_case",
       content: toolError("not_in_case: that is not an incoming letter of this case. Use a letter id from the summary.",
         EXAMPLE), stage,
     };
@@ -73,5 +74,5 @@ export function getLetter(raw: unknown, ctx: ToolCtx): ToolOutcome {
     tasks: modelView(tasks, masker), savedDrafts: modelView(drafts, masker),
     note: deadline ? undefined : "No deadline has been counted for this letter yet.",
   };
-  return { content: fit(view), stage };
+  return { content: fit(view), stage, selected: { kind: "document", id: doc.id } };
 }

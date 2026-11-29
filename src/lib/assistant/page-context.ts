@@ -4,6 +4,7 @@
  * is not in this case, or that belongs to another case, gives the same empty answer as an id that never existed.
  */
 import { RESIDENCE_STAGES, type CaseSnapshot } from "../case/types";
+import { TARGET_IDS } from "./registry/targets";
 import { TURN } from "./limits";
 import type { PageContext, OriginPage } from "./schema";
 import { PAGES, type EntityKind, type PageId } from "./registry/pages";
@@ -18,7 +19,7 @@ export interface ResolvedPage {
   /** Null when the page publishes none, or the id is not in this case (indistinguishable on purpose). */
   entity: ResolvedEntity | null;
   /** Ids the client says are on screen, kept only if they are plain ids. Never trusted for anything. */
-  targets: string[];
+  targets?: string[];
   /** Row ids kept only when they exist in this person's case. */
   rows: string[];
 }
@@ -33,7 +34,7 @@ const COLLECTION_OF: Record<
   appointment: "appointments",
   event: "events",
 };
-const TARGET_ID = /^[a-z0-9_.-]{1,80}$/;
+const targetIds = new Set<string>(TARGET_IDS);
 
 function entityTitle(row: Record<string, unknown>): string {
   return String(row.title ?? row.summary ?? row.id);
@@ -66,7 +67,7 @@ export function resolvePage(ctx: PageContext | undefined, snapshot: CaseSnapshot
   return {
     page: ctx.page,
     entity,
-    targets: (ctx.targets ?? []).filter((t) => TARGET_ID.test(t)).slice(0, TURN.maxTargets),
+    targets: ctx.targets?.filter((t) => targetIds.has(t)).slice(0, TURN.maxTargets),
     rows: (ctx.rows ?? []).filter((r) => known.has(r)).slice(0, TURN.maxRows),
   };
 }

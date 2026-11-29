@@ -7,6 +7,13 @@ const CHOICE = "appeal|refuse|reject|contest|object|hire|sue|ignore|withdraw";
 const EN_CHOICE = "appeal|sign|refuse|accept|reject|contest|object|hire|sue|ignore|wait|withdraw";
 
 export const en: LangPhrases = {
+  where: [/\bwhere\b|\bpoint (?:me |to |at )|\bfind (?:the |a )?(?:button|tab|field)/iu],
+  how: [/\bhow (?:do|can|to|are|should)\b|\bteach me\b/iu],
+  choseShow: [/\bshow me in the app\b|\bwalk me through\b/iu],
+  choseTell: [/\btell me\b/iu],
+  pointerOnly: [/^(?:(?:right |over )?here|there|here it is|this (?:one|button|field)|(?:tap|click) here)[.! ]*$/iu],
+  jobCountDeadline: [/\bcount\w*\b.{0,45}\bdeadline|\bdeadlines?\b.{0,45}\bcount/iu],
+  jobAnswerSummons: [/\b(?:answer|respond to|reply to)\b.{0,32}\bsummons/iu],
   advice: [
     re(`${B}you (must|need to|have to) (not |never |just |definitely )?(${CHOICE})${E}`),
     re(`${B}i (would |'d )?(strongly )?(recommend|advise|suggest|urge)${E}`),

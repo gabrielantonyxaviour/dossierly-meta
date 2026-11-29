@@ -7,7 +7,8 @@
 import { z } from "zod";
 import { ChatError, type ChatStore } from "./store";
 import { CHAT, TURN } from "./limits";
-import { blockSchema, originPageSchema, refSchema, suggestionSchema, threadPatchSchema, uiActionsSchema } from "./schema";
+import { blockSchema, originPageSchema, refSchema,
+  suggestionSchema, threadPatchSchema, uiActionsSchema } from "./schema";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -99,6 +100,9 @@ export async function handleChatRequest(chat: ChatStore, req: Request, parts: st
       thread: chat.getThread(id),
       messages: chat.history(id, int(url.searchParams.get("n"), TURN.historyMessages, 50)),
     });
+  } else if (action === "note" && m === "POST") {
+    const note = z.object({ key: z.string().min(1).max(160), message: messageSchema }).strict().parse(await body());
+    return json({ message_id: await chat.appendNote(id, note.key, note.message) });
   } else if (action === "turn" && m === "POST") {
     const input = appendSchema.parse(await body());
     req.signal.throwIfAborted();

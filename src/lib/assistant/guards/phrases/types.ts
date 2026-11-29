@@ -4,6 +4,13 @@
  * lists for the owner to review: a miss is added here and as a test, nothing else changes.
  */
 export interface LangPhrases {
+  where: RegExp[];
+  how: RegExp[];
+  choseShow: RegExp[];
+  choseTell: RegExp[];
+  pointerOnly: RegExp[];
+  jobCountDeadline: RegExp[];
+  jobAnswerSummons: RegExp[];
   /** G2: advice and predictions in a reply ("you should appeal", "I recommend", "your chances", "will be approved"). */
   advice: RegExp[];
   /** G2: questions that ask for advice or a prediction, including discretionary choices. */
@@ -14,7 +21,7 @@ export interface LangPhrases {
   savedClaims: RegExp[];
   /** G4: "on your screen", true only next to a block. */
   screen: RegExp[];
-  /** G4: "I'm pointing at": never true in this slice. */
+  /** G4: "I'm pointing at": true only alongside a point action. */
   pointing: RegExp[];
   /** G5: talk about Mila's own rules or prompt. */
   rules: RegExp[];

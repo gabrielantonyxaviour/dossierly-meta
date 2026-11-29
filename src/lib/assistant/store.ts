@@ -210,6 +210,23 @@ export class ChatStore {
       .map(historyMessage);
   }
 
+  async appendNote(threadId: string, key: string, message: MessageIn): Promise<string> {
+    const bytes = new TextEncoder().encode(JSON.stringify([threadId, key]));
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const id = "ms_" + Array.from(hash.slice(0, 20), b => b.toString(16).padStart(2, "0")).join("");
+    return this.sql.transactionSync(() => {
+      this.writable();
+      const thread = this.row(threadId);
+      if (this.sql.exec("SELECT id FROM chat_messages WHERE thread_id = ? AND id = ?", threadId, id).length) return id;
+      if ((this.sql.exec<{ n: number }>(Q.countMessages, threadId)[0]?.n ?? 0) >= CHAT.maxMessagesPerThread)
+        throw new ChatError(409, "This chat is full. Start a new one.", "chat_full");
+      const at = Date.now();
+      this.sql.exec(Q.insertNote, id, threadId, JSON.stringify(message), at);
+      this.sql.exec(Q.bumpThread, thread.title, at, threadId);
+      return id;
+    });
+  }
+
   /** Saves the person's message and Mila's reply together, if the chat is still at `expectedVersion`. */
   appendTurn(
     threadId: string,

@@ -6,7 +6,8 @@
 import { PAGE_IDS, PAGES, type PageId } from "./pages";
 
 export const STAGE_KEYS = [
-  "stage.reading_case", "stage.reading_letter", "stage.counting", "stage.quoting", "stage.checking", "stage.finding_place",
+  "stage.reading_case", "stage.reading_letter", "stage.counting", "stage.quoting", "stage.checking",
+  "stage.finding_place",
 ] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
 
