@@ -1,4 +1,5 @@
-import { authorityFamilySchema, authorityForLetter, type AuthorityFamily } from "../legal/authority";
+import { authorityFamilySchema, authorityForLetter, issuingFamily, TAX_LETTER_KINDS, type AuthorityFamily } from "../legal/authority";
+import { taxLetterEvidenceSchema, type TaxDeadlineEvidence } from "../legal/tax/evidence";
 import { computeAuthorityDeadline } from "../legal/letter-deadline";
 import { z } from "zod";
 import { DOC_KINDS, FACT_KEYS } from "../case/types";
@@ -15,11 +16,14 @@ const t = (max: number) => z.string().trim().min(1).max(max);
 const o = (max: number) => z.string().trim().max(max);
 const fid = z.string().regex(/^[a-z]{1,4}_[A-Za-z0-9_-]{4,60}$/);
 
+export const letterIdFor = (messageId: string) => `doc_ltr_${messageId}`.slice(0, 64);
+
 export const DOC_FIELDS = ["address", "startDate", "applicationAddress", "requestedBy"] as const;
 export const sourceSchema = z.object({
   messageId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), subject: o(300), from: o(300),
   receivedAt: z.string().datetime({ offset: true }),
-  authorityFamily: authorityFamilySchema.optional(), letterType: o(80).optional(),
+  office: o(300).optional(), caseNumber: o(300).optional(), dateOnLetter: day.optional(), summary: o(400).optional(),
+  authorityFamily: authorityFamilySchema.optional(), letterType: z.enum([...TAX_LETTER_KINDS, "other"]).optional(),
 });
 export const findingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fact"), id: fid, key: z.enum(FACT_KEYS), label: t(60), value: t(300), source: sourceSchema }),
@@ -28,6 +32,7 @@ export const findingSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("document"), id: fid, title: t(200), docKind: z.enum(DOC_KINDS), status: z.enum(["have", "missing", "requested"]),
     /** Details read from the email, e.g. { address, startDate } for a lease or { applicationAddress } for the MOS confirmation. */
+    taxEvidence: taxLetterEvidenceSchema.optional(),
     fields: z.partialRecord(z.enum(DOC_FIELDS), o(300)).optional(),
     /** The email attachment that IS this document; saved into the case on commit. */
     file: z.object({ attachmentId: z.string().regex(/^[A-Za-z0-9_=.@/-]{1,1024}$/), name: o(160), mime: z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]) }).nullable().optional(),
@@ -73,11 +78,19 @@ const COUNTING = [
   "KPA art. 57 § 5: posting your reply at a Polish post office or sending it through e-Doręczenia by that day counts as on time.",
 ];
 
-function deadlineFrom(e: NonNullable<Extraction["deadline"]>, received: string, language: string, category: string) {
+function deadlineFrom(
+  e: NonNullable<Extraction["deadline"]>, msg: MessageBody, language: string, delivery: Extraction["delivery"],
+) {
   const lang = LanguageSchema.catch("en").parse(language);
-  const basis = legalBasisLabel(e.legalBasis) ?? (category === "summons" ? "KPA art. 64 § 2" : null);
-  if (e.days && e.from) {
-    const deliveryDate = warsawDate(received);
+  const basis = legalBasisLabel(e.legalBasis);
+  // The forwarding timestamp says nothing about when the office served the original letter.
+  if (e.days && e.from === "delivery" && delivery) {
+    const counted = computeAuthorityDeadline("residence", {
+      start: delivery, period: { amount: e.days, unit: "days" }, quote: e.quote, legalBasis: e.legalBasis,
+    });
+    if (counted) return { dueDate: counted.dueDate, steps: counted.steps, days: e.days, rule: counted.rule };
+  } else if (e.days && e.from && !(msg.id.startsWith("inb_") && e.from === "delivery")) {
+    const deliveryDate = warsawDate(msg.receivedAt);
     const c = computeDeadline({ rule: { days: e.days, from: e.from, quote: e.quote }, deliveryDate, letterDate: e.letterDate, language: lang });
     if (c) {
       const why = e.from === "delivery" ? [`Delivery taken as the day this email arrived (${deliveryDate}); if the letter was delivered on another day, tell me and I will recount.`] : [];
@@ -90,19 +103,23 @@ function deadlineFrom(e: NonNullable<Extraction["deadline"]>, received: string, 
 }
 
 
+function taxEvidenceFrom(x: Extraction): TaxDeadlineEvidence {
+  const d = x.deadline;
+  const amount = d?.amount ?? d?.days;
+  const unit = d?.unit ?? (d?.days ? "days" : null);
+  return { period: amount && unit ? { amount, unit } : null, from: d?.from ?? null, quote: d?.quote ?? "",
+    fixedDate: d?.statedDate ?? null, delivery: x.delivery ?? null };
+}
+
 /** Forwarded tax email timestamps are not proof of delivery. Only extracted delivery evidence is counted. */
-function taxDeadlineFrom(x: Extraction, family: AuthorityFamily) {
+function taxDeadlineFrom(x: Extraction) {
   const e = x.deadline;
-  if (family !== "tax" || !e) return null;
-  const start = e.from === "letter_date"
-    ? e.letterDate ? { kind: "letter_date" as const, date: e.letterDate } : null
-    : e.from === "delivery" ? x.delivery : null;
-  const amount = e.amount ?? e.days;
-  const unit = e.unit ?? (e.days ? "days" : null);
-  const r = computeAuthorityDeadline("tax", {
-    start, period: amount && unit ? { amount, unit } : null, fixedDate: e.statedDate,
-    quote: e.quote, letterDate: e.letterDate,
-  });
+  if (!e) return null;
+  const evidence = taxEvidenceFrom(x);
+  const letterDate = x.dateOnLetter ?? e.letterDate;
+  const start = evidence.from === "letter_date" && letterDate ? { kind: "letter_date" as const, date: letterDate }
+    : evidence.from === "delivery" ? evidence.delivery : null;
+  const r = computeAuthorityDeadline("tax", { ...evidence, start, letterDate });
   return r ? { dueDate: r.dueDate, steps: [...r.steps, ...r.warnings].map((s) => s.slice(0, 400)).slice(0, 20),
     rule: r.rule, ...(e.days ? { days: e.days } : {}) } : null;
 }
@@ -116,37 +133,47 @@ function attachmentFor(msg: MessageBody, name: string | null) {
 }
 
 export function buildFindings(msg: MessageBody, x: Extraction, language: string): MailReading {
-  const family = authorityForLetter(x.authorityFamily, x.facts.office, x.deadline?.legalBasis);
+  const senderFamily = issuingFamily("other", x.sender);
+  const office = x.facts.office || (senderFamily !== "other" && senderFamily === x.authorityFamily ? x.sender : undefined);
+  const family = issuingFamily(x.authorityFamily, office, x.deadline?.legalBasis);
   const source = {
     messageId: msg.id.slice(0, 64), subject: msg.subject.slice(0, 300), from: msg.from.slice(0, 300),
     receivedAt: msg.receivedAt,
-    ...(x.authorityFamily || family === "tax" ? { authorityFamily: family } : {}),
-    ...(x.letterType ? { letterType: x.letterType } : {}),
+    authorityFamily: family, letterType: x.letterType ?? "other",
+    office, caseNumber: x.facts.caseNumber || undefined,
+    dateOnLetter: x.dateOnLetter ?? x.deadline?.letterDate ?? undefined, summary: x.summary,
   };
   const out: Finding[] = [];
   if (x.relevant) {
     for (const key of FACT_KEYS) {
       const value = x.facts[key as keyof typeof x.facts];
-      if (value) out.push({ kind: "fact", id: stableId("fct", msg.id, key), key, label: FACT_LABELS[key], value, source });
+      if (family === "residence" && value) out.push({ kind: "fact", id: stableId("fct", msg.id, key), key, label: FACT_LABELS[key], value, source });
     }
     const a = x.appointment;
     if (a?.title && a.date) out.push({ kind: "appointment", id: stableId("apt", msg.id, "appointment"), title: a.title, date: a.date, time: a.time, place: a.place, address: a.address, purpose: a.purpose, bring: a.bring.filter(Boolean), source });
     const d = x.deadline;
-    const computed = d?.title ? (family === "residence" ? deadlineFrom(d, msg.receivedAt, language, x.category)
-      : taxDeadlineFrom(x, family)) : null;
+    const engineFamily = authorityForLetter(family, office, d?.legalBasis);
+    const computed = d?.title ? (engineFamily === "residence" ? deadlineFrom(d, msg, language, x.delivery)
+      : engineFamily === "tax" ? taxDeadlineFrom(x) : null) : null;
     if (d && computed) out.push({ kind: "deadline", id: stableId("ddl", msg.id, "deadline"), title: d.title, ...computed, quote: d.quote, consequence: d.consequence, source });
     if (family === "tax" && d && !computed) {
       out.push({ kind: "task", id: stableId("tsk", msg.id, "tax_delivery"),
         title: "Confirm the tax letter's deadline details",
         detail: "The reply date was not calculated: the original delivery date, start rule or period is unknown. " +
           "The forwarding timestamp is not used as delivery. Check the letter and delivery receipt.", source });
+    } else if (engineFamily === "residence" && d?.days && d.from === "delivery" && msg.id.startsWith("inb_") && !computed) {
+      out.push({
+        kind: "task", id: stableId("tsk", msg.id, "delivery"), title: "Confirm the original delivery date",
+        detail: `The forwarded letter gives ${d.days} days from delivery. Check the delivery receipt to count the reply deadline. ${d.quote}`,
+        source,
+      });
     }
     const docs = x.documents.filter((doc) => doc.title);
     const ad = x.addresses;
     // Docs the model named come first; a filing confirmation added only because the address is mentioned (e.g. in a
     // summons) never takes a file: the email's PDF is that letter, not the confirmation.
     const named = docs.length;
-    if (ad.application && !docs.some((d) => d.kind === "upo")) docs.push({ title: "MOS filing confirmation", kind: "upo", status: "have", attachment: null });
+    if (family === "residence" && ad.application && !docs.some((d) => d.kind === "upo")) docs.push({ title: "MOS filing confirmation", kind: "upo", status: "have", attachment: null });
     docs.forEach((doc, i) => {
       const fields: Record<string, string> = {};
       if (doc.kind === "upo" && ad.application) fields.applicationAddress = ad.application;
@@ -157,10 +184,47 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
         file: doc.status === "have" && i < named ? attachmentFor(msg, doc.attachment) : null, source,
       });
     });
+    if (family !== "residence") {
+      const requested = out.filter((f): f is Extract<Finding, { kind: "document" }> => f.kind === "document" && f.status !== "have");
+      out.push({ kind: "document", id: letterIdFor(msg.id), title: d?.title ? `Letter: ${d.title}` : msg.subject.slice(0, 200) || "Office letter",
+        docKind: "letter", status: "have", source,
+        ...(family === "tax" ? { taxEvidence: {
+          asks: requested.map((f) => f.title), requestedDocumentIds: requested.map((f) => f.id),
+          deadline: taxEvidenceFrom(x),
+        } } : {}),
+      });
+    }
     x.tasks.filter((task) => task.title).slice(0, 5).forEach((task, i) => out.push({ kind: "task", id: stableId("tsk", msg.id, `task${i}`), title: task.title, detail: task.detail, source }));
   }
   const parsed = out.flatMap((f) => { const r = findingSchema.safeParse(f); return r.success ? [r.data] : []; });
   return { messageId: msg.id, relevant: x.relevant && parsed.length > 0, category: x.category,
     sender: x.sender || msg.from, summary: x.summary, authorityFamily: family,
     letterType: x.letterType, findings: parsed };
+}
+
+/** Older reviewed inbox reads represented every office and reference as standalone case facts. */
+export function isolateLetterFacts(findings: Finding[]): Finding[] {
+  const messages = new Map<string, Finding[]>();
+  for (const f of findings) {
+    const group = messages.get(f.source.messageId);
+    if (group) group.push(f);
+    else messages.set(f.source.messageId, [f]);
+  }
+  return [...messages.values()].flatMap((group) => {
+    const facts = group.filter((f) => f.kind === "fact");
+    if (!facts.length) return group;
+    const s = group[0].source;
+    const office = s.office || facts.find((f) => f.key === "office")?.value;
+    const family = issuingFamily(s.authorityFamily, office);
+    if (family === "residence") return group;
+    const source = { ...s, authorityFamily: family, office,
+      caseNumber: s.caseNumber || facts.find((f) => f.key === "caseNumber")?.value };
+    const id = letterIdFor(s.messageId);
+    const items: Finding[] = group.filter((f) => f.kind !== "fact").map((f) => ({ ...f, source }));
+    if (!items.some((f) => f.id === id)) {
+      items.push({ id, kind: "document", docKind: "letter", title: s.subject.slice(0, 200) || "Office letter",
+        status: "have", source });
+    }
+    return items;
+  });
 }

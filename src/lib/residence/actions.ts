@@ -1,8 +1,10 @@
 import { HOUSEHOLD_PEOPLE } from "@/lib/billing/plans";
 import { z } from "zod";
-import { PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type HouseholdMember } from "@/lib/case/types";
+import {
+  householdMemberSchema, PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type Deadline, type HouseholdMember,
+} from "@/lib/case/types";
 import { CHECK_ID } from "./checklist";
-import { appealDeadline } from "./dates";
+import { APPEAL_DEADLINE_ID, appealDeadline } from "./dates";
 import { under16From } from "./model";
 import { stagePatch } from "./stage";
 
@@ -17,7 +19,7 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
 }, "Invalid date");
 
 const memberInput = z.object({
-  id: z.string().regex(/^m[a-z0-9]{4,20}$/).optional(),
+  id: householdMemberSchema.shape.id.optional(),
   name: z.string().trim().min(1).max(120),
   relation: z.enum(["spouse", "child"]),
   birthYear: z.number().int().min(1920).max(2100).nullable(),
@@ -37,13 +39,13 @@ export const residenceActionSchema = z.discriminatedUnion("action", [
 ]);
 export type ResidenceAction = z.infer<typeof residenceActionSchema>;
 
-export const APPEAL_DEADLINE_ID = "ddl_appeal";
+export { APPEAL_DEADLINE_ID } from "./dates";
 
 export type ResidencePlan = {
   profile?: Record<string, unknown>;
   facts?: Record<string, unknown>;
   /** Created or replaced (same id). */
-  deadline?: { id: string; title: string; dueDate: string; computation: { steps: string[]; rule: string | null; legalRefUrl: string | null }; triggeredBy: null; status: "open" };
+  deadline?: Pick<Deadline, "engine" | "id" | "title" | "dueDate" | "computation" | "triggeredBy" | "status">;
   /** Deletes this deadline if it exists (a corrected decision). */
   removeDeadline?: string;
 };
@@ -64,6 +66,7 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
     case "household": {
       const onDate = p.legalStayUntil ?? today;
       const members: HouseholdMember[] = a.members.map((m) => ({
+        decision: p.household?.find((person) => person.id === m.id)?.decision,
         id: m.id ?? memberId(),
         name: m.name,
         relation: m.relation,
@@ -71,9 +74,11 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
         under16: m.relation === "child" && (m.under16 ?? under16From(m.birthYear, onDate)),
         permitType: m.permitType ?? "temporary_residence_family",
       }));
-      const keep = new Set(members.map((m) => m.id));
-      // Fee ticks of removed members go with them.
-      const checklistDone = (p.checklistDone ?? []).filter((id) => !/^fee_(stamp|card)_m/.test(id) || keep.has(id.replace(/^fee_(stamp|card)_/, "")));
+      const keep = new Set(["me", ...members.map((m) => m.id)]);
+      const checklistDone = (p.checklistDone ?? []).filter((id) => {
+        const fee = /^fee_(?:stamp|card)_(.+)$/.exec(id);
+        return !fee || keep.has(fee[1]!);
+      });
       return { profile: { household: members, checklistDone } };
     }
     case "tick": {
@@ -84,26 +89,40 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
     }
     case "filed": {
       if (a.filedOn > today) throw new ResidenceActionError("The filing date cannot be in the future.", "future_date");
+      if (p.decision && a.filedOn > p.decision.deliveredOn) {
+        throw new ResidenceActionError("Filing cannot come after the decision was delivered.", "date_order");
+      }
       const source = { type: "user", ref: null };
       const facts: Record<string, unknown> = { filedAt: { value: a.filedOn, source, confirmedByUser: true } };
       if (a.caseNumber) facts.caseNumber = { value: a.caseNumber, source, confirmedByUser: true };
-      return { profile: stagePatch("waiting"), facts };
+      const stage = p.decision?.cardCollectedOn ? "after" : p.decision ? "decision" : "waiting";
+      return { profile: stagePatch(stage), facts };
     }
     case "decision": {
       if (a.deliveredOn > today) throw new ResidenceActionError("The delivery date cannot be in the future.", "future_date");
+      const filed = c.facts.filedAt?.value ?? c.facts.upoReceivedAt?.value;
+      const filedDay = filed?.slice(0, 10);
+      if (filedDay && ymd.safeParse(filedDay).success && a.deliveredOn < filedDay) {
+        throw new ResidenceActionError("The decision cannot come before filing.", "date_order");
+      }
       // Correcting the dates of the same outcome keeps a recorded card collection.
       const cardCollectedOn = a.outcome === "approved" && p.decision?.outcome === "approved" ? p.decision.cardCollectedOn : null;
+      if (cardCollectedOn && cardCollectedOn < a.deliveredOn) {
+        throw new ResidenceActionError("The decision cannot come after card collection.", "date_order");
+      }
       const decision = { outcome: a.outcome, deliveredOn: a.deliveredOn, validUntil: a.outcome === "approved" ? a.validUntil : null, cardCollectedOn };
       const plan: ResidencePlan = { profile: { decision, ...stagePatch(cardCollectedOn ? "after" : "decision") } };
       if (a.outcome === "refused") {
+        const appeal = c.deadlines.find((d) => d.id === APPEAL_DEADLINE_ID);
+        const sameRefusal = p.decision?.outcome === "refused" && p.decision.deliveredOn === a.deliveredOn;
         const d = appealDeadline(a.deliveredOn);
         plan.deadline = {
-          id: APPEAL_DEADLINE_ID,
+          engine: "kpa", id: APPEAL_DEADLINE_ID,
           title: "Appeal against the refusal",
           dueDate: d.dueDate,
           computation: { steps: d.steps.slice(0, 20), rule: d.rule, legalRefUrl: d.citations[0]?.url ?? null },
           triggeredBy: null,
-          status: "open",
+          status: sameRefusal && appeal ? appeal.status : "open",
         };
       } else plan.removeDeadline = APPEAL_DEADLINE_ID;
       return plan;
@@ -111,6 +130,9 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
     case "card": {
       if (!p.decision || p.decision.outcome !== "approved") throw new ResidenceActionError("Record the approval first.", "no_approval");
       if (a.collectedOn > today) throw new ResidenceActionError("The collection date cannot be in the future.", "future_date");
+      if (a.collectedOn < p.decision.deliveredOn) {
+        throw new ResidenceActionError("Collection cannot come before the approval was delivered.", "date_order");
+      }
       return { profile: { decision: { ...p.decision, cardCollectedOn: a.collectedOn }, ...stagePatch("after") } };
     }
     case "clear_decision":

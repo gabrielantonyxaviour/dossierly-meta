@@ -180,7 +180,7 @@
   "check_feeCardFor": "{amount} zł residence card fee for {name}",
   "check_feeCardForSub": "A separate transfer with {name}'s full name in the title, to {office}",
   "feeAccountElsewhere": "The account number is on your voivodeship office's website, under fees (opłaty).",
-  "feesNote": "Pay before you file and attach each receipt in MOS: you cannot pay inside MOS. One transfer per person; swapping the two accounts is the most common mistake.",
+  "feesNote": "You cannot pay inside MOS: pay by bank transfer and attach each receipt. Each person makes two separate transfers, never one for several people: stamp duty to the city office and the card fee to the voivodeship office. Swapping the two accounts is the most common mistake. Your office's fee page says when each is due.",
   "yourCity": "your city",
   "yourVoivodeOffice": "your voivodeship office",
   "tick": "Mark done: {title}",
@@ -376,7 +376,7 @@
   "cardSaved": "Card saved to your case",
   "decisionWord": "Decision",
   "validWord": "Valid",
-  "renewSub": "Start preparing your next application on {date}. Dossierly will remind you.",
+  "renewSub": "Start preparing your next application on {date}.",
   "renewNoDate": "Add your new card's end date to get your renewal date.",
   "collectedShort": "Collected {date}",
   "cardEnds": "Card ends {date}",
@@ -520,5 +520,10 @@
   "stayNotFiledBody": "Add the date on your UPO receipt and this page fills itself in.",
   "stayPrint": "Print",
   "stayNotOfficial": "Not an official document. The official proof is the certificate (zaświadczenie) in MOS and your UPO.",
-  "stayShow": "Show this"
+  "stayShow": "Show this",
+  "draftSendHow": "How to send it on time",
+  "travelVisa": "Travel: on your visa until {date}",
+  "travelVisaSub": "The certificate is not a travel document. Until {date} your visa lets you leave and come back, within its own rules. After that, leaving Poland can mean you need a new visa to return. Letters and fingerprints may also need you here.",
+  "endedWord": "Ended",
+  "endedSub": "Your card ended on {date}. If you have not applied again, ask the office or free legal aid now."
 }

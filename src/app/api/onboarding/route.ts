@@ -75,7 +75,15 @@ export async function POST(req: Request) {
       }
       case "complete": {
         const profile = (await store.snapshot()).profile;
-        if (!profile.fullName || !profile.permitType) throw new ApiError(400, "Tell us your name and why you are in Poland first.", "incomplete_setup");
+        // Older setups only collected name and ground. The residence wizard also needs its plan inputs.
+        const missingPlan = profile.setupStep !== undefined && (
+          !profile.situation || !profile.city || !profile.voivodeship || !profile.employerPays ||
+          (!profile.legalStayUntil && profile.situation !== "letter") ||
+          (profile.situation === "family" && !profile.household?.length)
+        );
+        if (!profile.fullName || !profile.permitType || missingPlan) {
+          throw new ApiError(400, "Finish the required setup questions before opening your case.", "incomplete_setup");
+        }
         return Response.json({ onboarding: await completeOnboarding(env, progressId) }, { headers: noStore });
       }
       case "restart":

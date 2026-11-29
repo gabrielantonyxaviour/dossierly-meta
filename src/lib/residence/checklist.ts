@@ -1,5 +1,5 @@
 import type { CaseSnapshot, DOC_KINDS, PermitType } from "@/lib/case/types";
-import { feeLines, isGround } from "./model";
+import { caseFees, isGround } from "./model";
 
 /*
  * The Prepare checklist: what MOS needs for the person's ground, plus one pair of fee transfers per person.
@@ -23,14 +23,19 @@ export type CheckItem = {
 };
 
 type DocKind = (typeof DOC_KINDS)[number];
-const AUTO: Partial<Record<string, DocKind>> = { photo: "photo", passport: "passport", insurance: "health_insurance", housing: "rental_agreement", university: "university_certificate" };
+// A university certificate alone does not confirm the university signed Annex 5 in MOS.
+const AUTO: Partial<Record<string, DocKind>> = {
+  photo: "photo", passport: "passport", insurance: "health_insurance", housing: "rental_agreement",
+};
 
 type Base = Omit<CheckItem, "done" | "auto">;
 
 function groundItems(ground: PermitType | null): Base[] {
   const doc = (key: string, href?: string): Base => ({ id: key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`), group: "documents", key, href });
-  const common: Base[] = [doc("photo", "/app/photo-check"), doc("passport"), doc("insurance"), doc("housing")];
-  switch (isGround(ground) ? ground : "temporary_residence_work") {
+  const identity = [doc("photo", "/app/photo-check"), doc("passport")];
+  if (!isGround(ground)) return identity;
+  const common = [...identity, doc("insurance"), doc("housing")];
+  switch (ground) {
     case "temporary_residence_work":
       return [...common, doc("contract"), { id: "annex", group: "employer", key: "annex" }];
     case "temporary_residence_blue_card":
@@ -43,7 +48,7 @@ function groundItems(ground: PermitType | null): Base[] {
 }
 
 /** All items for this case, with their done state. */
-export function checklist(c: CaseSnapshot): CheckItem[] {
+export function checklist(c: CaseSnapshot, fees = caseFees(c.profile)): CheckItem[] {
   const p = c.profile;
   const household = p.household ?? [];
   const items: Base[] = [
@@ -56,7 +61,7 @@ export function checklist(c: CaseSnapshot): CheckItem[] {
     items.push({ id: "fam_civil", group: "family", key: "famCivil" }, { id: "fam_translate", group: "family", key: "famTranslate" });
     items.push({ id: "fam_income", group: "family", key: "famIncome", vars: { n: household.length + 1 } });
   }
-  for (const f of feeLines({ name: p.fullName ?? "", permitType: p.permitType }, household)) {
+  for (const f of fees.lines) {
     const who = f.memberId === "me" ? "" : f.who;
     items.push({ id: `fee_stamp_${f.memberId}`, group: "fees", key: who ? "feeStampFor" : "feeStamp", vars: { amount: f.stamp, name: who } });
     items.push({ id: `fee_card_${f.memberId}`, group: "fees", key: who ? "feeCardFor" : "feeCard", vars: { amount: f.card, name: who } });

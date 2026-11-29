@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gridBoxToPx, groundedLines, readLook, toLookRead, type RawLines, type RawRead } from "@/lib/look/read";
+import { gridBoxToPx, groundedLines, readLook, toLookRead, type RawLines, RawRead } from "@/lib/look/read";
 import type { ChatClient, ChatRequest } from "@/lib/model/types";
 import { freshLocalEnv } from "@/lib/server/local";
 
@@ -51,7 +51,7 @@ describe("gridBoxToPx", () => {
 
 describe("toLookRead", () => {
   const ground = groundedLines(lines, size);
-  const read = toLookRead(raw, ground, undefined);
+  const read = toLookRead(raw, ground);
 
   it("places items on the grounded lines (union for a wrapped sentence) in source pixels", () => {
     expect(ground).toHaveLength(6);
@@ -89,9 +89,15 @@ describe("toLookRead", () => {
 
   it("returns no letter for screens and no items for an unreadable image", () => {
     expect(toLookRead({ ...raw, kind: "upo" }, ground).letter).toBeNull();
-    const bad = toLookRead({ readable: false, title: "Not a document", summary: "A cat.", items: raw.items }, ground);
+    const bad = toLookRead({ kind: "other", readable: false, title: "Not a document", items: raw.items }, ground);
     expect(bad.readable).toBe(false);
     expect(bad.items).toEqual([]);
+  });
+
+  it("requires a classified document and explicit readability before billing a scan", () => {
+    expect(RawRead.safeParse({ readable: true }).success).toBe(false);
+    expect(RawRead.safeParse({ kind: "letter" }).success).toBe(false);
+    expect(RawRead.safeParse({ kind: "unclassified", readable: true }).success).toBe(false);
   });
 
   it("rejects a nonsense deadline period instead of passing it on", () => {

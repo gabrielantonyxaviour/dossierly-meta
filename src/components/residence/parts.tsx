@@ -8,14 +8,21 @@ import type { Step } from "./data";
 /* Reference A (ReUI Timeline-1, Agent Activity-1) and B (flight-status line), adapted to Dossierly's dark tokens. */
 
 /** Vertical case path: finished stages ticked, the current one open with its detail, later ones dimmed. */
-export type PathItem = { id: string; title: string; date: string; detail?: string; href?: string; action?: ReactNode };
+export type PathItem = {
+  id: string;
+  title: string;
+  date: string;
+  detail?: string;
+  complete?: boolean;
+  href?: string;
+  action?: ReactNode;
+};
 
 export function CasePath({ items, current, label = "Your case path" }: { items: PathItem[]; current: string; label?: string }) {
-  const at = items.findIndex((i) => i.id === current);
   return (
     <ol className="rp-path" aria-label={label}>
-      {items.map((it, i) => {
-        const state = i < at ? "done" : i === at ? "now" : "next";
+      {items.map((it) => {
+        const state = it.id === current ? "now" : it.complete ? "done" : "next";
         return (
           <li key={it.id} className={cx("rp-path-item", `is-${state}`)} aria-current={state === "now" ? "step" : undefined}>
             <span className="rp-path-mark" aria-hidden="true">{state === "done" ? <Icon name="check" size={13} /> : state === "now" ? <span className="rp-pulse" /> : null}</span>

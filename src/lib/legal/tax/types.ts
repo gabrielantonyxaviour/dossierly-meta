@@ -13,7 +13,7 @@ export const taxDeliverySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("not_collected"), firstNoticeDate: taxDateSchema }),
   z.object({ kind: z.literal("electronic_opened"), date: taxDateSchema,
     channel: electronicChannelSchema.optional() }),
-  z.object({ kind: z.literal("electronic_unopened"), sentDate: taxDateSchema,
+  z.object({ kind: z.literal("electronic_unopened"), arrivalDate: taxDateSchema,
     channel: electronicChannelSchema.optional() }),
 ]);
 export type TaxDelivery = z.infer<typeof taxDeliverySchema>;

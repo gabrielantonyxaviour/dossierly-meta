@@ -1,5 +1,7 @@
 import { computeKpaDeadline, type ComputedDeadline } from "@/lib/legal/deadlines";
 import { addDays, addMonths } from "@/lib/legal/calendar";
+import type { CaseSnapshot } from "@/lib/case/types";
+import { warsawDate } from "@/lib/case/warsaw";
 import { daysBetween } from "@/lib/case/next-step";
 
 /*
@@ -17,6 +19,30 @@ export const fileByDate = (legalStayUntil: string): string => legalStayUntil;
 export const startByDate = (legalStayUntil: string): string => addDays(fileByDate(legalStayUntil), -START_WEEKS_BEFORE * 7);
 
 export const renewalPrepDate = (permitEnds: string): string => addMonths(permitEnds, -3).date;
+
+/** Imported case facts can contain timestamps or unstructured text. Prefer a usable filing date. */
+export function filingRecord(c: CaseSnapshot) {
+  for (const fact of [c.facts.filedAt, c.facts.upoReceivedAt]) {
+    if (!fact) continue;
+    const value = fact.value;
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value) && /(?:Z|[+-]\d\d:\d\d)$/.test(value)
+      && Number.isFinite(Date.parse(value))) return { day: warsawDate(value), source: fact.source };
+    const day = value;
+    const time = Date.parse(`${day}T00:00:00Z`);
+    if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day) {
+      return { day, source: fact.source };
+    }
+  }
+  return null;
+}
+
+export const APPEAL_DEADLINE_ID = "ddl_appeal";
+
+export function appealPeriod(c: CaseSnapshot, deliveredOn: string, today: string) {
+  const saved = c.deadlines.find(d => d.id === APPEAL_DEADLINE_ID);
+  const period = saved ? { dueDate: saved.dueDate, steps: saved.computation.steps } : appealDeadline(deliveredOn);
+  return { ...period, daysLeft: daysBetween(today, period.dueDate) };
+}
 
 /** Days left to file (negative once the last day has passed). */
 export const daysToFile = (legalStayUntil: string, today: string): number => daysBetween(today, fileByDate(legalStayUntil));

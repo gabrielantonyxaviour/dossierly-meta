@@ -3,22 +3,27 @@ import { useState } from "react";
 import { Button, InlineError } from "@/components/ui";
 import { CopyButton } from "@/components/CopyButton";
 import { call, friendlyError } from "@/lib/client/api";
+import type { CaseDocument } from "@/lib/case/types";
+import { savedLetterDrafts, type Draft } from "@/lib/case/letter-drafts";
 import { useT } from "@/lib/i18n/client";
 import { Block } from "@/components/residence/parts";
-
-type Draft = { kind: "reply" | "institution"; title: string; to: string; subject: string; body: string; language: "pl" | "en" };
+import "@/components/residence/residence.css";
+import "./residence-app.css";
 
 /** A Polish cover reply to the office (and a request to an institution when one must issue a document). The person sends it. */
-export function DraftReply({ documentId }: { documentId: string }) {
+export function DraftReply({ documentId, documents = [] }: { documentId: string; documents?: CaseDocument[] }) {
   const t = useT("residence");
-  const [drafts, setDrafts] = useState<Draft[] | null>(null);
+  const [generated, setDrafts] = useState<Draft[] | null>(null);
+  const saved = savedLetterDrafts(documents, documentId);
+  const drafts = generated ?? (saved.length ? saved : null);
+  const [steps, setSteps] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
     setBusy(true); setError(null);
-    const r = await call<{ drafts: Draft[] }>("/api/letters/draft", { method: "POST", body: JSON.stringify({ documentId }) });
+    const r = await call<{ drafts: Draft[]; sendSteps?: string[] }>("/api/letters/draft", { method: "POST", body: JSON.stringify({ documentId }) });
     setBusy(false);
-    if (r.ok) setDrafts(r.data.drafts);
+    if (r.ok) { setDrafts(r.data.drafts); setSteps(r.data.sendSteps ?? []); }
     else setError(friendlyError(r));
   };
   return (
@@ -35,6 +40,12 @@ export function DraftReply({ documentId }: { documentId: string }) {
         </div>
       ))}
       {!drafts && <Button variant="secondary" icon="sparkle" loading={busy} onClick={() => void run()}>{t("draftMake")}</Button>}
+      {steps.length > 0 && (
+        <div className="rs-draft">
+          <b>{t("draftSendHow")}</b>
+          <ol className="rs-draft-steps">{steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        </div>
+      )}
       {drafts && <p className="rp-note">{t("draftCheck")}</p>}
     </Block>
   );

@@ -1,6 +1,6 @@
-import { AUTHORITY_READING_RULE, authorityFamilySchema, authorityForLetter,
+import { AUTHORITY_READING_RULE, authorityFamilySchema, issuingFamily,
   TAX_LETTER_KINDS } from "../legal/authority";
-import { taxDeliverySchema } from "../legal/tax/types";
+import { taxDateSchema, taxDeliverySchema } from "../legal/tax/types";
 import { z } from "zod";
 import { DOC_KINDS } from "../case/types";
 import { warsawDate } from "../case/next-step";
@@ -21,6 +21,7 @@ export const extractionSchema = z.object({
   authorityFamily: authorityFamilySchema.optional(),
   letterType: z.enum([...TAX_LETTER_KINDS, "other"]).optional(),
   delivery: taxDeliverySchema.nullable().optional(),
+  dateOnLetter: taxDateSchema.nullish().catch(null),
   category: z.enum(["summons", "appointment", "application_confirmation", "decision", "university", "insurance", "registration", "other"]).catch("other"),
   sender: str(160).catch(""),
   summary: str(400).catch(""),
@@ -51,8 +52,9 @@ Tax-office letters ARE relevant, including joint PIT returns, checking activitie
 Decide if it matters for their residence case or official life in Poland (voivodeship office / UdSC / MOS application portal / e-Doręczenia notices / summons (wezwanie) / appointment for fingerprints or card collection / decision / university enrolment or certificate / health insurance / address registration). Newsletters, marketing, receipts and personal mail are NOT relevant.
 Extract only what the email (and any attached image) explicitly states. Never guess or invent a date, number, address or requirement.
 Rules:
-- delivery: for tax letters, only an explicit original delivery date or notice/placement date and channel from the letter or message. Use signed/picked_up/electronic_opened with date, not_collected with firstNoticeDate, or electronic_unopened with sentDate and channel e_urzad_skarbowy/e_doreczenia. Never treat the forwarding timestamp, sending date, or an email notification as legal delivery. null when unknown.
+- delivery: for tax letters, only an explicit original delivery date or notice/placement date and channel from the letter or message. Use signed/picked_up/electronic_opened with date, not_collected with firstNoticeDate, or electronic_unopened with arrivalDate and channel e_urzad_skarbowy/e_doreczenia. Never treat the forwarding timestamp, sending date, or an email notification as legal delivery. null when unknown.
 - Tax periods: amount/unit retain days, weeks or months exactly as printed; days is null for weeks/months. Do not apply residence appeal or office-decision rules to tax letters.
+- dateOnLetter: original letter date, even when it states no deadline. null when unknown.
 - Dates as YYYY-MM-DD, times as HH:MM (24h, Warsaw local time). Polish months: stycznia=01 lutego=02 marca=03 kwietnia=04 maja=05 czerwca=06 lipca=07 sierpnia=08 września=09 października=10 listopada=11 grudnia=12.
 - caseNumber: the case reference/signature ("znak sprawy") copied character by character from THIS email; every letter and digit matters. Never write a number that is not in the email (also not in summary). office: the issuing office name.
 - appointment: a scheduled visit at an office (date, time, place, address, what to bring). title = one or two plain English words naming what happens ("Fingerprints", "Card collection", "Interview"); purpose and bring items in plain English. null if none.
@@ -66,7 +68,7 @@ Rules:
 - A summons asking for documents: list EACH requested document with status "requested" and its real kind (lease = rental_agreement, insurance = health_insurance, photo = photo). Title them plainly: "Lease", "Health insurance for the whole stay", "New photo meeting the requirements".
 - tasks: at most 3 concrete actions that are NOT already covered by a listed document or the appointment (e.g. "Pay the 100 zł residence card fee"). Short imperative English titles. Usually 0–2.
 - summary: one plain-English sentence a friend would say ("The Mazowiecki office wants your health insurance and rental agreement within 14 days.").
-Return only JSON: {"authorityFamily":"residence|tax|other","letterType":"${[...TAX_LETTER_KINDS, "other"].join("|")}","delivery":null|{"kind":"signed|picked_up|not_collected|electronic_opened|electronic_unopened","date":"YYYY-MM-DD","firstNoticeDate":"YYYY-MM-DD","sentDate":"YYYY-MM-DD","channel":"e_urzad_skarbowy|e_doreczenia"},"relevant":bool,"category":"summons|appointment|application_confirmation|decision|university|insurance|registration|other","sender":"","summary":"","facts":{"caseNumber":null,"office":null,"filedAt":null,"mosStatus":null,"inpolStatus":null},"appointment":null|{"title":"","date":"","time":null,"place":"","address":"","purpose":"","bring":[]},"deadline":null|{"title":"","amount":null,"unit":null,"days":null,"from":null,"letterDate":null,"statedDate":null,"quote":"","consequence":"","legalBasis":null},"addresses":{"application":null,"current":null,"currentFrom":null},"documents":[{"title":"","kind":"${DOC_KINDS.join("|")}","status":"requested","attachment":null}],"tasks":[{"title":"","detail":""}]}`;
+Return only JSON: {"dateOnLetter":null,"authorityFamily":"residence|tax|other","letterType":"${[...TAX_LETTER_KINDS, "other"].join("|")}","delivery":null|{"kind":"signed|picked_up|not_collected|electronic_opened|electronic_unopened","date":"YYYY-MM-DD","firstNoticeDate":"YYYY-MM-DD","arrivalDate":"YYYY-MM-DD","channel":"e_urzad_skarbowy|e_doreczenia"},"relevant":bool,"category":"summons|appointment|application_confirmation|decision|university|insurance|registration|other","sender":"","summary":"","facts":{"caseNumber":null,"office":null,"filedAt":null,"mosStatus":null,"inpolStatus":null},"appointment":null|{"title":"","date":"","time":null,"place":"","address":"","purpose":"","bring":[]},"deadline":null|{"title":"","amount":null,"unit":null,"days":null,"from":null,"letterDate":null,"statedDate":null,"quote":"","consequence":"","legalBasis":null},"addresses":{"application":null,"current":null,"currentFrom":null},"documents":[{"title":"","kind":"${DOC_KINDS.join("|")}","status":"requested","attachment":null}],"tasks":[{"title":"","detail":""}]}`;
 
 export async function readMail(env: Env, userId: string, msg: MessageBody, ctx: { fullName: string | null; language: string }): Promise<MailReading> {
   const input = [
@@ -91,7 +93,7 @@ export async function readMail(env: Env, userId: string, msg: MessageBody, ctx: 
       replay: () => { throw new Error("no replay for mail_scan"); },
     },
   ));
-  const authorityFamily = authorityForLetter(out.data.authorityFamily ?? "other",
+  const authorityFamily = issuingFamily(out.data.authorityFamily ?? "other",
     out.data.facts.office, out.data.deadline?.legalBasis);
   return buildFindings(msg, { ...out.data, authorityFamily }, ctx.language);
 }

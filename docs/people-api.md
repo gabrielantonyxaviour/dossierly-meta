@@ -76,15 +76,17 @@ holder address survives migration. The account's connected mailbox and billing r
 ## Plan and error handling
 
 The Household year covers four people total. A live household entitlement is required to add another person.
-Reading, updating or removing an existing person also works after the entitlement expires.
+Every plan can save three household names for fee planning. A planner save creates cases only when the account has
+a live Household year and room for the new members. Existing cases can be read, updated and removed after expiry.
 Only the account-deletion endpoint can remove `me`. Deletions may be retried after a storage failure.
 
 Errors use `{ error: string, code?: string }`. Expected codes include 401 `no_session`, 400 `invalid_request`,
-402 `payment_required`, 403 `not_your_person`, 403 `invalid_origin`, 409 `household_full` and 409 `holder_protected`.
+402 `payment_required`, 403 `not_your_person`, 403 `invalid_origin`, 409 `household_full`, 409 `holder_protected` and 409 `account_deleting`.
 
 ## Existing households
 
-The holder's Durable Object retains its original key. First access imports legacy profile and billing members,
-matching IDs first and then normalized names one-to-one. A name-only billing member gets the editable relation
-`friend`. Existing members are kept even if the merged roster is larger than the current plan allows.
+The holder's Durable Object retains its original key. On first access, accounts with a live Household year import
+legacy members up to the four-person limit, including the holder. The import matches IDs first and then normalized
+names one-to-one. An imported billing-only name gets the editable relation `friend`. Unimported profile members
+stay in the fee planner, and unimported billing records retain their original names.
 An unnamed holder appears as “Account holder”. An address is allocated when requested.

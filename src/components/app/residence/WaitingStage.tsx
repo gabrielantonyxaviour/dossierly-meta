@@ -32,7 +32,8 @@ export function WaitingStage({ c }: { c: CaseSnapshot }) {
   const suspended = decisionClockNotice(today).suspended;
   const workKey = workFact(c);
   const until = c.profile.legalStayUntil ?? null;
-  const cardUntil = until && until > today ? until : null;
+  const cardUntil = until && until >= today ? until : null;
+  const doc = c.profile.situation === "renew" ? "travelCard" : "travelVisa";
   return (
     <>
       {filed ? (
@@ -51,7 +52,7 @@ export function WaitingStage({ c }: { c: CaseSnapshot }) {
             end={filed ? <ButtonLink href="/app/stay" size="sm" variant="secondary">{t("stayShow")}</ButtonLink> : undefined} />
           <Fact icon="case" tone="warn" title={t(workKey)} sub={t(`${workKey}Sub`)} />
           {cardUntil
-            ? <Fact icon="alert" tone="warn" title={t("travelCard", { date: shortDate(cardUntil) })} sub={t("travelCardSub", { date: shortDate(cardUntil) })} />
+            ? <Fact icon="alert" tone="warn" title={t(doc, { date: shortDate(cardUntil) })} sub={t(`${doc}Sub`, { date: shortDate(cardUntil) })} />
             : <Fact icon="alert" tone="deadline" title={t("travelCheck")} sub={t("travelCheckSub")} />}
           {work ? <Fact icon="case" tone="warn" title={t("jobChange")} sub={t("jobChangeSub")} />
             : <Fact icon="case" tone="warn" title={t("purposeEnds")} sub={t("purposeEndsSub")} />}

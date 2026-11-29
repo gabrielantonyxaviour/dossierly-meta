@@ -2,10 +2,21 @@ import { CASE_QUERIES as Q, type SqlLike } from "./store";
 
 /** In-memory stand-in for the DO's SQLite, implementing exactly the CaseStore statements. Tests and `next dev`. */
 export function memorySql(): SqlLike {
-  const items = new Map<string, string>(); // `${kind}\u0000${id}` -> json (insertion ordered)
-  const singles = new Map<string, string>();
+  let items = new Map<string, string>(); // `${kind}\u0000${id}` -> json (insertion ordered)
+  let singles = new Map<string, string>();
   const k = (kind: unknown, id: unknown) => `${String(kind)}\u0000${String(id)}`;
   return {
+    transactionSync<T>(fn: () => T) {
+      const previousItems = new Map(items);
+      const previousSingles = new Map(singles);
+      try {
+        return fn();
+      } catch (error) {
+        items = previousItems;
+        singles = previousSingles;
+        throw error;
+      }
+    },
     exec<T>(query: string, ...b: unknown[]): T[] {
       switch (query) {
         case Q.items:

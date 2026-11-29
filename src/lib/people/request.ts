@@ -1,6 +1,6 @@
 import { getEnv } from "@/lib/server/env";
 import { ApiError } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requireUserState } from "@/lib/server/session";
 import { caseKey, HOLDER, personIdSchema } from "./identity";
 import { openPerson, ownedPerson } from "./store";
 
@@ -15,7 +15,7 @@ export function selectedPerson(req: Request) {
 
 export async function requirePerson(req: Request) {
   const env = getEnv();
-  const user = await requireUser(req);
+  const user = await requireUserState(req);
   const personId = selectedPerson(req);
   const explicit = req.headers.has("x-dossierly-person") || new URL(req.url).searchParams.has("person");
   // Old clients opt into the shared sample via the session. Every explicit selection uses the account directory.

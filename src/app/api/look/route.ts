@@ -1,11 +1,12 @@
 import { caseClient } from "@/lib/case/client";
 import { caseContext } from "@/lib/case/context";
+import { checkReadAllowance, countRead, letterFingerprint } from "@/lib/billing/letter-reads";
 import { outlineItems } from "@/lib/look/outline";
 import { readLook } from "@/lib/look/read";
-import { decodeImage, newLookId, saveLook, updateLook } from "@/lib/look/store";
+import { decodeImage, deleteLook, newLookId, saveLook, updateLook } from "@/lib/look/store";
 import { lookRequestSchema, type LookEvent, type LookRead } from "@/lib/look/types";
 import { ModelError } from "@/lib/model";
-import { getEnv } from "@/lib/server/env";
+import { SAMPLE_USER_ID } from "@/lib/server/session";
 import { ApiError, errorResponse, jsonError, readJson } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { requirePerson } from "@/lib/people/request";
@@ -19,8 +20,8 @@ const RETRYABLE = new Set(["rate_limited", "provider_unavailable", "model_error"
 /** One look: Spark reads and grounds the image, SAM outlines the items, NDJSON events stream as each step finishes. */
 export async function POST(req: Request) {
   try {
-    const { userId, accountId } = await requirePerson(req);
-    const env = getEnv();
+    const state = await requirePerson(req);
+    const { userId, accountId, env } = state;
     const rl = await rateLimit(env, accountId, "look", 30, 3600);
     if (!rl.ok) return jsonError(429, "Too many looks. Try again shortly.", "rate_limited", { "retry-after": String(rl.retryAfterSec) });
     if (Number(req.headers.get("content-length")) > MAX_BODY) throw new ApiError(413, "That image is too large", "too_large");
@@ -44,7 +45,16 @@ export async function POST(req: Request) {
           const origin = "user" as const;
           const base = await readLook(env, userId, body, caseContext(snapshot), { fullName: snapshot.profile.fullName, origin });
           const read: LookRead = { lookId: newLookId(), ...base };
+          const billable = userId !== SAMPLE_USER_ID && read.readable && ["letter", "decision"].includes(read.kind);
+          const fingerprint = billable ? await letterFingerprint(state.accountId, [body.image]) : null;
+          if (fingerprint) await checkReadAllowance(env, state, fingerprint);
           const record = await saveLook(env, { userId, req: body, read, bytes, mime });
+          try {
+            if (fingerprint) await countRead(env, state, fingerprint);
+          } catch (e) {
+            await deleteLook(env, record);
+            throw e;
+          }
           send({ type: "read", read, ms: Date.now() - t0 });
           send({ type: "stage", stage: "outlining" });
           const out = await outlineItems(env, userId, body.image, size, read.items, { origin });

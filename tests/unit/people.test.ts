@@ -165,6 +165,21 @@ describe("people directory and case routing", () => {
     expect((await patch([...members, { ...members[0], id: "mfour" }])).status).toBe(400);
   });
 
+  it("matches id-less forms to legacy profile ids before opening cases on upgrade", async () => {
+    const spouse = { name: "Łukasz Nowak", relation: "spouse", birthYear: null,
+      under16: false, permitType: "temporary_residence_family" };
+    const existing = { ...spouse, id: "legacy_LN" };
+    expect((await profile(request("/api/case/profile", "PATCH", { household: [existing] }))).status).toBe(200);
+    await grant();
+    const save = (id?: string) => residence(request("/api/case/residence", "POST", {
+      action: "household", members: [{ ...spouse, id }],
+    }));
+    expect((await save()).status).toBe(200);
+    expect((await save("mnewid")).status).toBe(200);
+    expect((await caseClient(holder).snapshot()).profile.household).toEqual([existing]);
+    expect(await getPeople()).toMatchObject([{ id: "me" }, { name: spouse.name, relation: "spouse" }]);
+  });
+
   it("keeps legacy planner names and billing-only rows when a household has no entitlement", async () => {
     const member = { id: "mmarta", name: "Marta Novak", relation: "spouse", birthYear: null,
       under16: false, permitType: "temporary_residence_family" };

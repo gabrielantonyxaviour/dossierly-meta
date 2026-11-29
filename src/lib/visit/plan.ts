@@ -1,4 +1,5 @@
 import { CaseClientError, type CaseClient } from "@/lib/case/client";
+import { nextAppointment } from "@/lib/residence/stage";
 import type { Appointment } from "@/lib/case/types";
 import { SEARCH_USD_PER_CALL } from "@/lib/config";
 import { maskerFor } from "@/lib/mask";
@@ -12,6 +13,7 @@ import { STRUCTURED_JSON_SCHEMA, structuredSchema, type VisitEvent, type VisitPl
 
 export interface PlanDeps {
   caseOwner?: { userId: string; env: Env };
+  env?: Env;
   search?: typeof webSearch;
   structure?: typeof metaJson;
   now?: Date;
@@ -24,8 +26,7 @@ export function pickAppointment(appts: Appointment[], id: string | undefined, no
     if (!found) throw new CaseClientError(404, "Appointment not found", "appointment_not_found");
     return found;
   }
-  const upcoming = appts.filter((a) => Date.parse(a.at) >= now.getTime()).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return upcoming[0] ?? null;
+  return nextAppointment({ appointments: appts }, now);
 }
 
 /** Builds a grounded checklist for the next appointment. Returns the plan and the model spend in USD. */
@@ -40,9 +41,9 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
 
   emit({ type: "stage", stage: "searching" });
   const masker = maskerFor({ name: snap.profile.fullName ?? undefined, caseNumber: snap.facts.caseNumber?.value });
-  const options = { env: deps.caseOwner?.env, origin: "user" as const };
+  const options = { env: deps.caseOwner?.env ?? deps.env, origin: "user" as const };
   const found = await (deps.search ?? webSearch)({
-    query: masker.mask(buildQuery(snap, appt, purpose)), system: SEARCH_SYSTEM, maxTokens: 3000,
+    query: masker.mask(buildQuery(snap, appt, purpose, now)), system: SEARCH_SYSTEM, maxTokens: 3000,
   }, { ...options, timeoutMs: 75_000 });
   const searchCost = found.searches * (found.usdPerSearch ?? SEARCH_USD_PER_CALL);
   const searchRun = makeRun(found.model, Date.now() - t0, found.usage, "cloud");

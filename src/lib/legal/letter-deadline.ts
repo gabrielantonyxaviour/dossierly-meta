@@ -25,7 +25,8 @@ export function computeAuthorityDeadline(
     return result.dueDate && result.startDate ? { ...result, dueDate: result.dueDate, startDate: result.startDate } : null;
   }
   // The unopened e-US presumption belongs only to tax. Do not apply it to residence cases.
-  if (!start || !input.period || start.kind === "electronic_unopened") return null;
+  if (!start || !input.period) return null;
+  if (start.kind === "electronic_unopened" && "channel" in start && start.channel === "e_urzad_skarbowy") return null;
   const kpaStart: DeadlineStart = start.kind === "signed" || start.kind === "picked_up"
     ? { kind: "delivery", date: start.date }
     : start.kind === "not_collected" ? { kind: "notice", firstNoticeDate: start.firstNoticeDate }

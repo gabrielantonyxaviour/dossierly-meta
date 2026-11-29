@@ -7,6 +7,7 @@ import { longDay } from "../format";
 import { useCaseData } from "../shell/case-data";
 import "./case.css";
 import { isPhotoTask, photoCheckHref } from "../photo-link";
+import { DeadlineDone } from "./DeadlineDone";
 
 /** One deadline: countdown, the counting steps, the legal rule and what it's for. */
 export function DeadlineDetail({ id }: { id: string }) {
@@ -22,7 +23,7 @@ export function DeadlineDetail({ id }: { id: string }) {
   const tasks = snapshot.tasks.filter((t) => t.dueDeadlineId === d.id);
   const q = encodeURIComponent(t("explainQ", { title: d.title }));
   return (
-    <div className="sh-page sh-page--actions">
+    <div className={`sh-page ${d.status !== "missed" ? "sh-page--actions2" : "sh-page--actions"}`}>
       <TopBar title={d.title} back={back} eyebrow={d.computation.rule ?? t("deadline")} actions={<Pill tone={d.status === "done" ? "ok" : d.status === "missed" ? "deadline" : urgent ? "deadline" : "neutral"} dot>{d.status === "open" ? t("statusOpen") : d.status === "done" ? t("done") : t("missed")}</Pill>} />
       <Card className="dt-hero" raised>
         <div className={`dt-due${urgent ? " dt-due--urgent" : ""}`}>
@@ -64,7 +65,7 @@ export function DeadlineDetail({ id }: { id: string }) {
       )}
 
       <p className="ui-meta">{t("notAdvice")}</p>
-      <StickyActionBar>
+      <StickyActionBar secondary={d.status !== "missed" ? <DeadlineDone id={d.id} done={d.status === "done"} /> : undefined}>
         <ButtonLink href={`/app/chat?q=${q}&attach=deadline:${d.id}`} variant="primary" icon="sparkle">{t("askAboutThis")}</ButtonLink>
       </StickyActionBar>
     </div>

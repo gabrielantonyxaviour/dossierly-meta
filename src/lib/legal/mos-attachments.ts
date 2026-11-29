@@ -5,6 +5,7 @@
  * załącznik, część III) and from UdSC information. Anything not confirmed in an official text has verified: false.
  */
 import type { MosAttachment, MosFee } from "./mos-types";
+import { cardFee, FEE_ACCOUNTS } from "@/lib/residence/model";
 
 const REG = "https://api.sejm.gov.pl/eli/acts/DU/2026/553/text.pdf";
 const UDSC = "https://zielonalinia.gov.pl/informacja-udsc-dot-wdrozenia-mos/";
@@ -44,7 +45,7 @@ export const MOS_ATTACHMENTS_STUDY: MosAttachment[] = [
     titleEn: "Proof of payment of the stamp duty",
     titlePl: "Potwierdzenie uiszczenia opłaty skarbowej",
     kind: "payment",
-    detail: "A bank transfer confirmation or scan. You pay outside MOS to the voivodeship's account, with the permit type and your name as the title.",
+    detail: "Pay the stamp duty to the city office at the seat of the voivode. Include your name and permit type.",
     spec: "PDF or image of the confirmation.",
     sourceUrl: UDSC,
     verified: false,
@@ -55,7 +56,7 @@ export const MOS_ATTACHMENTS_STUDY: MosAttachment[] = [
     titleEn: "Proof of payment of the residence card fee",
     titlePl: "Potwierdzenie uiszczenia opłaty za wydanie karty pobytu",
     kind: "payment",
-    detail: "Paid to a UdSC account with a title naming you. A 50% reduction exists for people in difficult financial circumstances.",
+    detail: "Pay the card fee to the voivodeship office, on a separate transfer in the applicant’s name.",
     sourceUrl: UDSC,
     verified: false,
     note: "UdSC lists the card fee as a cost of the procedure. The Poznań voivodeship office says the card fee need not be paid before the decision, so timing differs between sources.",
@@ -140,11 +141,11 @@ export const MOS_FEES: MosFee[] = [
   },
   {
     id: "residence_card",
-    titleEn: "Residence card issue fee",
-    amountPln: 100,
-    detail: "Paid separately from the stamp duty, to a different account.",
-    sourceUrl: UDSC,
+    titleEn: "Residence card issue fee for a university student",
+    amountPln: cardFee(false, "temporary_residence_study"),
+    detail: "University students qualify for the reduced rate. Pay separately to the voivodeship office.",
+    sourceUrl: FEE_ACCOUNTS.mazowieckie!.source,
     verified: true,
-    note: "UdSC: opłata za wydanie karty pobytu (100 zł). When it must be paid relative to the decision is not consistent across office notices.",
+    note: "Keep proof of student status. Ask your office when it needs the payment.",
   },
 ];

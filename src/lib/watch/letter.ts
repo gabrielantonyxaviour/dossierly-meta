@@ -1,4 +1,5 @@
-import type { AuthorityFamily } from "../legal/authority";
+import type { Draft } from "../case/letter-drafts";
+import type { CaseDocument } from "../case/types";
 import { daysBetween, warsawDate, warsawToday } from "../case/next-step";
 import type { Finding } from "../onboarding/findings";
 import { warsawIso } from "../onboarding/time";
@@ -18,8 +19,7 @@ export const deadlineOf = (fs: Finding[]) => fs.find((f): f is Of<"deadline"> =>
 export const requestedDoc = (fs: Finding[]) => fs.find((f): f is Of<"document"> => f.kind === "document" && f.status === "requested");
 export const eventId = (messageId: string) => `evt_${messageId}`.slice(0, 64);
 
-export type Draft = { kind: "reply" | "institution"; title: string; to: string; subject: string; body: string; language: "pl" | "en" };
-export const DRAFT_TITLES = { reply: "Reply to the office", institution: "Request to the dean’s office" } as const;
+export { DRAFT_TITLES, type Draft } from "../case/letter-drafts";
 
 /** Tomorrow 09:00 Warsaw wall-clock, as an ISO timestamp with the right offset. */
 export function tomorrowNine(now: Date): string {
@@ -48,12 +48,11 @@ export function urgency(findings: Finding[], now: Date): { urgent: boolean; dueD
 
 export function letterDoc(a: {
   id: string; title: string; msg: { receivedAt: string; from: string; subject: string };
-  sender: string; asks: string; authorityFamily?: AuthorityFamily; letterType?: string;
+  sender: string; asks: string; fields: CaseDocument["extractedFields"];
 }) {
   return {
     id: a.id, kind: "letter", source: "email", status: "have", title: clip(a.title, 200),
-    extractedFields: { ...(a.authorityFamily ? { authorityFamily: a.authorityFamily } : {}),
-      ...(a.letterType ? { letterType: a.letterType } : {}), received: warsawDate(a.msg.receivedAt),
+    extractedFields: { ...a.fields, received: warsawDate(a.msg.receivedAt),
       asks: a.asks, sender: clip(a.sender || a.msg.from, 300), subject: clip(a.msg.subject, 300) },
   };
 }

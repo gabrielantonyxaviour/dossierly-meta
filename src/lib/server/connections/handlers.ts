@@ -22,9 +22,10 @@ export function handler(action: "status" | "connect" | "disconnect" | "callback"
   return async (req: Request): Promise<Response> => {
     try {
       const env = getEnv() as ConnectionsEnv;
-      const auth = action === "event" || action === "deleteEvent" ? await requirePerson(req) : await requireUserState(req);
-      const { accountId } = auth;
-      const receiptOwner = caseKey(accountId, "personId" in auth ? auth.personId : "me");
+      const { accountId, personId } = action === "event" || action === "deleteEvent"
+        ? await requirePerson(req)
+        : { ...await requireUserState(req), personId: "me" };
+      const receiptOwner = caseKey(accountId, personId);
       if (req.method !== "GET") checkEmailOrigin(req, env);
       switch (action) {
         case "status": return response(await status(env, accountId));

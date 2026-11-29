@@ -2,7 +2,7 @@
 import type { CaseSnapshot, ResidenceStage } from "@/lib/case/types";
 import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
-import { nextAppointment } from "@/lib/residence/stage";
+import { nextAppointment, openLetterDeadline } from "@/lib/residence/stage";
 import { StageFrame } from "./StageFrame";
 import { StartStage } from "./StartStage";
 import { PrepareStage } from "./PrepareStage";
@@ -19,8 +19,7 @@ const SCREEN: Record<ResidenceStage, (p: { c: CaseSnapshot }) => React.ReactNode
 
 function title(t: T, stage: ResidenceStage, c: CaseSnapshot): string {
   if (stage === "letter") {
-    const open = c.deadlines.some((d) => d.status === "open" && d.triggeredBy);
-    return open ? t("titleLetterOpen") : t("titleLetter");
+    return openLetterDeadline(c) ? t("titleLetterOpen") : t("titleLetter");
   }
   if (stage === "visit") return nextAppointment(c) ? t("titleVisit") : t("titleVisitNone");
   if (stage === "decision") return c.profile.decision ? t(c.profile.decision.outcome === "approved" ? "titleApproved" : "titleRefused") : t("titleDecision");

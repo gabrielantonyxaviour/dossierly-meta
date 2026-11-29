@@ -6,20 +6,22 @@ import type { CaseSnapshot } from "@/lib/case/types";
 import { MOS_ATTACHMENTS_STUDY, MOS_FEES } from "@/lib/legal/mos-form";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
-import { trData } from "./resolve";
+import { attachmentDetail, trData } from "./resolve";
 
 /** Attachment id → case document kind that satisfies it. */
 const DOC_FOR: Record<string, string> = {
-  photo: "photo", passport: "passport", university_certificate: "university_certificate",
+  photo: "photo", passport: "passport",
   health_insurance: "health_insurance", accommodation: "rental_agreement",
 };
 
 export function MosAttachments({ snap }: { snap: CaseSnapshot | null }) {
   const t = useT("mos");
   const [open, setOpen] = useState<string | null>(null);
+  if (snap?.profile.permitType !== "temporary_residence_study") return null;
   const has = (id: string) => {
+    if (id === "university_certificate") return snap.profile.checklistDone?.includes("university");
     const kind = DOC_FOR[id];
-    return !!kind && !!snap?.documents.some((d) => d.kind === kind && d.status === "have");
+    return !!kind && snap.documents.some((d) => d.kind === kind && d.status === "have");
   };
   const fees = MOS_FEES.filter((f) => f.id === "stamp_duty_study" || f.id === "residence_card");
 
@@ -43,7 +45,7 @@ export function MosAttachments({ snap }: { snap: CaseSnapshot | null }) {
                 {open === a.id && (
                   <div className="cite-open">
                     <p lang="pl" className="tiny" style={{ margin: "0 0 4px" }}>{a.titlePl}</p>
-                    <p style={{ margin: 0 }}>{trData(t, `a.${a.id}.detail`, a.detail)}</p>
+                    <p style={{ margin: 0 }}>{attachmentDetail(t, a)}</p>
                     {a.note && <p className="tiny" style={{ margin: "6px 0 0" }}>{trData(t, `a.${a.id}.note`, a.note)}</p>}
                     <a className="tiny" href={a.sourceUrl} target="_blank" rel="noreferrer">{a.verified ? t("officialSource") : t("sourceUnconfirmed")} <Icon name="external" size={11} /></a>
                   </div>

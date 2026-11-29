@@ -9,7 +9,15 @@ export class CaseDO extends DurableObject<Record<string, unknown>> {
 
   constructor(ctx: DurableObjectState, env: Record<string, unknown>) {
     super(ctx, env);
-    this.store = new CaseStore({ exec: (q, ...b) => ctx.storage.sql.exec(q, ...b).toArray() as never });
+    this.store = this.openStore();
+  }
+
+  private openStore() {
+    const { storage } = this.ctx;
+    return new CaseStore({
+      exec: (q, ...b) => storage.sql.exec(q, ...b).toArray() as never,
+      transactionSync: (fn) => storage.transactionSync(fn),
+    });
   }
 
   fetch(request: Request): Promise<Response> {
@@ -18,7 +26,7 @@ export class CaseDO extends DurableObject<Record<string, unknown>> {
         this.ctx.blockConcurrencyWhile(async () => {
           await this.ctx.storage.deleteAlarm();
           await this.ctx.storage.deleteAll();
-          this.store = new CaseStore({ exec: (q, ...b) => this.ctx.storage.sql.exec(q, ...b).toArray() as never });
+          this.store = this.openStore();
           if (request.headers.get(RETIRE_CASE_HEADER) === "1") this.store.retire();
         }));
     }

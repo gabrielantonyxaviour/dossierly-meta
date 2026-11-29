@@ -37,8 +37,9 @@ export async function POST(req: Request) {
     async start(controller) {
       const emit = (ev: VisitEvent) => controller.enqueue(enc.encode(`${JSON.stringify(ev)}\n`));
       try {
-        const plan = await meterFixed(getEnv(), RESERVE_USD, async () => {
-          const r = await buildVisitPlan(caseClient(userId), body, { emit, caseOwner: { env: getEnv(), userId } });
+        const env = getEnv();
+        const plan = await meterFixed(env, RESERVE_USD, async () => {
+          const r = await buildVisitPlan(caseClient(userId), body, { emit, caseOwner: { env, userId } });
           return { value: r.plan, actualUsd: r.usd };
         });
         emit({ type: "plan", plan });

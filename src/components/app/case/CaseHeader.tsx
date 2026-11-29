@@ -2,6 +2,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { RESIDENCE_STAGES, type CaseSnapshot, type ResidenceStage } from "@/lib/case/types";
+import { fileByDate, filingRecord } from "@/lib/residence/dates";
+import { completedStages } from "@/lib/residence/path";
 import { currentStage } from "@/lib/residence/stage";
 import { Pill, Sheet, useToast } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -30,7 +32,13 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
   const copy = async (v: string) => {
     try { await navigator.clipboard.writeText(v); toast(t("caseNumberCopied"), { tone: "ok" }); } catch { toast(t("copyFailed"), { tone: "error" }); }
   };
-  const filed = c.facts.filedAt?.value;
+  const complete = completedStages(c);
+  const filed = filingRecord(c);
+  const fileBy = c.profile.legalStayUntil;
+  const dates = [
+    fileBy && tr("fileByShort", { date: filedLabel(fileByDate(fileBy)) }),
+    filed && t(filed.source.type === "email" ? "filedFromEmail" : "filed", { date: filedLabel(filed.day) }),
+  ].filter(Boolean);
   return (
     <section className="cs-head ui-card" aria-label={t("caseSummary")}>
       <div className="cs-id">
@@ -43,12 +51,13 @@ export function CaseHeader({ c }: { c: CaseSnapshot }) {
             <span className="cs-num">{num}</span><Icon name="copy" size={16} />
           </button>
         ) : <span className="ui-meta">{t("noNumber")}</span>}
-        {filed && /^\d{4}-\d{2}-\d{2}$/.test(filed) && <p className="cs-filed">{c.facts.filedAt?.source.type === "email" ? t("filedFromEmail", { date: filedLabel(filed) }) : t("filed", { date: filedLabel(filed) })}</p>}
+        {dates.length > 0 && <p className="cs-filed">{dates.join(" · ")}</p>}
       </div>
       <ol className="cs-stages" aria-label={t("caseStage")}>
         {PATH.map((s, i) => (
-          <li key={s} className={i < at ? "is-done" : i === at ? "is-now" : undefined} aria-current={i === at ? "step" : undefined}>
-            <span className="cs-stage-dot">{i < at && <Icon name="check" size={11} />}</span>
+          <li key={s} className={i === at ? "is-now" : complete.has(s) ? "is-done" : undefined}
+            aria-current={i === at ? "step" : undefined}>
+            <span className="cs-stage-dot">{i !== at && complete.has(s) && <Icon name="check" size={11} />}</span>
             <span className="cs-stage-label">{label(s)}</span>
           </li>
         ))}

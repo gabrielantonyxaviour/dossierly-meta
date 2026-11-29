@@ -60,9 +60,9 @@ describe("Look commit chooses and persists the authority's calculation", () => {
   it("supports awizo and both unopened electronic channels via the commit contract", async () => {
     const a = await commit({ kind: "notice", firstNoticeDate: "2026-11-07" });
     expect(a.deadline).toMatchObject({ startDate: "2026-11-21", dueDate: "2026-12-07" });
-    const b = await commit({ kind: "electronic_unopened", sentDate: "2026-11-02" });
+    const b = await commit({ kind: "electronic_unopened", arrivalDate: "2026-11-02" });
     expect(b.deadline).toMatchObject({ startDate: "2026-11-16", dueDate: "2026-11-30" });
-    const c = await commit({ kind: "electronic_unopened", sentDate: "2026-11-02", channel: "e_doreczenia" });
+    const c = await commit({ kind: "electronic_unopened", arrivalDate: "2026-11-02", channel: "e_doreczenia" });
     expect(c.deadline).toMatchObject({ startDate: "2026-11-17", dueDate: "2026-12-01" });
     expect(state.items.size).toBe(4); // same document, deadline, task and event updated by each commit
   });
@@ -106,5 +106,22 @@ describe("Look commit chooses and persists the authority's calculation", () => {
     const deadline = [...state.items.entries()].find(([key]) => key.startsWith("deadlines:"))?.[1];
     expect(deadline).toMatchObject({ dueDate: "2026-11-30", computation: { legalRefUrl: TAX_SOURCE_URL } });
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+it("files older inbox fact findings on the issuing letter even when the reader sent no family", async () => {
+  state.items.clear();
+  state.facts = { caseNumber: "WSC-II-P.6151.50112.2026", office: "Małopolski Urząd Wojewódzki" };
+  const source = { messageId: "mail_legacy", subject: "Wezwanie", from: "Kancelaria",
+    receivedAt: "2026-11-17T12:00:00Z" };
+  await commitFindings({} as never, { userId: "tax_test_user", accountId: "tax_test_user" }, {
+    summaries: [], addToCalendar: false, findings: [
+      { id: "fct_legacy1", kind: "fact", key: "office", label: "Office", value: "Pierwszy Urząd Skarbowy w Krakowie", source },
+      { id: "fct_legacy2", kind: "fact", key: "caseNumber", label: "Reference", value: "US-KR.4210.305.2026", source },
+    ],
+  });
+  expect(state.facts).toEqual({ caseNumber: "WSC-II-P.6151.50112.2026", office: "Małopolski Urząd Wojewódzki" });
+  expect(state.items.get(`documents:${letterIdFor(source.messageId)}`)).toMatchObject({
+    extractedFields: { office: "Pierwszy Urząd Skarbowy w Krakowie", caseNumber: "US-KR.4210.305.2026", authorityFamily: "tax" },
   });
 });

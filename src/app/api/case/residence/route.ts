@@ -1,37 +1,21 @@
-import { saveHouseholdProfile } from "@/lib/people/profile-household";
-import { matchPlannerIds } from "@/lib/people/planner-ids";
-import { withCase } from "@/lib/case/route";
-import { CaseClientError } from "@/lib/case/client";
 import { warsawToday } from "@/lib/case/next-step";
-import { planResidenceAction, ResidenceActionError, residenceActionSchema } from "@/lib/residence/actions";
+import { profilePatchSchema } from "@/lib/case/types";
+import { withCase } from "@/lib/case/route";
+import { matchPlannerIds } from "@/lib/people/planner-ids";
+import { syncHouseholdPeople } from "@/lib/people/profile-household";
+import { planResidenceAction, residenceActionSchema } from "@/lib/residence/actions";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Residence-case actions: stage moves, household, checklist ticks, filing, decision, card collection.
- * Body: one of residenceActionSchema. Returns the updated case snapshot.
- */
 export const POST = (req: Request) =>
   withCase(req, async (c, ctx) => {
     const action = residenceActionSchema.parse(await ctx.body());
+    if (action.action !== "household") return c.applyResidenceAction(action);
     const snap = await c.snapshot();
-    if (action.action === "household") {
-      await matchPlannerIds(ctx.userId, snap.profile.household ?? [], action.members);
-    }
-    let plan;
-    try {
-      plan = planResidenceAction(snap, action, warsawToday());
-    } catch (e) {
-      if (e instanceof ResidenceActionError) throw new CaseClientError(400, e.message, e.code);
-      throw e;
-    }
-    if (plan.facts) await c.patchFacts(plan.facts);
-    if (plan.profile) await saveHouseholdProfile(c, ctx, plan.profile);
-    if (plan.deadline) {
-      const { id, ...rest } = plan.deadline;
-      if (snap.deadlines.some((d) => d.id === id)) await c.patch("deadlines", id, rest);
-      else await c.create("deadlines", plan.deadline);
-    }
-    if (plan.removeDeadline && snap.deadlines.some((d) => d.id === plan.removeDeadline)) await c.remove("deadlines", plan.removeDeadline);
-    return c.snapshot();
+    const prior = snap.profile.household ?? [];
+    await matchPlannerIds(ctx.userId, prior, action.members);
+    const plan = planResidenceAction(snap, action, warsawToday());
+    const members = profilePatchSchema.parse(plan.profile).household ?? [];
+    await syncHouseholdPeople(ctx, prior, members);
+    return c.applyResidenceAction(action);
   });

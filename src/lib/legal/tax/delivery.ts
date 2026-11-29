@@ -15,10 +15,10 @@ export function resolveTaxDelivery(input: TaxDelivery) {
   }
   if (d.kind === "electronic_unopened") {
     const ade = d.channel === "e_doreczenia";
-    const date = addDays(d.sentDate, ade ? 15 : 14);
+    const date = addDays(d.arrivalDate, ade ? 15 : 14);
     const channel = ade ? "e-Doręczenia" : "e-Urząd Skarbowy";
     return { date, deemed: true, steps: [
-      `The unopened letter arrived in ${channel} on ${formatDay(d.sentDate)}.`,
+      `The unopened letter arrived in ${channel} on ${formatDay(d.arrivalDate)}.`,
       ade ? `Delivery is the day after 14 days: ${formatDay(date)} ` +
         "(art. 42 ust. 2 of the electronic delivery act; Ordynacja podatkowa art. 144a §2)."
         : `Delivery is the end of day 14: ${formatDay(date)} (art. 35e of the KAS act).`,

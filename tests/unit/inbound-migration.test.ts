@@ -11,7 +11,7 @@ it("keeps the holder's live address, forwarding confirmation, pool claim and fai
       INSERT INTO inbound_pool VALUES ('case-aaaaaaaaaa','account',91);
       INSERT INTO watch_messages(account_id,message_id,status,attempts,claimed_at)
         VALUES ('account','inb_1','failed',2,94);`);
-    migrate("0015_people_inbound");
+    migrate("0016_people_inbound");
     expect(db.prepare("SELECT * FROM inbound_addresses").get()).toMatchObject({
       person_id: "me", account_id: "account", local_part: "case-aaaaaaaaaa", created_at: 91,
       rotated_at: 92, confirm_code: "246813", confirm_at: 93,

@@ -46,6 +46,7 @@ function ManualReceipt() {
 
 export function FileStage({ c }: { c: CaseSnapshot }) {
   const t = useT("residence");
+  const mos = useT("mos");
   const [typing, setTyping] = useState(false);
   const filed = c.facts.filedAt?.value ?? c.facts.upoReceivedAt?.value ?? null;
   const caseNo = c.facts.caseNumber?.value ?? null;
@@ -55,6 +56,10 @@ export function FileStage({ c }: { c: CaseSnapshot }) {
     { title: t("mos2"), sub: t("mos2Sub") },
     { title: t("mos3"), sub: t("mos3Sub") },
     ...(WORK.has(c.profile.permitType ?? "") ? [{ title: t("mos4"), sub: t("mos4Sub") }] : []),
+    ...(c.profile.permitType === "temporary_residence_study" ? [{
+      title: mos("a.university_certificate.title"),
+      sub: mos("a.university_certificate.detail"),
+    }] : []),
     { title: t("mos5"), sub: t("mos5Sub") },
     { title: t("mos6"), sub: t("mos6Sub") },
   ];

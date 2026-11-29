@@ -5,10 +5,15 @@ import { dayLabel } from "../format";
 import { useCaseData } from "../shell/case-data";
 import "./case.css";
 import { isMissingPhoto, openPhotoTask, photoCheckHref } from "../photo-link";
+import { isIncomingLetter } from "@/lib/residence/letters";
+import { DraftReply } from "../residence/DraftReply";
+import { AdviserPack } from "./AdviserPack";
 
 /* Status labels are "case" messages doc_<status>; sources are docSrc_<source>. */
 const TONE = { have: "ok", missing: "deadline", requested: "warn" } as const;
 const SOURCES = ["upload", "email", "scan", "user", "agent"];
+/** Routing fields the server keeps for itself; never shown as "what we read". */
+const INTERNAL = new Set(["authorityFamily", "letterType"]);
 const label = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");
 
 /** A document, full screen: status, what was read from it, deadlines it started, and next actions. */
@@ -19,7 +24,8 @@ export function DocumentDetail({ id }: { id: string }) {
   if (status === "loading") return <div className="sh-page"><TopBar title={t("document")} back={back} large={false} /><Skeleton h={240} r={22} /></div>;
   const d = snapshot?.documents.find((x) => x.id === id);
   if (!snapshot || !d) return <div className="sh-page"><TopBar title={t("document")} back={back} large={false} /><EmptyState icon="file" title={t("docNotFound")} action={<ButtonLink href="/app/case?tab=documents" size="sm">{t("allDocuments")}</ButtonLink>}>{t("docNotFoundBody")}</EmptyState></div>;
-  const fields = Object.entries(d.extractedFields);
+  const fields = Object.entries(d.extractedFields).filter(([k]) => !INTERNAL.has(k));
+  const tax = d.kind === "letter" && d.extractedFields.authorityFamily === "tax";
   const deadlines = snapshot.deadlines.filter((x) => x.triggeredBy === d.id);
   const events = snapshot.events.filter((e) => e.refs.includes(d.id));
   const st = t(`doc_${d.status}`);
@@ -31,6 +37,7 @@ export function DocumentDetail({ id }: { id: string }) {
   return (
     <div className={`sh-page ${d.status !== "have" || d.kind === "letter" ? "sh-page--actions2" : "sh-page--actions"}`}>
       <TopBar title={d.title} back={back} eyebrow={SOURCES.includes(d.source) ? t(`docSrc_${d.source}`) : undefined} actions={<Pill tone={tone} dot>{st}</Pill>} />
+      {tax && <p className="dt-authority"><Pill tone="info">{t("taxLetter")}</Pill><span className="ui-meta">{t("taxLetterSub")}</span></p>}
       {d.status !== "have" ? (
         <Card className="dt-hero">
           <p className="ui-title">{d.status === "requested" ? t("officeAsked") : t("stillMissing")}</p>
@@ -55,6 +62,10 @@ export function DocumentDetail({ id }: { id: string }) {
           <Card flush>{deadlines.map((x) => <Row key={x.id} href={`/app/case/deadlines/${x.id}`} chevron icon="clock" iconBg="var(--deadline-soft)" iconColor="var(--deadline)" title={x.title} sub={`${t("dueOn", { date: dayLabel(x.dueDate) })}${x.computation.rule ? ` · ${x.computation.rule}` : ""}`} />)}</Card>
         </Section>
       )}
+
+      {isIncomingLetter(d) && <DraftReply key={d.id} documentId={d.id}
+        documents={tax ? undefined : snapshot.documents} />}
+      {tax && <AdviserPack documentId={d.id} />}
 
       {events.length > 0 && (
         <Section title={t("history")}>

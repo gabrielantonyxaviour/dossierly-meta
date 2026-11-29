@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, ButtonLink, CheckCircle, EmptyState, Pill } from "@/components/ui";
 import type { CaseDocument, CaseSnapshot } from "@/lib/case/types";
 import { daysBetween, warsawToday } from "@/lib/case/next-step";
+import { letterDetails, letterPicker } from "@/lib/residence/letters";
 import { SUMMONS_RULES, type SummonsKind } from "@/lib/legal/summons";
 import { useT } from "@/lib/i18n/client";
 import { Activity, Block, Fact } from "@/components/residence/parts";
@@ -26,12 +27,19 @@ export function summonsKind(text: string): SummonsKind | null {
 
 function LetterView({ c, doc }: { c: CaseSnapshot; doc: CaseDocument }) {
   const t = useT("residence");
+  const tl = useT("letters");
   const { patchItem } = useCaseData();
   const [polish, setPolish] = useState(false);
   const [help, setHelp] = useState(false);
-  const deadline = c.deadlines.find((d) => d.triggeredBy === doc.id) ?? null;
-  const tasks = deadline ? c.tasks.filter((x) => x.dueDeadlineId === deadline.id) : [];
+  const { deadline, tasks } = letterDetails(c, doc);
   const f = doc.extractedFields;
+  const heading = [
+    f.office,
+    f.sender !== f.office && f.sender,
+    f.dateOnLetter && t("datedOn", { date: shortDate(f.dateOnLetter) }),
+    f.received && tl("receivedOn", { date: /^\d{4}-\d{2}-\d{2}$/.test(f.received) ? shortDate(f.received) : f.received }),
+  ].filter(Boolean).join(" · ");
+  const asks = f.asks || f.requested;
   const kind = summonsKind(`${f.legalBasis ?? ""} ${deadline?.computation.rule ?? ""}`);
   const left = deadline ? daysBetween(warsawToday(), deadline.dueDate) : null;
   const open = deadline?.status === "open";
@@ -40,7 +48,7 @@ function LetterView({ c, doc }: { c: CaseSnapshot; doc: CaseDocument }) {
     <>
       <div className="rp-letter-head">
         <Pill tone="official" icon="letter">{kind ? t(`kind${KIND_KEY[kind]}`) : t("kindLetter")}</Pill>
-        <p className="rp-lead">{[f.office, f.dateOnLetter ? t("datedOn", { date: shortDate(f.dateOnLetter) }) : null].filter(Boolean).join(" · ") || t("addedOn", { date: shortDate(doc.createdAt.slice(0, 10)) })}</p>
+        <p className="rp-lead">{heading || t("addedOn", { date: shortDate(doc.createdAt.slice(0, 10)) })}</p>
       </div>
       {deadline && (
         <div className="rp-deadline">
@@ -51,7 +59,7 @@ function LetterView({ c, doc }: { c: CaseSnapshot; doc: CaseDocument }) {
       {kind && <div className={`rp-callout${kind === "personal-appearance" ? " tone-deadline" : ""}`}><b>{t(`kind${KIND_KEY[kind]}`)} · {SUMMONS_RULES[kind].basis}</b><span>{t(`kind${KIND_KEY[kind]}Body`)}</span></div>}
       <Block title={t("whatItAsks")} aside={f.deadlineQuote ? <button type="button" className="rp-link" onClick={() => setPolish(!polish)}>{polish ? t("hidePolish") : t("showPolish")}</button> : undefined}>
         {polish && f.deadlineQuote && <blockquote className="rp-quote" lang="pl">{f.deadlineQuote}</blockquote>}
-        {tasks.length ? (
+        {tasks.length > 0 && (
           <ul className="rp-check">
             {tasks.map((x) => (
               <li key={x.id} className={`rs-check-row${x.status === "done" ? " is-done" : ""}`}>
@@ -61,11 +69,14 @@ function LetterView({ c, doc }: { c: CaseSnapshot; doc: CaseDocument }) {
               </li>
             ))}
           </ul>
-        ) : <p className="rp-note">{f.requested || t("asksNone")}</p>}
+        )}
+        {(f.asks || !tasks.length) && <p className="rp-note">{asks || t("asksNone")}</p>}
       </Block>
       <Activity
         title={t("handled")}
-        badge={<Pill tone={open ? "warn" : "ok"}>{open ? t("needsYou") : t("allDone")}</Pill>}
+        badge={<Pill tone={!deadline || open ? "warn" : "ok"}>
+          {!deadline ? tl("deadlineNeedsDelivery") : open ? t("needsYou") : t("allDone")}
+        </Pill>}
         steps={[
           { state: "done", title: t("didRead"), sub: t("didReadSub") },
           { state: "done", title: t("didLink"), sub: caseNo ?? t("didLinkSub") },
@@ -75,7 +86,7 @@ function LetterView({ c, doc }: { c: CaseSnapshot; doc: CaseDocument }) {
         ]}
         foot={<><span className="ui-meta">{t("neverSends")}</span><ButtonLink size="sm" variant="secondary" icon="look" href={`/app/look?doc=${encodeURIComponent(doc.id)}`}>{t("seeOnPage")}</ButtonLink></>}
       />
-      <DraftReply documentId={doc.id} />
+      <DraftReply documentId={doc.id} documents={c.documents} />
       {deadline && deadline.computation.steps.length > 0 && (
         <Block title={t("howCounted")}>
           <ol className="rp-count">{deadline.computation.steps.map((s) => <li key={s}>{s}</li>)}</ol>
@@ -101,10 +112,9 @@ function SummonsKinds() {
 
 export function LetterStage({ c }: { c: CaseSnapshot }) {
   const t = useT("residence");
-  const letters = c.documents.filter((d) => d.kind === "letter").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const openFirst = [...letters].sort((a, b) => Number(!!c.deadlines.find((d) => d.triggeredBy === b.id && d.status === "open")) - Number(!!c.deadlines.find((d) => d.triggeredBy === a.id && d.status === "open")));
-  const [pick, setPick] = useState<string | null>(openFirst[0]?.id ?? null);
-  const doc = letters.find((d) => d.id === pick) ?? openFirst[0];
+  const letters = letterPicker(c);
+  const [pick, setPick] = useState<string | null>(null);
+  const doc = letters.find((d) => d.id === pick) ?? letters[0];
   if (!doc) {
     return (
       <>

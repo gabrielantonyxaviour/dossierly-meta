@@ -84,6 +84,24 @@ describe("residence dates", () => {
 });
 
 describe("fees and family", () => {
+  it("changes the primary applicant's own card transfer to 50 zł when their under-16 status is recorded", () => {
+    const s = storeWith({ ...OLD_PROFILE, fullName: "Vihaan Mehta", permitType: "temporary_residence_family" });
+    const fees = () => checklist(snap(s)).filter((item) => item.group === "fees").map((item) => item.vars?.amount);
+    expect(fees()).toEqual([340, 100]);
+    s.patchProfile({ under16: true });
+    expect(fees()).toEqual([340, 50]);
+    expect(profilePatchSchema.safeParse({ under16: "yes" }).success).toBe(false);
+  });
+
+  it("keeps known family transfers identifiable when the holder has an unpriced permit", () => {
+    const family = [{
+      id: "mkavya", name: "Kavya Mehta", permitType: "temporary_residence_family",
+      relation: "spouse", under16: false, birthYear: null,
+    }] as const;
+    const lines = feeLines({ name: "Arjun Mehta", permitType: null }, [...family]);
+    expect(lines).toEqual([{ who: "Kavya Mehta", memberId: "mkavya", stamp: 340, card: 100 }]);
+  });
+
   it("two transfers per person: 440/340 stamp duty, 100/50 card", () => {
     const lines = feeLines({ name: "Priya Nair", permitType: "temporary_residence_work" }, [
       { id: "mspouse01", name: "Arun Menon", relation: "spouse", birthYear: 1990, under16: false, permitType: "temporary_residence_family" },
@@ -120,6 +138,14 @@ describe("stage mapping", () => {
 });
 
 describe("residence actions", () => {
+  it("leaves the university filing step open after an ordinary enrolment document arrives", () => {
+    const s = storeWith(OLD_PROFILE);
+    s.create("documents", { kind: "university_certificate", title: "Zaświadczenie o statusie studenta" });
+    expect(checklist(snap(s)).find((item) => item.id === "university")).toMatchObject({ auto: false, done: false });
+    apply(s, { action: "tick", item: "university", done: true });
+    expect(checklist(snap(s)).find((item) => item.id === "university")?.done).toBe(true);
+  });
+
   it("persists checklist ticks and drops a removed member's fee ticks", () => {
     const s = storeWith(OLD_PROFILE);
     apply(s, { action: "household", members: [{ name: "Meera Nair", relation: "child", birthYear: 2020 }] });

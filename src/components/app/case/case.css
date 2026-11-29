@@ -106,3 +106,4 @@
 .kc-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 1.0625rem; color: var(--ink-2); }
 .kc-sub b { font-weight: 600; color: var(--ink); padding: 2px 8px; border-radius: 8px; background: var(--surface-2); font-size: 0.9375rem; }
 @media (min-width: 768px) { .kc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dt-authority { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; }

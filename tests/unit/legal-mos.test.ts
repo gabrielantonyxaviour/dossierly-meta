@@ -33,8 +33,14 @@ describe("MOS form data", () => {
     const fee = Object.fromEntries(MOS_FEES.map((f) => [f.id, f]));
     expect(fee.stamp_duty_study.amountPln).toBe(340);
     expect(fee.stamp_duty_work.amountPln).toBe(440);
-    expect(fee.residence_card.amountPln).toBe(100);
+    expect(fee.residence_card.amountPln).toBe(50);
     expect(MOS_ATTACHMENTS_STUDY.find((a) => a.id === "stamp_duty_proof")?.verified).toBe(false);
     expect(MOS_ANNEX_5_UNIVERSITY.length).toBeGreaterThan(8);
+  });
+
+  it("directs the two study payments to the correct offices", () => {
+    const byId = Object.fromEntries(MOS_ATTACHMENTS_STUDY.map((item) => [item.id, item]));
+    expect(byId.stamp_duty_proof.detail).toContain("city office at the seat of the voivode");
+    expect(byId.card_fee_proof.detail).toContain("voivodeship office, on a separate transfer");
   });
 });

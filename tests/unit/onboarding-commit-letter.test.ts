@@ -81,6 +81,7 @@ describe("onboarding commit saves the summons as a letter", () => {
     const letter = store.items.get(`documents:${id}`);
     expect(letter).toMatchObject({ kind: "letter", source: "email", status: "have", title: "Summons to complete the application", fileKey: `case/u1/documents/${id}.pdf` });
     expect((letter?.extractedFields as Record<string, string>).asks).toMatch(/Lease.*New photo/);
+    expect(letter?.extractedFields).toMatchObject({ received: "2026-11-05" });
     const deadline = [...store.items.entries()].find(([k]) => k.startsWith("deadlines:"))?.[1];
     expect(deadline).toMatchObject({ triggeredBy: id, computation: { rule: "KPA art. 64 § 2" } });
     // The lease file is found again by name although Gmail re-issued its id.

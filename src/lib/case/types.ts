@@ -2,6 +2,9 @@ import { z } from "zod";
 import { HOUSEHOLD_PEOPLE } from "@/lib/billing/plans";
 import { relationSchema } from "@/lib/people/identity";
 
+import { authorityFamilySchema, TAX_LETTER_KINDS } from "../legal/authority";
+import { taxLetterEvidenceSchema } from "../legal/tax/evidence";
+
 /* Entities of the server-side case. No zod defaults: patch schemas must not inject values. */
 
 const iso = z.string().datetime({ offset: true });
@@ -23,6 +26,14 @@ export const VOIVODESHIPS = [
   "podkarpackie", "podlaskie", "pomorskie", "slaskie", "swietokrzyskie", "warminsko_mazurskie", "wielkopolskie", "zachodniopomorskie",
 ] as const;
 
+export const decisionSchema = z.object({
+  outcome: z.enum(["approved", "refused"]),
+  deliveredOn: isoDate,
+  /** Approved: the last day of the new permit, when known. */
+  validUntil: isoDate.nullable(),
+  cardCollectedOn: isoDate.nullable(),
+}).strict();
+
 export const householdMemberSchema = z.object({
   id,
   name: text(120),
@@ -30,13 +41,8 @@ export const householdMemberSchema = z.object({
   birthYear: z.number().int().min(1920).max(2100).nullable(),
   under16: z.boolean(),
   permitType: z.enum(PERMIT_TYPES),
-}).strict();
-export const decisionSchema = z.object({
-  outcome: z.enum(["approved", "refused"]),
-  deliveredOn: isoDate,
-  /** Approved: the last day of the new permit, when known. */
-  validUntil: isoDate.nullable(),
-  cardCollectedOn: isoDate.nullable(),
+  /** A planning roster may have no decision for this person. */
+  decision: decisionSchema.nullable().optional(),
 }).strict();
 
 export const profileSchema = z.object({
@@ -56,6 +62,9 @@ export const profileSchema = z.object({
   voivodeship: z.enum(VOIVODESHIPS).nullable().optional(),
   /** Last day of legal stay: the end date on the current card or visa. */
   legalStayUntil: isoDate.nullable().optional(),
+  /** Primary applicant qualifies for the under-16 residence card fee. Older profiles lack this flag. */
+  under16: z.boolean().optional(),
+  birthYear: householdMemberSchema.shape.birthYear.optional(),
   household: z.array(householdMemberSchema).max(HOUSEHOLD_PEOPLE - 1).optional(),
   /** Whether the employer pays the permit fees: "unsure" is a real answer. */
   employerPays: z.enum(["yes", "no", "unsure"]).nullable().optional(),
@@ -66,7 +75,15 @@ export const profileSchema = z.object({
   /** Exact step of the nine-step setup form (D1 onboarding_progress only stores 1..6). */
   setupStep: z.number().int().min(1).max(9).optional(),
 });
-export const profilePatchSchema = profileSchema.partial({ fullName: true, preferredLanguage: true, country: true, city: true, permitType: true, stage: true, organisation: true, arrivalDate: true, timezone: true }).extend({ phone: profileSchema.shape.phone.partial().optional() }).partial().strict();
+const householdPatch = z.array(householdMemberSchema).max(HOUSEHOLD_PEOPLE - 1).refine((members) => {
+  const ids = new Set(members.map((member) => member.id));
+  return !ids.has("me") && ids.size === members.length;
+}, "Each household member needs a separate id");
+
+export const profilePatchSchema = profileSchema.extend({
+  phone: profileSchema.shape.phone.partial(),
+  household: householdPatch,
+}).partial().strict();
 
 export const FACT_KEYS = ["caseNumber", "office", "filedAt", "upoReceivedAt", "mosStatus", "inpolStatus"] as const;
 export const factSchema = z.object({
@@ -90,7 +107,11 @@ export const documentSchema = z.object({
   fileKey: z.string().max(300).nullable(),
   readAt: iso.nullable().optional(),
   pages: z.number().int().min(0).max(500).nullable(),
-  extractedFields: z.record(z.string().max(60), z.string().max(1000)),
+  extractedFields: z.record(z.string().max(60), z.string().max(1000)).and(z.object({
+    authorityFamily: authorityFamilySchema.optional(),
+    letterType: z.enum([...TAX_LETTER_KINDS, "other"]).optional(),
+  })),
+  taxEvidence: taxLetterEvidenceSchema.optional(),
   source: z.enum(["upload", "email", "scan", "user", "agent"]),
   createdAt: iso,
 });
@@ -99,6 +120,7 @@ export const deadlineSchema = z.object({
   id,
   title: text(200),
   dueDate: isoDate, // Europe/Warsaw calendar day
+  engine: z.enum(["kpa", "ordynacja"]).optional(),
   computation: z.object({ steps: z.array(text(400)).max(20), rule: z.string().max(200).nullable(), legalRefUrl: z.string().url().max(400).nullable() }),
   triggeredBy: id.nullable(),
   status: z.enum(["open", "done", "missed"]),
@@ -110,6 +132,7 @@ export const taskSchema = z.object({
   id,
   title: text(200),
   detail: z.string().max(2000),
+  letterId: id.optional(),
   dueDeadlineId: id.nullable(),
   origin: z.enum(["counter", "letter", "email", "agent", "user"]),
   status: z.enum(["open", "done", "dismissed"]),
@@ -127,6 +150,7 @@ export const eventSchema = z.object({
 });
 
 export const appointmentSchema = z.object({
+  authorityFamily: authorityFamilySchema.optional(),
   id,
   title: text(200),
   at: iso,

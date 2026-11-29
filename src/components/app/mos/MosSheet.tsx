@@ -32,6 +32,7 @@ function FieldRow({ n, field, value }: { n: number; field: MosField; value: stri
 
 export function MosSheet() {
   const t = useT("mos");
+  const tr = useT("residence");
   const tag = LOCALE_TAGS[useLocale()];
   const longDate = (iso: string) => new Intl.DateTimeFormat(tag, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
   const [snap, setSnap] = useState<CaseSnapshot | null>(null);
@@ -58,7 +59,13 @@ export function MosSheet() {
         {failed && <p className="small" style={{ margin: 0 }}>{t("loadFailed")}</p>}
         {snap && (
           <>
-            <div className="row between"><b>{t("ready", { ready, total })}</b><span className="ui-pill">{t("studiesPermit")}</span></div>
+            <div className="row between">
+              <b>{t("ready", { ready, total })}</b>
+              {snap.profile.permitType && <span className="ui-pill">
+                {snap.profile.permitType === "temporary_residence_study"
+                  ? t("studiesPermit") : tr(`permitShort_${snap.profile.permitType}`)}
+              </span>}
+            </div>
             <div className="vp-meter"><span style={{ width: `${(ready / total) * 100}%` }} /></div>
             <p className="tiny muted" style={{ margin: "8px 0 0" }}>{trData(t, "fillingRule", MOS_FORM_SOURCE.fillingRule)}</p>
           </>

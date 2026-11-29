@@ -1,3 +1,5 @@
+import { storedDeliverySchema } from "../legal/tax/evidence";
+import { letterSnapshot } from "./letter-snapshot";
 import {
   COLLECTIONS,
   type Collection,
@@ -14,10 +16,13 @@ import {
   profilePatchSchema,
   profileSchema,
 } from "./types";
+import { planResidenceAction, type ResidenceAction } from "../residence/actions";
+import { warsawToday } from "./warsaw";
 
 /** Minimal SQL surface (matches Durable Object `ctx.storage.sql.exec(q, ...b).toArray()`). */
 export interface SqlLike {
   exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]): T[];
+  transactionSync<T>(fn: () => T): T;
 }
 
 export class CaseError extends Error {
@@ -40,6 +45,15 @@ export const CASE_QUERIES = Q;
 
 const now = () => new Date().toISOString();
 const newId = (kind: string) => `${kind.slice(0, 3)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+function readItem<K extends Collection>(kind: K, json: string): CaseItemMap[K] {
+  const item = JSON.parse(json);
+  const deadline = kind === "documents" && item.taxEvidence?.deadline;
+  if (deadline?.delivery?.kind === "electronic_unopened") {
+    deadline.delivery = storedDeliverySchema.parse(deadline.delivery);
+  }
+  return item;
+}
 
 function sortItems<K extends Collection>(kind: K, rows: CaseItemMap[K][]): CaseItemMap[K][] {
   const key = (r: Record<string, unknown>): string =>
@@ -102,13 +116,13 @@ export class CaseStore {
   }
 
   list<K extends Collection>(kind: K): CaseItemMap[K][] {
-    const rows = this.sql.exec<{ json: string }>(Q.list, kind).map((r) => JSON.parse(r.json) as CaseItemMap[K]);
+    const rows = this.sql.exec<{ json: string }>(Q.list, kind).map((r) => readItem(kind, r.json));
     return sortItems(kind, rows);
   }
 
   get<K extends Collection>(kind: K, id: string): CaseItemMap[K] | null {
     const row = this.sql.exec<{ json: string }>(Q.getItem, kind, id)[0];
-    return row ? (JSON.parse(row.json) as CaseItemMap[K]) : null;
+    return row ? readItem(kind, row.json) : null;
   }
 
   create<K extends Collection>(kind: K, input: unknown): CaseItemMap[K] {
@@ -148,6 +162,25 @@ export class CaseStore {
     const [documents, deadlines, tasks, events, appointments] = COLLECTIONS.map((k) => this.list(k)) as [
       CaseSnapshot["documents"], CaseSnapshot["deadlines"], CaseSnapshot["tasks"], CaseSnapshot["events"], CaseSnapshot["appointments"],
     ];
-    return { profile: this.getProfile(), facts: this.getFacts(), documents, deadlines, tasks, events, appointments };
+    return { profile: this.getProfile(), facts: this.getFacts(), ...letterSnapshot(documents, deadlines), tasks, events, appointments };
+  }
+
+  /** Apply facts, progress and any appeal together, using the latest state of this one case. */
+  applyResidenceAction(action: ResidenceAction): CaseSnapshot {
+    return this.sql.transactionSync(() => {
+      const snap = this.snapshot();
+      const plan = planResidenceAction(snap, action, warsawToday());
+      if (plan.facts) this.patchFacts(plan.facts);
+      if (plan.profile) this.patchProfile(plan.profile);
+      if (plan.deadline) {
+        const { id, ...fields } = plan.deadline;
+        if (this.get("deadlines", id)) this.patch("deadlines", id, fields);
+        else this.create("deadlines", plan.deadline);
+      }
+      if (plan.removeDeadline && this.get("deadlines", plan.removeDeadline)) {
+        this.remove("deadlines", plan.removeDeadline);
+      }
+      return this.snapshot();
+    });
   }
 }

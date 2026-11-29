@@ -13,11 +13,13 @@ import type { CitedDeadline } from "../look/types";
 import { ARTICLES, articleLabel, quote, type ArticleId } from "./articles";
 import { DeadlineInputError, addDays, addMonths, formatDay, formatShort, parseIsoDate } from "./calendar";
 import { holidayName, isDayOff, isSaturday } from "./holidays";
+import { E_DORECZENIA_DEEMED_DAYS } from "./summons";
 
 export { DeadlineInputError } from "./calendar";
 
 export type DeadlineStart =
   | { kind: "delivery" | "electronic" | "letter_date"; date: string }
+  | { kind: "electronic_unopened"; arrivalDate: string }
   | { kind: "notice"; firstNoticeDate: string };
 
 export interface DeadlineInput {
@@ -100,6 +102,14 @@ export function computeKpaDeadline(input: DeadlineInput): ComputedDeadline {
     );
     ruleParts.push("KPA art. 44 §4, art. 57 §1");
     citeIds.push(["kpa44", "4"], ["kpa44", "1"]);
+  } else if (start.kind === "electronic_unopened") {
+    startDate = addDays(start.arrivalDate, E_DORECZENIA_DEEMED_DAYS + 1);
+    steps.push(
+      `The unopened message arrived in e-Doręczenia on ${formatDay(start.arrivalDate)}.`,
+      `Under art. 42 ust. 2 of the Electronic Delivery Act, service takes effect on ${formatDay(startDate)},` +
+        " the day after the 14-day collection period. The service day is excluded from the reply period.",
+    );
+    ruleParts.push("Electronic Delivery Act art. 42 ust. 2, KPA art. 57 §1");
   } else {
     parseIsoDate(start.date);
     startDate = start.date;
@@ -165,6 +175,13 @@ export function computeKpaDeadline(input: DeadlineInput): ComputedDeadline {
   const citations = citeIds
     .filter(([id, p]) => !seen.has(`${id}:${p}`) && seen.add(`${id}:${p}`))
     .map(([id, p]) => ({ label: articleLabel(id, p), url: ARTICLES[id].isapUrl ?? ARTICLES[id].sourceUrl, quote: quote(id, p) }));
+  if (start.kind === "electronic_unopened") {
+    citations.unshift({
+      label: "Ustawa o doręczeniach elektronicznych, art. 42 ust. 2",
+      url: "https://eli.gov.pl/api/acts/DU/2026/3/text.pdf",
+      quote: "korespondencję uznaje się za doręczoną w dniu następującym po upływie 14 dni",
+    });
+  }
 
   return { dueDate, startDate, steps, rule: ruleParts.join(", "), citations, warnings };
 }

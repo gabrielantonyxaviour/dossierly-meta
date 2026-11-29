@@ -131,5 +131,18 @@
   "dayLeft": "1 day left",
   "daysLeft": "{n} days left",
   "timelineEmpty": "Your timeline starts here",
-  "timelineEmptyBody": "Emails, letters, calls and counter sessions appear here as they happen."
+  "timelineEmptyBody": "Emails, letters, calls and counter sessions appear here as they happen.",
+  "taxLetter": "Tax office",
+  "taxLetterSub": "Counted under the Tax Ordinance. Your residence case is not affected.",
+  "packTitle": "For your tax adviser",
+  "packIntro": "One summary of every tax-office letter in this case: dates, how each arrived, the deadline maths with the law quoted, and what the office asked for. Dossierly does not give tax advice; this is for someone who does.",
+  "packMake": "Make the summary",
+  "packReady": "Summary for your adviser",
+  "packCopy": "Copy",
+  "packSave": "Save as a text file",
+  "packNote": "Send it with copies of the letters. Check names and numbers first.",
+  "markAnswered": "I've answered this",
+  "reopenDeadline": "Not answered yet? Reopen",
+  "dateUnknown": "Date unknown",
+  "householdExpirySource": "Each date is the end date on that person's own decision."
 }
