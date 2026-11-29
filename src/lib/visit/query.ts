@@ -1,4 +1,5 @@
 import type { Appointment, CaseSnapshot } from "@/lib/case/types";
+import { warsawDate } from "@/lib/case/next-step";
 
 export const SEARCH_SYSTEM = [
   "You research what a foreign national must bring to an appointment at a Polish public office.",
@@ -21,18 +22,20 @@ export function purposeOf(appt: Appointment | null, purpose?: string): string {
 
 const isFingerprint = (s: string) => /finger|biometr|odcisk/i.test(s);
 
-export function buildQuery(snap: CaseSnapshot, appt: Appointment | null, purpose: string): string {
+export function buildQuery(snap: CaseSnapshot, appt: Appointment | null, purpose: string, now = new Date()): string {
   const { profile } = snap;
   const permit = PERMIT[profile.permitType ?? ""] ?? "residence permit";
-  const city = profile.city ?? "Warsaw";
+  const city = profile.city ?? "";
   const where = appt?.location.name
-    ? `${appt.location.name}${appt.location.address ? ` (${appt.location.address})` : ""}`
+    ? [appt.location.name, appt.location.address, city].filter(Boolean).join(", ")
     : /warsaw|warszawa/i.test(city)
       ? "the Mazowiecki Voivodeship Office (Wydział Spraw Cudzoziemców, Warsaw)"
-      : `the voivodeship office for foreigners in ${city}`;
+      : `the voivodeship office for foreigners${city ? ` in ${city}` : " in Poland"}`;
   const what = isFingerprint(purpose) ? "fingerprint (biometrics)" : purpose;
   const office = /warsaw|warszawa/i.test(`${city} ${appt?.location.name ?? ""}`) ? " Mazowiecki Voivodeship Office (Wydział Spraw Cudzoziemców, Warsaw)." : "";
-  return `What must a foreigner bring to a ${what} appointment at ${where} for a ${permit} in 2026? List the documents, copies, photos, fees and confirmations, and the office address.${office}`;
+  const year = warsawDate(appt?.at ?? now.toISOString()).slice(0, 4);
+  return `What must a foreigner bring to a ${what} appointment at ${where} for a ${permit} in ${year}? ` +
+    `List the documents, copies, photos, fees and confirmations, and the office address.${office}`;
 }
 
 export function caseSummary(snap: CaseSnapshot): string {

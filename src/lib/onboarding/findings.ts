@@ -64,11 +64,12 @@ const COUNTING = [
   "KPA art. 57 § 5: posting your reply at a Polish post office or sending it through e-Doręczenia by that day counts as on time.",
 ];
 
-function deadlineFrom(e: NonNullable<Extraction["deadline"]>, received: string, language: string, category: string) {
+function deadlineFrom(e: NonNullable<Extraction["deadline"]>, msg: MessageBody, language: string) {
   const lang = LanguageSchema.catch("en").parse(language);
-  const basis = legalBasisLabel(e.legalBasis) ?? (category === "summons" ? "KPA art. 64 § 2" : null);
-  if (e.days && e.from) {
-    const deliveryDate = warsawDate(received);
+  const basis = legalBasisLabel(e.legalBasis);
+  // The forwarding timestamp says nothing about when the office served the original letter.
+  if (e.days && e.from && !(msg.id.startsWith("inb_") && e.from === "delivery")) {
+    const deliveryDate = warsawDate(msg.receivedAt);
     const c = computeDeadline({ rule: { days: e.days, from: e.from, quote: e.quote }, deliveryDate, letterDate: e.letterDate, language: lang });
     if (c) {
       const why = e.from === "delivery" ? [`Delivery taken as the day this email arrived (${deliveryDate}); if the letter was delivered on another day, tell me and I will recount.`] : [];
@@ -99,8 +100,15 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
     const a = x.appointment;
     if (a?.title && a.date) out.push({ kind: "appointment", id: stableId("apt", msg.id, "appointment"), title: a.title, date: a.date, time: a.time, place: a.place, address: a.address, purpose: a.purpose, bring: a.bring.filter(Boolean), source });
     const d = x.deadline;
-    const computed = d?.title ? deadlineFrom(d, msg.receivedAt, language, x.category) : null;
+    const computed = d?.title ? deadlineFrom(d, msg, language) : null;
     if (d && computed) out.push({ kind: "deadline", id: stableId("ddl", msg.id, "deadline"), title: d.title, ...computed, quote: d.quote, consequence: d.consequence, source });
+    if (d?.days && d.from === "delivery" && msg.id.startsWith("inb_") && !computed) {
+      out.push({
+        kind: "task", id: stableId("tsk", msg.id, "delivery"), title: "Confirm the original delivery date",
+        detail: `The forwarded letter gives ${d.days} days from delivery. Check the delivery receipt to count the reply deadline. ${d.quote}`,
+        source,
+      });
+    }
     const docs = x.documents.filter((doc) => doc.title);
     const ad = x.addresses;
     // Docs the model named come first; a filing confirmation added only because the address is mentioned (e.g. in a

@@ -103,6 +103,7 @@ export const commitRequestSchema = z.object({
       z.object({ kind: z.literal("delivered"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("notice"), firstNoticeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("electronic"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+      z.object({ kind: z.literal("electronic_unopened"), arrivalDate: z.iso.date() }),
     ])
     .optional(),
   /** User corrections to facts we read (fact key -> corrected value). */

@@ -53,6 +53,7 @@ function startFor(rec: LookRecord, delivery: CommitRequest["delivery"], dateOnLe
   const rule = rec.read.letter?.deadlineRule;
   if (rule?.from === "letter_date") return dateOnLetter ? { kind: "letter_date", date: dateOnLetter } : null;
   if (!delivery) return null;
+  if (delivery.kind === "electronic_unopened") return delivery;
   if (delivery.kind === "notice") return { kind: "notice", firstNoticeDate: delivery.firstNoticeDate };
   return { kind: delivery.kind === "delivered" ? "delivery" : "electronic", date: delivery.date };
 }
@@ -130,7 +131,8 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const at = warsawToUtc(appt.date, appt.time ?? "09:00");
     const [name, ...rest] = (appt.place ?? "Place as given in the letter").split(",");
     const input = { title: clip(appt.purpose ?? read.title, 200), at, location: { name: clip(name, 160) || "Office", address: clip(rest.join(",").trim(), 300) }, purpose: clip(caseNumber ? `${read.title} (${caseNumber})${appt.time ? "" : ". Time not stated in the letter."}` : read.title, 500) };
-    await upsert(c, "appointments", id, input, input);
+    // The summons supplies up to twelve tasks. Only seed the links on creation: a later visit plan may add more.
+    await upsert(c, "appointments", id, { ...input, prepTaskIds: result.taskIds }, input);
     result.appointmentId = id;
   }
 

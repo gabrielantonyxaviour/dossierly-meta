@@ -82,6 +82,22 @@ describe("forwarding address", () => {
 });
 
 describe("inbound mail", () => {
+  it("asks for service evidence instead of counting a relative period from the forwarding timestamp", async () => {
+    const { id, env } = await setup();
+    const to = (await getOrCreateAddress(env, id)).address;
+    const d = deps({ reads: 0 });
+    d.readMail = async (_env, _user, body) => buildFindings(body, {
+      ...extraction,
+      deadline: { ...extraction.deadline!, days: 14, from: "delivery", statedDate: null },
+    }, "en");
+    const raw = mime({ to, id: "ponowne-pismo@urzad.example", body: "W terminie 14 dni od dnia doręczenia." });
+    expect(await handleInbound(env, msg(to, raw).m, d)).toMatchObject({ status: "processed" });
+    const snap = await caseClient(id).snapshot();
+    expect(snap.deadlines).toEqual([]);
+    expect(snap.tasks).toContainEqual(expect.objectContaining({
+      title: "Confirm the original delivery date", detail: expect.stringContaining("14 days"),
+    }));
+  });
   it("rejects an unknown recipient and a rotated address", async () => {
     const { id, env } = await setup();
     const unknown = msg("case-zzzzzzzzzz@in.example.test", mime({ to: "x" }));

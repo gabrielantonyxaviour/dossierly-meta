@@ -1,8 +1,9 @@
 import { readLetter } from "@/lib/features/letters";
 import { handle } from "@/lib/features/route";
 import { LettersReadRequestSchema } from "@/lib/schemas";
-import { assertCanReadLetter, spendLetter } from "@/lib/server/entitlements";
-import { loadUserState, SAMPLE_USER_ID } from "@/lib/server/session";
+import { checkReadAllowance, countRead, letterFingerprint } from "@/lib/billing/letter-reads";
+import { loadUserState } from "@/lib/server/session";
+import { ApiError } from "@/lib/server/http";
 
 export const maxDuration = 60;
 
@@ -14,11 +15,12 @@ export async function POST(request: Request) {
   return handle(request, LettersReadRequestSchema, async (ctx, input, userId) => {
     // The shared SAMPLE case is a demo for every visitor; the daily model budget caps its cost.
     const state = await loadUserState(ctx.env, userId);
-    const isSample = userId === SAMPLE_USER_ID || state?.activeCase === "sample";
-    if (!isSample && state && state.plan.kind !== "judge") await assertCanReadLetter(ctx.env, userId, state.lettersUsed);
+    if (!state) throw new ApiError(401, "No active session", "no_session");
+    if (state.activeCase === "sample") return readLetter(ctx, input);
+    const fingerprint = await letterFingerprint(state.accountId, input.pages);
+    await checkReadAllowance(ctx.env, state, fingerprint);
     const result = await readLetter(ctx, input);
-    if (isSample || !result.letter.readable) return result;
-    await spendLetter(ctx.env, userId);
+    if (result.letter.readable) await countRead(ctx.env, state, fingerprint);
     return result;
   });
 }

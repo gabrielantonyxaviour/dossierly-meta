@@ -14,10 +14,13 @@ import {
   profilePatchSchema,
   profileSchema,
 } from "./types";
+import { planResidenceAction, type ResidenceAction } from "../residence/actions";
+import { warsawToday } from "./warsaw";
 
 /** Minimal SQL surface (matches Durable Object `ctx.storage.sql.exec(q, ...b).toArray()`). */
 export interface SqlLike {
   exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]): T[];
+  transactionSync<T>(fn: () => T): T;
 }
 
 export class CaseError extends Error {
@@ -132,5 +135,24 @@ export class CaseStore {
       CaseSnapshot["documents"], CaseSnapshot["deadlines"], CaseSnapshot["tasks"], CaseSnapshot["events"], CaseSnapshot["appointments"],
     ];
     return { profile: this.getProfile(), facts: this.getFacts(), documents, deadlines, tasks, events, appointments };
+  }
+
+  /** Apply facts, progress and any appeal together, using the latest state of this one case. */
+  applyResidenceAction(action: ResidenceAction): CaseSnapshot {
+    return this.sql.transactionSync(() => {
+      const snap = this.snapshot();
+      const plan = planResidenceAction(snap, action, warsawToday());
+      if (plan.facts) this.patchFacts(plan.facts);
+      if (plan.profile) this.patchProfile(plan.profile);
+      if (plan.deadline) {
+        const { id, ...fields } = plan.deadline;
+        if (this.get("deadlines", id)) this.patch("deadlines", id, fields);
+        else this.create("deadlines", plan.deadline);
+      }
+      if (plan.removeDeadline && this.get("deadlines", plan.removeDeadline)) {
+        this.remove("deadlines", plan.removeDeadline);
+      }
+      return this.snapshot();
+    });
   }
 }

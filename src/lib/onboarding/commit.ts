@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
+import { warsawDate } from "../case/warsaw";
 import { ApiError } from "../server/http";
 import { calendars, createEvent } from "../server/connections/calendar";
 import { importGmail } from "../server/connections/mail";
@@ -40,7 +41,9 @@ export async function calendarKey(userId: string, findingId: string): Promise<st
 const lines = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join("\n");
 const dayBefore = (date: string) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 2); return d.toISOString().slice(0, 10); };
 
-export async function commitFindings(env: ConnectionsEnv, ids: { userId: string; accountId: string }, input: z.infer<typeof commitSchema>) {
+export async function commitFindings(
+  env: ConnectionsEnv, ids: Ids, input: z.infer<typeof commitSchema>, watcherLetterId?: string,
+) {
   const c = caseClient(ids.userId);
   if (input.calendarOnly) {
     const dated = input.findings.filter((f) => f.kind === "deadline" || f.kind === "appointment");
@@ -76,7 +79,8 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
     if (f.kind === "deadline") {
       const asked = f.source.subject.slice(0, 160);
       const asks = mergeDocuments(input.findings).filter((x) => x.fields?.requestedBy === asked || (x.source.messageId === f.source.messageId && x.status !== "have")).map((x) => x.title);
-      const letterId = await saveLetter(env, ids, c, f, asks);
+      const letterId = watcherLetterId ?? letterIdFor(f.source.messageId);
+      await saveLetter(env, ids, c, f, asks, letterId);
       note({ ...f, id: letterId });
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
       await upsert(c, "deadlines", { id: f.id, title: f.title, dueDate: f.dueDate, computation: { steps: f.steps.length ? f.steps : ["Date read from the email."], rule: f.rule || null, legalRefUrl: f.rule.includes("KPA") ? KPA_URL : null }, triggeredBy: letterId, status: "open", reminders: [remind] });
@@ -158,16 +162,18 @@ export const letterIdFor = (messageId: string) => `doc_ltr_${messageId}`.slice(0
 const SUMMONS = /wezwani|summons|braków|brakow|art\. ?64/i;
 
 /** The official letter behind a deadline, saved as a case document with its file; the deadline points at it. */
-async function saveLetter(env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[]): Promise<string> {
-  const id = letterIdFor(d.source.messageId);
+async function saveLetter(
+  env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[], id: string,
+) {
   const summons = SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
   const fileKey = await storeFile(env, ids, d.source.messageId, id, letterFile);
   const extractedFields: Record<string, string> = {
-    fromEmail: d.source.subject.slice(0, 200), received: d.source.receivedAt.slice(0, 10), sender: d.source.from.slice(0, 300),
+    fromEmail: d.source.subject.slice(0, 200),
+    received: warsawDate(d.source.receivedAt),
+    sender: d.source.from.slice(0, 300),
     ...(asks.length ? { asks: asks.join("; ").slice(0, 1000) } : {}),
   };
   await upsert(c, "documents", { id, kind: "letter", title: summons ? "Summons to complete the application" : `Letter: ${d.title}`.slice(0, 200), status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
-  return id;
 }
 
 async function addToCalendar(env: ConnectionsEnv, ids: { userId: string; accountId: string }, findings: Finding[]): Promise<CalendarResult[]> {

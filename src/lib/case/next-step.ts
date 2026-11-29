@@ -1,4 +1,7 @@
-import type { CaseSnapshot } from "./types";
+import { currentStage, nextAppointment } from "../residence/stage";
+import type { CaseSnapshot, ResidenceStage } from "./types";
+import { warsawDate, warsawToday } from "./warsaw";
+export { warsawDate, warsawTime, warsawToday } from "./warsaw";
 
 export type NextStep = {
   kind: "deadline" | "appointment" | "task" | "document" | "stage";
@@ -12,29 +15,23 @@ export type NextStep = {
   reason: string;
 };
 
-export function warsawToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
-
-export function warsawDate(iso: string): string {
-  return warsawToday(new Date(iso));
-}
-
-/** Wall-clock time in Warsaw ("10:30"), whatever offset the ISO timestamp was stored with. */
-export function warsawTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
-}
-
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-const STAGE_HINT: Record<string, string> = {
+const STAGE_HINT: Record<ResidenceStage, string> = {
+  start: "Set up your residence case",
+  prepare: "Finish preparing your application documents",
+  file: "File in MOS and save the receipt",
+  waiting: "Check your case status and watch your mail for letters",
+  letter: "Check what the letter asks for and when to reply",
+  visit: "Prepare for your appointment",
+  decision: "Read your decision and note any appeal deadline",
+  after: "Check your reporting duties and renewal date",
+};
+const LEGACY_HINT = {
   just_arrived: "Collect the documents for your residence application",
-  preparing_application: "Finish preparing your application documents",
   filed: "Confirm your application was received (UPO) and note your case number",
-  waiting_decision: "Check your case status and watch your mail for letters",
-  decision_received: "Read your decision and note any appeal deadline",
 };
 
 /** Most urgent open item: dated items by date (overdue first), then undated tasks, missing documents, stage hint. */
@@ -47,10 +44,8 @@ export function nextStep(c: CaseSnapshot, now: Date = new Date()): NextStep | nu
   };
   const openDeadlines = new Map(c.deadlines.filter((d) => d.status === "open").map((d) => [d.id, d]));
   for (const d of openDeadlines.values()) dated.push(mk("deadline", d.id, d.title, d.dueDate, d.computation.rule ?? "Deadline"));
-  for (const a of c.appointments) {
-    const date = warsawDate(a.at);
-    if (date >= today) dated.push(mk("appointment", a.id, a.title, date, a.purpose || "Appointment"));
-  }
+  const a = nextAppointment(c, now);
+  if (a) dated.push(mk("appointment", a.id, a.title, warsawDate(a.at), a.purpose || "Appointment"));
   const undated = [];
   for (const t of c.tasks.filter((t) => t.status === "open")) {
     const dl = t.dueDeadlineId ? openDeadlines.get(t.dueDeadlineId) : undefined;
@@ -65,6 +60,13 @@ export function nextStep(c: CaseSnapshot, now: Date = new Date()): NextStep | nu
   if (t) return { kind: "task", id: t.id, title: t.title, date: null, daysLeft: null, overdue: false, reason: t.detail || "Open task" };
   const doc = c.documents.find((d) => d.status !== "have");
   if (doc) return { kind: "document", id: doc.id, title: `Get: ${doc.title}`, date: null, daysLeft: null, overdue: false, reason: doc.status === "requested" ? "Requested, not yet received" : "Missing document" };
-  const hint = STAGE_HINT[c.profile.stage];
-  return hint ? { kind: "stage", id: null, title: hint, date: null, daysLeft: null, overdue: false, reason: `Stage: ${c.profile.stage}` } : null;
+  const stage = currentStage(c, now);
+  const old = c.profile.stage;
+  let title = STAGE_HINT[stage];
+  if (stage === "decision" && c.profile.decision?.outcome === "approved") title = "Arrange to collect your residence card";
+  const legacy = !c.profile.residenceStage && !c.profile.decision && !c.facts.filedAt && !c.facts.upoReceivedAt;
+  if (legacy && (old === "just_arrived" || old === "filed")) {
+    title = LEGACY_HINT[old];
+  }
+  return { kind: "stage", id: null, title, date: null, daysLeft: null, overdue: false, reason: `Stage: ${stage}` };
 }

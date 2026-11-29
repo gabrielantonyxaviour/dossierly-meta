@@ -1,4 +1,4 @@
-import { warsawDate, warsawToday } from "@/lib/case/next-step";
+import { warsawDate, warsawToday } from "@/lib/case/warsaw";
 import { RESIDENCE_STAGES, type CaseSnapshot, type Profile, type ResidenceStage } from "@/lib/case/types";
 
 /*
@@ -42,14 +42,15 @@ export function storedStage(p: Profile): ResidenceStage {
 export function openLetterDeadline(c: CaseSnapshot) {
   const letters = new Set(c.documents.filter((d) => d.kind === "letter").map((d) => d.id));
   return c.deadlines
-    .filter((d) => d.status === "open" && (d.triggeredBy ? letters.has(d.triggeredBy) || d.triggeredBy.startsWith("doc_") : false))
+    .filter((d) => d.status === "open" && d.triggeredBy && letters.has(d.triggeredBy))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
 }
 
 /** The nearest appointment today or later. */
-export function nextAppointment(c: CaseSnapshot, now = new Date()) {
+export function nextAppointment(c: Pick<CaseSnapshot, "appointments">, now = new Date()) {
   const today = warsawToday(now);
-  return [...c.appointments].filter((a) => warsawDate(a.at) >= today).sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
+  return c.appointments.filter((a) => warsawDate(a.at) >= today)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
 }
 
 /** The stage the case is in now. */

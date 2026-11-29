@@ -1,13 +1,16 @@
 import { CaseClientError, type CaseClient } from "@/lib/case/client";
+import { nextAppointment } from "@/lib/residence/stage";
 import type { Appointment } from "@/lib/case/types";
 import { SEARCH_USD_PER_CALL } from "@/lib/config";
 import { costUsd, metaJson, webSearch } from "@/lib/model";
+import type { Env } from "@/lib/server/env";
 import { compareItems, isOfficial, numberCitations, officeOf } from "./compare";
 import { buildQuery, caseSummary, purposeOf, SEARCH_SYSTEM, STRUCTURE_SYSTEM } from "./query";
 import { saveMissingAsTasks } from "./save";
 import { STRUCTURED_JSON_SCHEMA, structuredSchema, type VisitEvent, type VisitPlan, type VisitRequest } from "./types";
 
 export interface PlanDeps {
+  env?: Env;
   search?: typeof webSearch;
   structure?: typeof metaJson;
   now?: Date;
@@ -20,8 +23,7 @@ export function pickAppointment(appts: Appointment[], id: string | undefined, no
     if (!found) throw new CaseClientError(404, "Appointment not found", "appointment_not_found");
     return found;
   }
-  const upcoming = appts.filter((a) => Date.parse(a.at) >= now.getTime()).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return upcoming[0] ?? null;
+  return nextAppointment({ appointments: appts }, now);
 }
 
 /** Builds a grounded checklist for the next appointment. Returns the plan and the model spend in USD. */
@@ -35,7 +37,10 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
   const purpose = purposeOf(appt, req.purpose);
 
   emit({ type: "stage", stage: "searching" });
-  const found = await (deps.search ?? webSearch)({ query: buildQuery(snap, appt, purpose), system: SEARCH_SYSTEM, maxTokens: 3000 }, { timeoutMs: 75_000 });
+  const found = await (deps.search ?? webSearch)(
+    { query: buildQuery(snap, appt, purpose, now), system: SEARCH_SYSTEM, maxTokens: 3000 },
+    { env: deps.env, timeoutMs: 75_000 },
+  );
   const cites = numberCitations(found.citations);
 
   emit({ type: "stage", stage: "comparing" });
@@ -45,7 +50,7 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
       role: "agent", system: STRUCTURE_SYSTEM, schema: STRUCTURED_JSON_SCHEMA, maxTokens: 3500,
       user: `Visit: ${purpose}\nUser case: ${caseSummary(snap)}\n\nSources:\n${numbered}\n\nResearch text:\n${found.text.slice(0, 9000)}`,
     },
-    { timeoutMs: 60_000 },
+    { env: deps.env, timeoutMs: 60_000 },
   );
   const structured = structuredSchema.parse(out.data);
   const items = compareItems(structured, snap.documents, cites);

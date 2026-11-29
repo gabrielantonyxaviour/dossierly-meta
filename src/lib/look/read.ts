@@ -7,7 +7,7 @@ import type { ChatClient } from "../model/types";
 import type { Env } from "../server/env";
 import { matchLines, unionBox, type GroundedLine } from "./match";
 import { LINES_SYSTEM, READ_JSON_SCHEMA, READ_SYSTEM } from "./read-prompt";
-import { ITEM_ROLES, LOOK_KINDS, type Box, type ItemRole, type LookItem, type LookKind, type LookRead, type LookRequest } from "./types";
+import { ITEM_ROLES, LOOK_KINDS, type Box, type ItemRole, type LookItem, type LookRead, type LookRequest } from "./types";
 
 const nstr = z.string().nullish().transform((v) => (v == null ? null : v));
 const rawBox = z.object({ x_min: z.number(), y_min: z.number(), x_max: z.number(), y_max: z.number() });
@@ -26,8 +26,8 @@ export type RawLines = z.infer<typeof RawLines>;
 
 /** What Spark returns; lenient on purpose, normalised in `toLookRead`. */
 export const RawRead = z.object({
-  kind: z.string().optional(),
-  readable: z.boolean().optional(),
+  kind: z.enum(LOOK_KINDS),
+  readable: z.boolean(),
   title: z.string().optional(),
   summary: z.string().optional(),
   actions: z.array(z.string()).optional(),
@@ -52,7 +52,6 @@ export type RawRead = z.infer<typeof RawRead>;
 const MAX_ITEMS = 8;
 const MAX_FIELD_ITEMS = 12; // a MOS screen has many fields; every other kind keeps to 8
 const clamp1000 = (n: number) => Math.max(0, Math.min(1000, Math.round(n)));
-const isKind = (s: unknown): s is LookKind => (LOOK_KINDS as readonly string[]).includes(s as string);
 const isRole = (s: unknown): s is ItemRole => (ITEM_ROLES as readonly string[]).includes(s as string);
 const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s.trim()) && !Number.isNaN(Date.parse(`${s.trim()}T00:00:00Z`)) ? s.trim() : null);
 
@@ -106,9 +105,8 @@ function isoDay(v: string): string {
 }
 
 /** Normalise Spark's reply into the Look contract: clamp and scale boxes, drop bad items, keep only known keys. */
-export function toLookRead(raw: RawRead, lines: GroundedLine[], hint?: LookKind): Omit<LookRead, "lookId"> {
-  const kind: LookKind = isKind(raw.kind) ? raw.kind : hint ?? "other";
-  const readable = raw.readable !== false;
+export function toLookRead(raw: RawRead, lines: GroundedLine[]): Omit<LookRead, "lookId"> {
+  const { kind, readable } = raw;
   const idMap = new Map<string, string>();
   const items: LookItem[] = [];
   for (const it of readable ? raw.items ?? [] : []) {
@@ -235,5 +233,5 @@ export async function readLook(
     },
   );
   const [lines, out] = await Promise.all([grounding, reading]);
-  return toLookRead(out.data, lines, req.hint);
+  return toLookRead(out.data, lines);
 }

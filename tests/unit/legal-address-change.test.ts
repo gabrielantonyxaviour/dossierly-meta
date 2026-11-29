@@ -43,6 +43,16 @@ describe("buildAddressChange", () => {
     expect(buildAddressChange({ ...input(snap) }).textPl).not.toContain("Załącznik");
     expect(() => buildAddressChange({ ...input(snap), movedOn: "1 Oct" })).toThrow();
   });
+
+  it("addresses the user's regional office and leaves an unknown recipient to fill in", () => {
+    const store = new CaseStore(memorySql());
+    expect(buildAddressChange(input(store.snapshot())).textPl).toContain("[nazwa urzędu]");
+    store.patchProfile({ city: "Kraków" });
+    expect(buildAddressChange(input(store.snapshot())).textPl).toContain("Małopolski Urząd Wojewódzki");
+    store.patchFacts({ office: { value: "Wydział do Spraw Cudzoziemców w Krakowie",
+      source: { type: "letter", ref: null }, confirmedByUser: true } });
+    expect(buildAddressChange(input(store.snapshot())).textPl).toContain("Wydział do Spraw Cudzoziemców w Krakowie");
+  });
 });
 
 describe("draftAddressChange", () => {

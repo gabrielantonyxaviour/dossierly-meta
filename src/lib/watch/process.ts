@@ -39,17 +39,25 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
       return null;
     }
     const findings = reading.findings;
-    await commitWithCalendar(env, deps, a, findings);
+    const letterId = await stableDocId("ltr", messageId);
+    await commitWithCalendar(env, deps, a, findings, letterId);
     const asks = asksOf(findings);
     const snap = await c.snapshot();
     const out = await draftsFor(env, deps, a, msg, snap, asks, isActionable(findings));
     const now = new Date(deps.now());
-    const letterId = await stableDocId("ltr", messageId);
     const requested = requestedDoc(findings);
     const title = out.letterTitle || (requested ? `Request for ${requested.title.toLowerCase()}` : msg.subject);
     // (a) letter, (b) deadline, (c) drafts, (d) event: all before any call or email.
-    await upsert(c, "documents", letterDoc({ id: letterId, title, msg, sender: reading.sender, asks }));
     const dl = deadlineOf(findings);
+    const letter = letterDoc({ id: letterId, title, msg, sender: reading.sender, asks });
+    const sourceFields = snap.documents.find((d) => d.id === letterId)?.extractedFields;
+    await upsert(c, "documents", {
+      ...letter,
+      extractedFields: {
+        ...sourceFields, ...letter.extractedFields,
+        ...(dl?.quote ? { deadlineQuote: dl.quote.slice(0, 1000) } : {}),
+      },
+    });
     if (dl) {
       await c.patch("deadlines", dl.id, deadlinePatch(letterId, now, a.demo));
       item.deadlineId = dl.id;
@@ -74,7 +82,9 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
 }
 
 /** Case writes always land; a calendar problem is retried once without the calendar and never blocks them. */
-async function commitWithCalendar(env: ConnectionsEnv, deps: Deps, a: AccountCtx, findings: Finding[]): Promise<void> {
+async function commitWithCalendar(
+  env: ConnectionsEnv, deps: Deps, a: AccountCtx, findings: Finding[], letterId: string,
+): Promise<void> {
   const ids = { userId: a.userId, accountId: a.accountId };
   const base = { findings, summaries: [] as never[] };
   let calendar = false;
@@ -84,10 +94,10 @@ async function commitWithCalendar(env: ConnectionsEnv, deps: Deps, a: AccountCtx
     /* no calendar information: write the case only */
   }
   try {
-    await commitFindings(env, ids, { ...base, addToCalendar: calendar });
+    await commitFindings(env, ids, { ...base, addToCalendar: calendar }, letterId);
   } catch (e) {
     if (!calendar || e instanceof CaseClientError) throw e;
-    await commitFindings(env, ids, { ...base, addToCalendar: false });
+    await commitFindings(env, ids, { ...base, addToCalendar: false }, letterId);
   }
 }
 

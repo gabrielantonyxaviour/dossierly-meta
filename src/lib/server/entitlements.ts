@@ -24,11 +24,6 @@ export async function assertCanReadLetter(env: Env, accountId: string, lettersUs
   throw new ApiError(402, LETTER_LIMIT_MESSAGE, "payment_required");
 }
 
-/** Records one letter read for the account. The gate is `assertCanReadLetter`, run before the read. */
-export async function spendLetter(env: Env, accountId: string): Promise<void> {
-  await env.DB.prepare("UPDATE users SET letters_used = letters_used + 1 WHERE id = ?").bind(accountId).run();
-}
-
 export type Member = { id: string; name: string };
 
 export async function listMembers(env: Env, holderId: string): Promise<Member[]> {
