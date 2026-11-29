@@ -34,6 +34,7 @@ export function personSummary(row: PersonRow, c: CaseSnapshot) {
   return {
     id: row.id,
     name: displayName(row, c),
+    city: c.profile.city,
     relation: c.profile.relation ?? row.relation,
     permitType: c.profile.permitType,
     residenceStage: currentStage(c),

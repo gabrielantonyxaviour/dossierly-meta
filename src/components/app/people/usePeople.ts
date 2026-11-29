@@ -7,6 +7,7 @@ export type Relation = "self" | "spouse" | "child" | "parent" | "friend" | "clie
 export type Person = {
   id: string;
   name: string;
+  city: string | null;
   relation: Relation;
   permitType: PermitType | null;
   residenceStage: ResidenceStage;

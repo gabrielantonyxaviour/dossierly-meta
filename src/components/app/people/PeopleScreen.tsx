@@ -1,4 +1,5 @@
 "use client";
+import { useCaseData } from "../shell/case-data";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar, Button, Card, EmptyState, ErrorState, Pill, Row, Section, Skeleton, TopBar } from "@/components/ui";
@@ -7,7 +8,7 @@ import { warsawToday } from "@/lib/case/next-step";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import { AddPerson } from "./AddPerson";
-import { useActivePerson, usePeople, usePeopleDeadlines, type Person } from "./usePeople";
+import { useActivePerson, usePeopleDeadlines, type Person } from "./usePeople";
 import "./people.css";
 
 const dayDiff = (iso: string, today: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -21,7 +22,7 @@ export function PeopleScreen() {
   const tag = LOCALE_TAGS[useLocale()];
   const router = useRouter();
   const active = useActivePerson();
-  const { people, error, refresh } = usePeople();
+  const { people, error, refresh } = useCaseData().directory;
   const deadlines = usePeopleDeadlines();
   const [adding, setAdding] = useState(false);
   const today = warsawToday();

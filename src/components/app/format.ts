@@ -42,9 +42,12 @@ export function ago(iso: string, now = new Date()): string {
 }
 
 export function greeting(now = new Date()): string {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: TZ }).format(now));
+  const h = now.getHours();
   const t = tNow("time");
-  return h < 5 ? t("evening") : h < 12 ? t("morning") : h < 18 ? t("afternoon") : t("evening");
+  if (h < 5 || h >= 22) return t("night");
+  if (h < 12) return t("morning");
+  if (h < 18) return t("afternoon");
+  return t("evening");
 }
 
 export const firstName = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] || tNow("time")("there");
