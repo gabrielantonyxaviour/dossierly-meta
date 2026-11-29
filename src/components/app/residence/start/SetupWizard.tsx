@@ -6,7 +6,7 @@ import { call } from "@/lib/client/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_COOKIE } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
-import { EmployerStep, ExpiryStep, GroundStep, RegionStep, SituationStep, StartNav, StartStepper, Continue } from "./StartSteps";
+import { EmployerStep, ExpiryStep, GroundStep, RegionStep, SituationStep, StartNav, StartStepper, Continue, isWorkGround } from "./StartSteps";
 import { FamilyStep, PlanSummary, type MemberDraft } from "./FamilyPlan";
 import { ExtraStep, YouStep } from "./YouExtra";
 
@@ -31,7 +31,7 @@ export function stepTitle(t: T, id: StepId, p: Profile): [string, string] {
     case "ground": return [p.situation === "family" ? t("groundTitleFamily") : t("groundTitle"), t("groundSub")];
     case "region": return [t("regionTitle"), t("regionSub")];
     case "expiry": return [p.situation === "first" ? t("expiryTitleVisa") : t("expiryTitle"), t("expirySub")];
-    case "employer": return [t("employerTitle"), t("employerSub")];
+    case "employer": return isWorkGround(p.permitType) ? [t("employerTitle"), t("employerSub")] : [t("feesTitle"), t("feesSub")];
     case "family": return [t("familyTitle"), t("familySub")];
     case "you": return [t("youTitle"), t("youSub")];
     case "extra": return [t("extraTitle"), t("extraSub")];

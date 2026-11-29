@@ -83,5 +83,6 @@
   "track_card": "அட்டை பெறுதல்",
   "stDone": "முடிந்தது",
   "stNow": "தற்போதைய நிலை",
-  "stLater": "பின்னர்"
+  "stLater": "பின்னர்",
+  "othersCase": "{name} வழக்கு"
 }

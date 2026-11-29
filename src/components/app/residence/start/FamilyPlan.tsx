@@ -7,7 +7,7 @@ import { caseFees, feeTotal, familyIncomeNeeded } from "@/lib/residence/model";
 import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
 import { Fact } from "@/components/residence/parts";
-import { Continue, FileByCallout } from "./StartSteps";
+import { Continue, FileByCallout, isWorkGround } from "./StartSteps";
 import { zl } from "../format";
 
 /* Start steps 4 (family) and 5 (your plan). */
@@ -89,7 +89,7 @@ export function PlanSummary({ profile }: { profile: Profile }) {
       {lines.length === people.length && (
         <p className="rp-note">{t("planFeesTotal", { total: zl(feeTotal(lines)), n: lines.length * 2 })}</p>
       )}
-      {profile.legalStayUntil && !letter && <FileByCallout until={profile.legalStayUntil} />}
+      {profile.legalStayUntil && !letter && <FileByCallout until={profile.legalStayUntil} work={isWorkGround(profile.permitType)} />}
       <div className="rp-callout tone-user">
         <b>{letter ? t("planNextLetter") : t("planNextEdelivery")}</b>
         <span>{letter ? t("planNextLetterBody") : t("planNextEdeliveryBody")}</span>

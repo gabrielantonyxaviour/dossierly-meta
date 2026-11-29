@@ -83,5 +83,6 @@
   "track_card": "Card collection",
   "stDone": "done",
   "stNow": "current stage",
-  "stLater": "later"
+  "stLater": "later",
+  "othersCase": "{name}'s case"
 }

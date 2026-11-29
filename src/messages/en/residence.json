@@ -525,5 +525,10 @@
   "travelVisa": "Travel: on your visa until {date}",
   "travelVisaSub": "The certificate is not a travel document. Until {date} your visa lets you leave and come back, within its own rules. After that, leaving Poland can mean you need a new visa to return. Letters and fingerprints may also need you here.",
   "endedWord": "Ended",
-  "endedSub": "Your card ended on {date}. If you have not applied again, ask the office or free legal aid now."
+  "endedSub": "Your card ended on {date}. If you have not applied again, ask the office or free legal aid now.",
+  "feesTitle": "Who pays the fees?",
+  "feesSub": "Each person makes two transfers. Knowing who sends them keeps the receipts in one place.",
+  "paysYesOther": "Someone else pays",
+  "paysYesOtherSub": "A sponsor, family member or university: ask them for both transfer receipts",
+  "startByHintDocs": "Start preparing on {date}: documents and sworn translations can take weeks."
 }

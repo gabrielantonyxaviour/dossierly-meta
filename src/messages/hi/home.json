@@ -83,5 +83,6 @@
   "track_card": "कार्ड लेना",
   "stDone": "पूरा",
   "stNow": "मौजूदा चरण",
-  "stLater": "बाद में"
+  "stLater": "बाद में",
+  "othersCase": "{name} का केस"
 }

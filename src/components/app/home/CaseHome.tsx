@@ -13,6 +13,7 @@ import { CaseStrip } from "./CaseStrip";
 import { ReadyCard } from "../ready/ReadyCard";
 import { ReviewEntry } from "../review/ReviewEntry";
 import { PeopleStrip } from "../people/PeopleStrip";
+import { useActivePerson } from "../people/usePeople";
 import "./home.css";
 
 function HomeSkeleton() {
@@ -33,6 +34,7 @@ export function CaseHome() {
   const tag = LOCALE_TAGS[useLocale()];
   const { status, snapshot, next, error, refresh } = useCaseData();
   const unread = useUnread();
+  const person = useActivePerson();
   const now = useNow();
   if (status === "loading") return <HomeSkeleton />;
   if (!snapshot) return <div className="sh-page"><ErrorState message={error ?? t("loadFailed")} onRetry={() => void refresh()} /></div>;
@@ -40,7 +42,8 @@ export function CaseHome() {
   return (
     <div className="sh-page sh-page--wide hm">
       <TopBar
-        title={t("greetingTitle", { greeting: greeting(now), name: firstName(snapshot.profile.fullName) })}
+        title={person === "me" ? t("greetingTitle", { greeting: greeting(now), name: firstName(snapshot.profile.fullName) })
+          : t("othersCase", { name: snapshot.profile.fullName ?? "" })}
         eyebrow={today}
         actions={<>
           <IconLink href="/app/notifications" icon="bell" label={unread ? t("notificationsUnread", { n: unread }) : t("notifications")} dot={unread > 0} />

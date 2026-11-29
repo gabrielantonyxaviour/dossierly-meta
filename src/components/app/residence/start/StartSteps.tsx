@@ -127,7 +127,7 @@ export function RegionStep({ profile, busy, onNext }: { profile: Profile; busy: 
 }
 
 /** The file-by / start-by callout for a legal-stay end date. */
-export function FileByCallout({ until }: { until: string }) {
+export function FileByCallout({ until, work = true }: { until: string; work?: boolean }) {
   const t = useT("residence");
   const today = warsawToday();
   const left = daysToFile(until, today);
@@ -137,7 +137,7 @@ export function FileByCallout({ until }: { until: string }) {
     <div className={`rp-callout ${left <= 14 ? "tone-deadline" : "tone-user"}`} aria-live="polite">
       <b>{t("fileByTitle", { date: longDate(fileByDate(until)) })}</b>
       <span>{t("fileByBody")}</span>
-      <span className="rp-callout-hint">{start > today ? t("startByHint", { date: longDate(start) }) : t("startNow", { n: left })}</span>
+      <span className="rp-callout-hint">{start > today ? t(work ? "startByHint" : "startByHintDocs", { date: longDate(start) }) : t("startNow", { n: left })}</span>
     </div>
   );
 }
@@ -157,7 +157,7 @@ export function ExpiryStep({ profile, busy, onNext }: { profile: Profile; busy: 
           yearPicks={Array.from({ length: 4 }, (_, i) => Number(warsawToday().slice(0, 4)) + i)} />
         <Err show={tried && missing} text={t("datesNeedEnd")} />
       </div>
-      {until ? <FileByCallout until={until} /> : <p className="rp-note">{optional ? t("stayUntilLetterHint") : t("stayUntilHint")}</p>}
+      {until ? <FileByCallout until={until} work={isWorkGround(profile.permitType)} /> : <p className="rp-note">{optional ? t("stayUntilLetterHint") : t("stayUntilHint")}</p>}
       <Continue busy={busy} />
     </form>
   );
@@ -167,12 +167,13 @@ type Pays = "yes" | "no" | "unsure";
 
 export function EmployerStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { employerPays: Pays }) => void }) {
   const t = useT("residence");
+  const work = isWorkGround(profile.permitType);
   const [pick, setPick] = useState<Pays | null>(profile.employerPays ?? null);
   const [tried, setTried] = useState(false);
   return (
     <div className="ob-answer">
       <OptionList<Pays> label={t("employerLabel")} value={pick} onChange={setPick} options={[
-        { value: "yes", icon: "check", label: t("paysYes"), sub: t("paysYesSub") },
+        { value: "yes", icon: "check", label: t(work ? "paysYes" : "paysYesOther"), sub: t(work ? "paysYesSub" : "paysYesOtherSub") },
         { value: "no", icon: "card", label: t("paysNo"), sub: t("paysNoSub") },
         { value: "unsure", icon: "help", label: t("paysUnsure"), sub: t("paysUnsureSub") },
       ]} />
@@ -181,3 +182,6 @@ export function EmployerStep({ profile, busy, onNext }: { profile: Profile; busy
     </div>
   );
 }
+
+/** Work and Blue Card permits have an employer step; family, study and other grounds do not. */
+export const isWorkGround = (p: Profile["permitType"]) => p === "temporary_residence_work" || p === "temporary_residence_blue_card";

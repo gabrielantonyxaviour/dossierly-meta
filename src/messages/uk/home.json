@@ -83,5 +83,6 @@
   "track_card": "Отримання карти",
   "stDone": "виконано",
   "stNow": "поточний етап",
-  "stLater": "пізніше"
+  "stLater": "пізніше",
+  "othersCase": "Справа: {name}"
 }
