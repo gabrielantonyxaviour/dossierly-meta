@@ -12,27 +12,35 @@ import { toolError, type ToolCtx, type ToolOutcome } from "./types";
 
 export type { ToolCtx, ToolOutcome } from "./types";
 
-const fn = (name: string, description: string, parameters: Record<string, unknown>): ToolSpec => ({ type: "function", function: { name, description, parameters } });
-
+const fn = (name: string, description: string, parameters: Record<string, unknown>): ToolSpec => ({
+  type: "function", function: { name, description, parameters },
+});
 export const TOOL_NAMES = ["get_case_item", "get_letter", "quote_article", "residence_status"] as const;
 
 export const TOOL_DEFS: ToolSpec[] = [
-  fn("get_case_item", "Read one item of this case in full: a document, deadline, task, event or appointment, by collection and id from the case summary.", {
+  fn("get_case_item", "Read one item of this case in full: a document, deadline, task, event or appointment, " +
+    "by collection and id from the case summary.", {
     type: "object",
-    properties: { collection: { type: "string", enum: ["documents", "deadlines", "tasks", "events", "appointments"] }, id: { type: "string" } },
+    properties: {
+      collection: { type: "string", enum: ["documents", "deadlines", "tasks", "events", "appointments"] },
+      id: { type: "string" },
+    },
     required: ["collection", "id"],
   }),
-  fn("get_letter", "Read one incoming letter: who wrote it, its date and reference, what it asks, its stored deadline rule and the deadline already counted for it.", {
+  fn("get_letter", "Read one incoming letter: who wrote it, its date and reference, what it asks, " +
+    "its stored deadline rule and the deadline already counted for it.", {
     type: "object", properties: { document_id: { type: "string" } }, required: ["document_id"],
   }),
-  fn("quote_article", "The verbatim Polish text of a held article (KPA, UoC or OP = Ordynacja podatkowa), with its source link. Use it for every law you mention.", {
+  fn("quote_article", "The verbatim Polish text of a held article (KPA, UoC or OP = Ordynacja podatkowa), " +
+    "with its source link. Use it for every law you mention.", {
     type: "object",
-    properties: { act: { type: "string", enum: ["KPA", "UoC", "OP"] }, article: { type: "string" }, paragraph: { type: "string" } },
+    properties: {
+      act: { type: "string", enum: ["KPA", "UoC", "OP"] }, article: { type: "string" }, paragraph: { type: "string" },
+    },
     required: ["act", "article"],
   }),
-  fn("residence_status", "Where this residence case stands: stage, checklist counts, filing date, legal stay, next appointment and next step.", {
-    type: "object", properties: {},
-  }),
+  fn("residence_status", "Where this residence case stands: stage, checklist counts, filing date, legal stay, " +
+    "next appointment and next step.", { type: "object", properties: {} }),
 ];
 
 /** Runs one tool call and returns what the model sees. Never throws; unknown names and bad JSON come back as errors. */
@@ -49,7 +57,7 @@ export function assistTool(name: string, rawArgs: string, ctx: ToolCtx): ToolOut
       case "get_letter": return getLetter(args, ctx);
       case "quote_article": return quoteArticle(args, ctx);
       case "residence_status": return residenceStatus(ctx);
-      default: return { content: toolError(`There is no tool called ${name}. Use one of: ${TOOL_NAMES.join(", ")}.`), stage: null };
+      default: return { content: toolError(`Unknown tool. Use one of: ${TOOL_NAMES.join(", ")}.`), stage: null };
     }
   } catch {
     return { content: toolError("That tool failed. Try again with different arguments."), stage: null };
