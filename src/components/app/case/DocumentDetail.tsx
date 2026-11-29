@@ -8,6 +8,8 @@ import { isMissingPhoto, openPhotoTask, photoCheckHref } from "../photo-link";
 import { isIncomingLetter } from "@/lib/residence/letters";
 import { DraftReply } from "../residence/DraftReply";
 import { AdviserPack } from "./AdviserPack";
+import { LetterSummary } from "./LetterSummary";
+import { LetterDelivery } from "./LetterDelivery";
 
 /* Status labels are "case" messages doc_<status>; sources are docSrc_<source>. */
 const TONE = { have: "ok", missing: "deadline", requested: "warn" } as const;
@@ -27,6 +29,10 @@ export function DocumentDetail({ id }: { id: string }) {
   const fields = Object.entries(d.extractedFields).filter(([k]) => !INTERNAL.has(k));
   const tax = d.kind === "letter" && d.extractedFields.authorityFamily === "tax";
   const deadlines = snapshot.deadlines.filter((x) => x.triggeredBy === d.id);
+  const incoming = isIncomingLetter(d);
+  const rule = tax ? d.taxEvidence?.deadline : d.deadlineEvidence;
+  const needsDelivery = incoming && d.status === "have" && deadlines.length === 0 && !!rule?.period && rule.from === "delivery";
+  const letterView = incoming && d.status === "have" && !d.fileKey;
   const events = snapshot.events.filter((e) => e.refs.includes(d.id));
   const st = t(`doc_${d.status}`);
   const tone = TONE[d.status];
@@ -43,6 +49,8 @@ export function DocumentDetail({ id }: { id: string }) {
           <p className="ui-title">{d.status === "requested" ? t("officeAsked") : t("stillMissing")}</p>
           <p className="ui-body">{d.status === "requested" ? t("officeAskedBody") : t("stillMissingBody")}</p>
         </Card>
+      ) : letterView ? (
+        <LetterSummary d={d} />
       ) : (
         <div className="dt-preview" aria-label={t("docFile")}>
           <EmptyState icon={d.kind === "photo" ? "photo" : "file"} title={d.fileKey ? t("stored") : t("noFile")}>
@@ -51,7 +59,9 @@ export function DocumentDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {fields.length > 0 && (
+      {needsDelivery && <LetterDelivery documentId={d.id} tax={tax} />}
+
+      {fields.length > 0 && !letterView && (
         <Section title={t("whatRead")}>
           <Card flush><dl className="dt-fields">{fields.map(([k, v]) => <div key={k}><dt>{label(k)}</dt><dd>{v}</dd></div>)}</dl></Card>
         </Section>
@@ -64,7 +74,7 @@ export function DocumentDetail({ id }: { id: string }) {
       )}
 
       {isIncomingLetter(d) && <DraftReply key={d.id} documentId={d.id}
-        documents={tax ? undefined : snapshot.documents} />}
+        documents={snapshot.documents} />}
       {tax && <AdviserPack documentId={d.id} />}
 
       {events.length > 0 && (

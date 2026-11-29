@@ -19,6 +19,13 @@ export interface TaxDeliveryState { route: TaxRoute; done: boolean; inbox: TaxIn
 
 export const initialTaxDelivery = (): TaxDeliveryState => ({ route: "hand", done: true, inbox: "e_urzad_skarbowy", date: warsawToday() });
 
+/** Residence letters (KPA) use the same questions; only e-Doręczenia exists online, and a collected awizo is plain delivery. */
+export function residenceDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitRequest["delivery"]> {
+  if (s.route === "hand") return { kind: "delivered", date: s.date };
+  if (s.route === "awizo") return s.done ? { kind: "delivered", date: s.date } : { kind: "notice", firstNoticeDate: s.date };
+  return s.done ? { kind: "electronic", date: s.date } : { kind: "electronic_unopened", arrivalDate: s.date, channel: "e_doreczenia" };
+}
+
 export function taxDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitRequest["delivery"]> {
   if (s.route === "hand") return { kind: "signed", date: s.date };
   if (s.route === "awizo") return s.done ? { kind: "picked_up", date: s.date } : { kind: "not_collected", firstNoticeDate: s.date };
@@ -27,7 +34,7 @@ export function taxDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitReque
     : { kind: "electronic_unopened", arrivalDate: s.date, channel: s.inbox };
 }
 
-export function TaxDeliveryForm({ value, onChange }: { value: TaxDeliveryState; onChange(v: TaxDeliveryState): void }) {
+export function TaxDeliveryForm({ value, onChange, tax = true }: { value: TaxDeliveryState; onChange(v: TaxDeliveryState): void; tax?: boolean }) {
   const t = useT("look");
   const set = (p: Partial<TaxDeliveryState>) => onChange({ ...value, ...p });
   const routes: { value: TaxRoute; label: string }[] = [
@@ -39,12 +46,12 @@ export function TaxDeliveryForm({ value, onChange }: { value: TaxDeliveryState; 
       : value.done ? t("taxDateOpened") : t("taxDateArrived");
   const help = value.route === "hand" ? t("taxHelpHand")
     : value.route === "awizo" ? (value.done ? t("taxHelpCollected") : t("taxHelpNotCollected"))
-      : value.done ? t("taxHelpOpened") : t(value.inbox === "e_doreczenia" ? "taxHelpUnopenedEd" : "taxHelpUnopenedEus");
+      : value.done ? t("taxHelpOpened") : t(!tax || value.inbox === "e_doreczenia" ? "taxHelpUnopenedEd" : "taxHelpUnopenedEus");
   return (
     <div className="lk-via stack" style={{ ["--gap" as string]: "12px" }}>
       <p className="label" style={{ margin: 0 }}>{t("viaQuestion")}</p>
       <Segmented value={value.route} onChange={(route) => set({ route, done: true })} options={routes} label={t("viaLabel")} />
-      {value.route === "online" && (
+      {tax && value.route === "online" && (
         <Segmented value={value.inbox} onChange={(inbox) => set({ inbox })} label={t("taxInboxLabel")}
           options={[{ value: "e_urzad_skarbowy", label: "e-Urząd Skarbowy" }, { value: "e_doreczenia", label: "e-Doręczenia" }]} />
       )}

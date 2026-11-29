@@ -107,3 +107,12 @@
 .kc-sub b { font-weight: 600; color: var(--ink); padding: 2px 8px; border-radius: 8px; background: var(--surface-2); font-size: 0.9375rem; }
 @media (min-width: 768px) { .kc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .dt-authority { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 12px; }
+.dt-letter { display: grid; gap: 14px; }
+.dt-letter-summary { margin: 0; }
+.dt-letter-facts { display: grid; gap: 8px; margin: 0; }
+.dt-letter-facts div { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 12px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
+.dt-letter-facts dt { color: var(--ink-3); font-size: 0.875rem; }
+.dt-letter-facts dd { margin: 0; overflow-wrap: anywhere; }
+.dt-letter-asks { display: grid; gap: 6px; }
+.dt-letter-asks p { margin: 0; }
+.dt-letter-asks ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }

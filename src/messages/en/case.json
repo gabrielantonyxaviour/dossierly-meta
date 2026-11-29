@@ -144,5 +144,15 @@
   "markAnswered": "I've answered this",
   "reopenDeadline": "Not answered yet? Reopen",
   "dateUnknown": "Date unknown",
-  "householdExpirySource": "Each date is the end date on that person's own decision."
+  "householdExpirySource": "Each date is the end date on that person's own decision.",
+  "letterFrom": "From",
+  "letterDated": "Dated",
+  "letterReceived": "Reached Dossierly",
+  "letterRef": "Reference",
+  "letterAsks": "What the office asks for",
+  "deliveryTitle": "When did it reach you?",
+  "deliveryIntro": "The deadline counts from the day the letter was delivered to you, not from when you forwarded it. Tell Dossierly how it arrived.",
+  "deliveryCount": "Work out my deadline",
+  "deliveryFailed": "Couldn't work out the deadline. Check the date and try again.",
+  "deliveryNoRule": "This letter sets no period counted from delivery, so there is nothing to count."
 }
