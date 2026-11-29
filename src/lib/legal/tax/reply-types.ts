@@ -12,6 +12,7 @@ export const coverInputSchema = z.object({
   years: z.array(z.number().int().min(1900).max(9999)).max(100),
   names: z.array(text(160).min(1)).max(2), address: text(500), city: text(160), today: taxDateSchema,
   enclosures: z.array(enclosureSchema).max(100),
+  actions: z.array(text(600).min(1)).max(100).optional(),
   channel: z.enum(["post", "e_urzad", "in_person"]), replyToRequest: z.boolean(),
 });
 export type CoverInput = z.infer<typeof coverInputSchema>;

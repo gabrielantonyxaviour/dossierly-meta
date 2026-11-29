@@ -7,7 +7,9 @@ import { taxDateSchema } from "./types";
 
 type PackLetter = AdviserPackInput["letters"][number];
 
-export async function caseAdviserPack(snap: CaseSnapshot, selected: CaseDocument, caseId: string, now = new Date()) {
+export async function caseAdviserPack(
+  snap: CaseSnapshot, selected: CaseDocument, caseId: string, now = new Date(), timeZone?: string,
+) {
   const tax = snap.documents.filter((d) => d.kind === "letter" && !d.extractedFields.draft
     && d.extractedFields.authorityFamily === "tax");
   // Older watcher runs saved the same email under both its onboarding ID and its watcher ID.
@@ -31,10 +33,12 @@ export async function caseAdviserPack(snap: CaseSnapshot, selected: CaseDocument
       id: doc.id, title: doc.title, office: f.office || null, caseReference: f.caseNumber || null,
       letterDate: taxDateSchema.safeParse(f.dateOnLetter).data ?? null, summary: f.summary || doc.title,
       asks: requestsOf(doc),
-      deadline: evidence?.deadline ?? { period: null, from: null, delivery: null, fixedDate: null, quote: f.deadlineQuote || "" },
+      deadline: evidence?.deadline ?? doc.deadlineEvidence
+        ?? { period: null, from: null, delivery: null, fixedDate: null, quote: f.deadlineQuote || "" },
       recordedDeadline: saved ? { dueDate: saved.dueDate, steps: saved.computation.steps, rule: saved.computation.rule } : null,
-      maskedText: "", files: doc.fileKey ? [{ id: doc.id, name: doc.fileKey.split("/").pop()!.slice(0, 200),
-        contentType: "" }] : [],
+      maskedText: "", files: doc.fileKey ? [{
+        id: doc.id, name: f.file?.slice(0, 200) || "Original letter", contentType: "",
+      }] : [],
     };
   });
   const requested = new Set(sources.flatMap((d) => requestedDocuments(d, snap.documents).map((req) => req.id)));
@@ -64,5 +68,5 @@ export async function caseAdviserPack(snap: CaseSnapshot, selected: CaseDocument
       })),
       timeline, openTasks, openQuestions: [],
     },
-  });
+  }, timeZone);
 }

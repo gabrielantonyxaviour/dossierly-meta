@@ -72,7 +72,10 @@ export function letterDoc(a: {
 export function draftDoc(id: string, d: Draft, letterId: string) {
   return {
     id, kind: "letter", source: "agent", status: "have", title: d.title,
-    extractedFields: { draft: clip(d.body, 1000), to: clip(d.to, 300), language: d.language, subject: clip(d.subject, 300), triggeredBy: letterId },
+    extractedFields: {
+      draft: clip(d.body, 1000), draftKind: d.kind, to: clip(d.to, 300), language: d.language,
+      subject: clip(d.subject, 300), triggeredBy: letterId,
+    },
   };
 }
 

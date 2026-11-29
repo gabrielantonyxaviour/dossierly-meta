@@ -75,7 +75,10 @@ describe("inbox watcher tick", () => {
     expect(letter.extractedFields).toMatchObject({ received: "2026-11-04", asks: "Certificate of enrolment" });
     expect(letter.extractedFields.subject).toContain("Wezwanie");
     const dl = s.deadlines.find((d) => d.id === item.deadlineId)!;
-    expect(dl).toMatchObject({ title: "Send the certificate of enrolment", dueDate: "2026-11-25", triggeredBy: letter.id, status: "open" });
+    expect(dl).toMatchObject({
+      title: "Send certificate of enrolment to Wydział Spraw Cudzoziemców",
+      dueDate: "2026-11-25", triggeredBy: letter.id, status: "open",
+    });
     expect(dl.computation.steps.length).toBeGreaterThan(0);
     expect(dl.reminders).toEqual([{ at: "2026-11-05T09:00:00+01:00", channel: "call", sentAt: null }]);
     const drafts = s.documents.filter((d) => item.draftIds.includes(d.id));

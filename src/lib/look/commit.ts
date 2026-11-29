@@ -1,3 +1,5 @@
+import { letterDeadlineTitle } from "../case/letter-title";
+import { deadlineEvidenceFrom } from "../legal/letter-evidence";
 import { deadlineRecord, receipt } from "../legal/letter-confirmation";
 /*
  * Writes a confirmed look into the case. Every id derives from the lookId, so committing twice (a retry, or a
@@ -124,9 +126,7 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const extractedFields = Object.fromEntries(Object.entries(fields).flatMap(([k, v]) => (v ? [[k, clip(v, 1000)]] : [])));
     const title = clip(caseNumber ? `${read.title} (${caseNumber})` : read.title, 200);
     const id = `doc_${rec.lookId}`;
-    const rule = letter?.deadlineRule;
-    const evidence = { period: rule?.amount && rule.unit ? { amount: rule.amount, unit: rule.unit } : null,
-      from: rule?.from ?? null, fixedDate: rule?.fixedDate ?? null, quote: rule?.quote ?? "", delivery: receipt(delivery) };
+    const evidence = deadlineEvidenceFrom(letter?.deadlineRule, receipt(delivery));
     const stored = family === "tax" ? { taxEvidence: {
       asks: letter?.asks ?? [], asksLocal: letter?.asksLocal ?? [], requestedDocumentIds: [], deadline: evidence,
     } } : letter ? { deadlineEvidence: evidence } : {};
@@ -135,13 +135,12 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
   }
 
   if (computed) {
-    const n = letter?.asks.length ?? 0;
-    const what = n === 1 ? "Send the missing document" : n > 1 ? `Send the ${n} missing documents` : "Reply to the office";
-    const title = clip(caseNumber ? `${what} (${caseNumber})` : what, 200);
+    const title = letterDeadlineTitle({ subject: read.title, ask: letter?.asks[0], sender: office });
     const id = `ddl_${rec.lookId}`;
     const { deadline, computation } = deadlineRecord(id, computed);
     const engine = family === "tax" ? "ordynacja" : "kpa";
-    await upsert(c, "deadlines", id, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId, status: "open" }, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId });
+    const update = { engine, dueDate: computed.dueDate, computation, triggeredBy: result.documentId };
+    await upsert(c, "deadlines", id, { ...update, title, status: "open" }, update);
     result.deadline = deadline;
   }
 

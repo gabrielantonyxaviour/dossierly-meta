@@ -1,3 +1,4 @@
+import { savedDraftKind } from "@/lib/case/letter-drafts";
 import { withCase } from "@/lib/case/route";
 import { letterRequest, sourceLetter } from "@/lib/case/source-letter";
 import { getEnv } from "@/lib/server/env";
@@ -25,8 +26,7 @@ export const POST = (req: Request) =>
       receivedAt: doc.createdAt, images: [], attachments: [],
     }, snap, asks, doc);
     for (const d of out.drafts) {
-      const existing = snap.documents.find((saved) => saved.source === "agent" &&
-        saved.extractedFields.triggeredBy === doc.id && saved.title === d.title);
+      const existing = snap.documents.find((saved) => savedDraftKind(saved, doc.id) === d.kind);
       const id = existing?.id ?? await stableDocId("drf", doc.id, d.kind);
       await upsert(c, "documents", draftDoc(id, d, doc.id));
     }

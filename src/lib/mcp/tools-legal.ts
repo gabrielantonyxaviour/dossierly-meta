@@ -1,3 +1,5 @@
+import { parsePeriodText } from "../legal/period-text";
+export { parsePeriodText } from "../legal/period-text";
 import { z } from "zod";
 import { ARTICLES, type ArticleId } from "../legal/articles";
 import { computeKpaDeadline, DeadlineInputError, type DeadlineStart } from "../legal/deadlines";
@@ -7,22 +9,6 @@ import { McpToolError, type ToolDef } from "./types";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const NOTE = "A calculation from the wording of the letter, not legal advice. Confirm the date with the office.";
-
-const UNIT: Array<[RegExp, "days" | "weeks" | "months"]> = [
-  [/^(day|days|dzień|dni|dzien)$/i, "days"],
-  [/^(week|weeks|tydzień|tygodnie|tygodni|tydzien|tygodnia)$/i, "weeks"],
-  [/^(month|months|miesiąc|miesiące|miesięcy|miesiac|miesiace|miesiecy)$/i, "months"],
-];
-const WORDS: Record<string, number> = { one: 1, a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, fourteen: 14, thirty: 30, jeden: 1, dwa: 2, trzy: 3, siedem: 7, czternaście: 14, trzydzieści: 30 };
-
-/** "14 days", "2 weeks", "30 dni", "seven days" -> a period; null when it cannot be read. */
-export function parsePeriodText(text: string): { amount: number; unit: "days" | "weeks" | "months" } | null {
-  const m = /(\d{1,4}|[\p{L}]+)\s*[-(]?\s*([\p{L}]+)/u.exec(text.trim());
-  if (!m) return null;
-  const amount = /^\d+$/.test(m[1]) ? Number(m[1]) : WORDS[m[1].toLowerCase()];
-  const unit = UNIT.find(([re]) => re.test(m[2]))?.[1];
-  return amount && unit ? { amount, unit } : null;
-}
 
 const compute: ToolDef = {
   name: "compute_deadline",

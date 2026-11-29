@@ -116,7 +116,7 @@ it("rejects invalid receipts, source IDs and missing rules before any write", as
 
 it("reads the asks on older emails and leaves a placeholder only when no office ask is recorded", async () => {
   for (const [id, asks, expected] of [
-    ["known", `Kopia PIT-37; ${taxConfirmation}; Wyjaśnienia`, "1. Kopia PIT-37\n2. Wyjaśnienia"],
+    ["known", `Kopia PIT-37; ${taxConfirmation}; Wyjaśnienia`, "1. Kopia PIT-37"],
     ["unknown", taxConfirmation, "1. [wykaz załączników]"],
   ]) {
     await client().create("documents", { id, kind: "letter", source: "email", title: "Letter: Reply to the tax office",
@@ -126,5 +126,61 @@ it("reads the asks on older emails and leaves a placeholder only when no office 
     expect(output.letterTitle).toBe("Tax office: request for explanations (wezwanie do złożenia wyjaśnień)");
     expect(output.drafts[0].body).toContain(expected);
     expect(output.drafts[0].body).not.toContain(taxConfirmation);
+    if (id === "known") {
+      const [body, attachments] = output.drafts[0].body.split("Załączniki:");
+      expect(body).toContain("Wyjaśnienia");
+      expect(attachments).not.toContain("Wyjaśnienia");
+    }
   }
+});
+
+it.each([
+  ["Mazowiecki Urząd Wojewódzki", "kpa", "deadlineEvidence", "deadlineQuote"],
+  ["Urząd Skarbowy", "ordynacja", "taxEvidence", "text"],
+])("recovers and saves a printed delivery period on a legacy letter from %s", async (office, engine, key, field) => {
+  const quote = "Prosimy o przesłanie odpisu w terminie 14\n dni od   dnia doręczenia.";
+  await client().create("documents", { id: "legacy", kind: "letter", title: "Request for a certificate",
+    extractedFields: { office, requested: "Marriage certificate", deadlineQuote: "Termin jak w piśmie.", [field]: quote } });
+  const response = await post("legacy", signed);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ deadline: { startDate: signed.date, dueDate: "2026-11-30" } });
+  const snap = await client().snapshot();
+  const rule = { period: { amount: 14, unit: "days" }, from: "delivery", quote, delivery: signed };
+  expect(snap.documents[0]).toMatchObject(key === "taxEvidence" ? { taxEvidence: { deadline: rule } } : { [key]: rule });
+  expect(snap.deadlines).toEqual([expect.objectContaining({ title: `Send marriage certificate to ${office}`, engine })]);
+  await client().patch("documents", "legacy", { extractedFields: { office } });
+  expect(await (await post("legacy", { ...signed, date: "2026-11-17" })).json()).toMatchObject({
+    deadline: { dueDate: "2026-12-01" },
+  });
+});
+
+it.each(["w terminie 14 dni", "w terminie nie krótszym niż 14 dni od dnia doręczenia",
+  "w terminie 7 dni od doręczenia lub w terminie 14 dni od doręczenia",
+  "You do not need to reply within 14 days of receipt.", "at least 14 days from receipt",
+  "7–14 dni od dnia doręczenia", "7 or 14 days from delivery", "10001 days from delivery",
+  "Within 7 days of receipt or within 14 days of signing.", "within one hundred twenty one days of receipt",
+  "within twenty-ten days of receipt", "w terminie sto dwadzieścia trzy dni od dnia doręczenia"])(
+  "leaves an ambiguous original clause uncounted: %s", async (deadlineQuote) => {
+    await client().create("documents", { id: "legacy", kind: "letter", title: "Wezwanie",
+      extractedFields: { deadlineQuote } });
+    const before = await client().snapshot();
+    const response = await post("legacy", signed);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "no_deadline_rule" });
+    expect(await client().snapshot()).toEqual(before);
+  },
+);
+
+it.each([
+  ["within twenty one days of receipt", 21, "2026-12-07"],
+  ["within twenty-one days of receipt", 21, "2026-12-07"],
+  ["W terminie dwadzieścia trzy dni od dnia doręczenia", 23, "2026-12-09"],
+] as const)("counts the complete written delivery period in %s", async (deadlineQuote, amount, dueDate) => {
+  await client().create("documents", { id: "written", kind: "letter", title: "Wezwanie",
+    extractedFields: { deadlineQuote } });
+  const response = await post("written", signed);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ deadline: { dueDate } });
+  const { documents } = await client().snapshot();
+  expect(documents[0].deadlineEvidence?.period).toEqual({ amount, unit: "days" });
 });

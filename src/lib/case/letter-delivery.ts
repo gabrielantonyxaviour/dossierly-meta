@@ -1,3 +1,6 @@
+import { storedLetterRule } from "../legal/letter-evidence";
+import { requestsOf } from "../legal/tax/evidence";
+import { letterDeadlineTitle } from "./letter-title";
 import { authorityForLetter } from "../legal/authority";
 import { DeadlineInputError } from "../legal/deadlines";
 import { deadlineRecord, isDeliveryConfirmation, receipt } from "../legal/letter-confirmation";
@@ -16,7 +19,7 @@ export function recordDelivery(store: CaseStore, { documentId, delivery }: Lette
   if (family !== "tax" && "channel" in delivery && delivery.channel === "e_urzad_skarbowy") {
     throw new ApiError(400, "e-Urząd Skarbowy delivery applies only to tax letters.", "invalid_delivery");
   }
-  const rule = doc.taxEvidence?.deadline ?? doc.deadlineEvidence;
+  const rule = doc.taxEvidence?.deadline ?? doc.deadlineEvidence ?? storedLetterRule(fields, doc.title);
   const letterDate = fields.dateOnLetter || null;
   const received = receipt(delivery);
   const start = rule?.from === "letter_date" && letterDate ? { kind: "letter_date" as const, date: letterDate }
@@ -38,11 +41,15 @@ export function recordDelivery(store: CaseStore, { documentId, delivery }: Lette
   const { computation, deadline } = deadlineRecord(id, computed);
   const update = { dueDate: deadline.dueDate, computation, engine: family === "tax" ? "ordynacja" : "kpa" };
   if (existing) store.patch("deadlines", id, update);
-  else store.create("deadlines", { id, ...update, title: "Reply to the office", triggeredBy: documentId });
+  else {
+    const title = letterDeadlineTitle({ subject: fields.subject || doc.title, ask: requestsOf(doc)[0],
+      sender: fields.office || fields.sender });
+    store.create("deadlines", { id, ...update, title, triggeredBy: documentId });
+  }
 
   const evidence = { ...rule, delivery: received };
-  store.patch("documents", documentId, doc.taxEvidence
-    ? { taxEvidence: { ...doc.taxEvidence, deadline: evidence } } : { deadlineEvidence: evidence });
+  store.patch("documents", documentId, doc.taxEvidence || family === "tax"
+    ? { taxEvidence: { asks: [], requestedDocumentIds: [], ...doc.taxEvidence, deadline: evidence } } : { deadlineEvidence: evidence });
   for (const task of store.list("tasks")) {
     if (task.letterId === documentId && task.origin === "email" && task.status === "open"
       && isDeliveryConfirmation(task.title)) {

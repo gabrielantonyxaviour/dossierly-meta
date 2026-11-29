@@ -77,9 +77,13 @@ export function buildCoverLetter(raw: CoverInput): LetterText {
     ? `Odpowiedź na wezwanie, znak sprawy ${ref}` : `Pismo przewodnie, znak sprawy ${ref}`;
 
   const sender = [...nameList, address];
+  const actions = input.actions ?? [];
+  const showEnclosures = input.enclosures.length > 0 || !actions.length;
   const verb = two ? "przekazujemy" : "przekazuję";
+  const responsePl = actions.length ? `${two ? "odpowiadamy" : "odpowiadam"} na wezwanie.`
+    : `${verb} w załączeniu następujące dokumenty:`;
   const lead = input.replyToRequest
-    ? `W odpowiedzi na pismo z dnia ${letterDate} (znak sprawy: ${ref}) ${verb} w załączeniu następujące dokumenty:`
+    ? `W odpowiedzi na pismo z dnia ${letterDate} (znak sprawy: ${ref}) ${responsePl}`
     : `${two ? "Przekazujemy" : "Przekazuję"} w załączeniu następujące dokumenty w sprawie o znaku ${ref}:`;
   const sigPl = nameList.map((n) => (signed ? `…………………………………\n${n}` : n)).join("\n\n");
   const encPl = input.enclosures.length
@@ -99,8 +103,8 @@ export function buildCoverLetter(raw: CoverInput): LetterText {
     "",
     lead,
     "",
-    "Załączniki:",
-    ...encPl,
+    ...actions.flatMap((ask) => [`Treść wezwania: ${ask}`, "[treść odpowiedzi]", ""]),
+    ...(showEnclosures ? ["Załączniki:", ...encPl] : []),
     "",
     "Z poważaniem,",
     "",
@@ -108,9 +112,10 @@ export function buildCoverLetter(raw: CoverInput): LetterText {
   ].join("\n");
 
   const officeEn = input.office?.trim() ? input.office.trim().replace(/^naczelnik\s+/i, "") : PH.office;
-  const we = two ? "we are sending" : "I am sending";
+  const responseEn = actions.length ? `${two ? "we respond" : "I respond"} to the request.`
+    : `${two ? "we are sending" : "I am sending"} the following documents enclosed:`;
   const leadEn = input.replyToRequest
-    ? `In reply to the letter dated ${letterDate} (case reference: ${ref}), ${we} the following documents enclosed:`
+    ? `In reply to the letter dated ${letterDate} (case reference: ${ref}), ${responseEn}`
     : `${two ? "We are" : "I am"} sending the following documents enclosed, regarding case reference ${ref}:`;
   const encEn = input.enclosures.length
     ? input.enclosures.map((e, i) => `${i + 1}. ${e.title}${pagesEn(e.pages)}`)
@@ -128,8 +133,8 @@ export function buildCoverLetter(raw: CoverInput): LetterText {
     "",
     leadEn,
     "",
-    "Enclosures:",
-    ...encEn,
+    ...actions.flatMap((ask) => [`Request in the letter: ${ask}`, "[response]", ""]),
+    ...(showEnclosures ? ["Enclosures:", ...encEn] : []),
     "",
     "Yours faithfully,",
     "",

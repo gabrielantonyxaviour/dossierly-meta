@@ -26,9 +26,11 @@ let cookie: string;
 const post = (documentId: string) => POST(new Request("https://case.test/api/letters/draft", {
   method: "POST", headers: { cookie }, body: JSON.stringify({ documentId }),
 }));
-const pack = (id: string) => GET(new Request(
-  `https://case.test/api/letters/adviser-pack?person=me&documentId=${id}`, { headers: { cookie } },
-));
+const pack = (id: string, timeZone?: string) => {
+  const zone = timeZone === undefined ? "" : `&timeZone=${encodeURIComponent(timeZone)}`;
+  return GET(new Request(`https://case.test/api/letters/adviser-pack?person=me&documentId=${id}${zone}`,
+    { headers: { cookie } }));
+};
 
 beforeEach(async () => {
   mock.userId = crypto.randomUUID();
@@ -80,6 +82,11 @@ it("lets another issuer use KPA without writing residence facts or advancing the
 
 it("returns a Polish procedural tax reply and all three sending routes without invoking a model", async () => {
   await photo();
+  const c = caseClient(mock.userId);
+  await c.create("documents", {
+    id: "original_watch_reply", kind: "letter", source: "agent", title: "Reply to the office",
+    extractedFields: { draft: "Pierwotna odpowiedź", triggeredBy: photoId },
+  });
   const res = await post(photoId);
   expect(res.status).toBe(200);
   const body = await res.json();
@@ -88,12 +95,13 @@ it("returns a Polish procedural tax reply and all three sending routes without i
   expect(body.drafts[0].body).toContain(office);
   expect(body.drafts[0].body).toContain("1. Tłumaczenie przysięgłe");
   expect(body.drafts[0].body).not.toContain(residence.caseNumber);
-  const c = caseClient(mock.userId);
   await c.create("documents", { title: "Certified translation", kind: "other", status: "have" });
   await c.create("documents", { title: "Unrelated document", kind: "other", status: "have" });
   const held = await (await post(photoId)).json();
   expect(held.drafts[0].body).toContain("1. Tłumaczenie przysięgłe");
   expect(held.drafts[0].body).not.toContain("Unrelated document");
+  const drafts = (await c.list("documents")).filter((doc) => doc.extractedFields.triggeredBy === photoId);
+  expect(drafts).toMatchObject([{ id: "original_watch_reply", title: held.drafts[0].title }]);
   for (const channel of ["Poczta Polska", "e-Urząd Skarbowy", "e-Doręczenia", "art. 12 §6"]) {
     expect(body.sendSteps.join(" ")).toContain(channel);
   }
@@ -133,7 +141,19 @@ it("packs every source tax letter, evidence, quoted calculation and linked open 
   expect(data.case.openTasks).toEqual([expect.objectContaining({ letterId: photoId, title: "Certified translation" })]);
   expect(summary).toContain(taxCitation("12.1").quote);
   expect(summary).toContain("Rental receipts");
-  expect(summary).not.toMatch(/Residence summons|Unrelated task|Finished task/);
+  expect(summary).toContain("(Europe/Warsaw)");
+  expect(summary).not.toMatch(/Residence summons|Unrelated task|Finished task|doc_lk_|synthetic\.png/);
+});
+
+it.each([
+  ["Asia/Kolkata", "Asia/Kolkata"], ["Europe/Invented", "Europe/Warsaw"], ["+05:30", "Europe/Warsaw"],
+])("serves the pack in the validated viewer zone for %s", async (query, expected) => {
+  await photo();
+  const res = await pack(photoId, query);
+  expect(res.status).toBe(200);
+  const { data, summary } = await res.json();
+  const generated = new Intl.DateTimeFormat("en-GB", { timeZone: expected, dateStyle: "medium", timeStyle: "short" });
+  expect(summary).toContain(`Generated: ${generated.format(new Date(data.generatedAt))} (${expected})`);
 });
 
 it("validates the input, limits lookup to the authenticated case and rejects residence letters", async () => {

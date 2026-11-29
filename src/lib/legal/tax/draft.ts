@@ -1,3 +1,5 @@
+import { letterDeadlineTitle } from "../../case/letter-title";
+import { isDocumentRequest } from "./requests";
 import type { CaseSnapshot } from "../../case/types";
 import { warsawToday } from "../../case/next-step";
 import { POSTING_STEPS } from "./articles";
@@ -26,11 +28,16 @@ export function taxDraft(doc: DraftLetter, snap: CaseSnapshot) {
   const fields = doc.extractedFields;
   const office = fields.office || "[nazwa urzędu skarbowego]";
   const asks = enclosureAsks(doc, snap);
+  const actions = asks.filter((ask) => !isDocumentRequest(ask));
+  const documents = asks.filter(isDocumentRequest);
+  const title = letterDeadlineTitle({ subject: doc.title, ask: requestsOf(doc)[0] ?? asks[0],
+    sender: fields.office || fields.sender || "the tax office" });
   const cover = buildCoverLetter({
     office, caseReference: fields.caseNumber || null, letterDate: taxDateSchema.safeParse(fields.dateOnLetter).data ?? null,
     letterTypePl: null, years: [], names: snap.profile.fullName ? [snap.profile.fullName] : [],
     address: "", city: snap.profile.city ?? "", today: warsawToday(), channel: "post", replyToRequest: true,
-    enclosures: asks.slice(0, 100).map((title) => ({ title: title.slice(0, 300) })),
+    actions: actions.slice(0, 100).map((ask) => ask.slice(0, 600)),
+    enclosures: documents.slice(0, 100).map((title) => ({ title: title.slice(0, 300) })),
   });
   const sendSteps = [
     SEND_STEPS.e_urzad.title, ...SEND_STEPS.e_urzad.steps, SEND_STEPS.e_urzad.proof,
@@ -38,6 +45,6 @@ export function taxDraft(doc: DraftLetter, snap: CaseSnapshot) {
     SEND_STEPS.post.title, ...SEND_STEPS.post.steps, SEND_STEPS.post.proof, ...POSTING_STEPS,
   ];
   return { authority: "tax" as const, letterTitle: doc.title, sendSteps,
-    drafts: [{ kind: "reply" as const, title: "Reply to the office", to: office, subject: cover.subject,
+    drafts: [{ kind: "reply" as const, title, to: office, subject: cover.subject,
       body: cover.pl, language: "pl" as const }] };
 }

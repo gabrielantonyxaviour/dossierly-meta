@@ -25,3 +25,26 @@ export function incomingTitle(source: {
   }
   return source.subject.replace(/^(?:(?:fw|fwd):\s*)+/i, "").trim().slice(0, 200) || "Office letter";
 }
+
+const shorten = (s: string, length: number) =>
+  s.length <= length ? s : `${s.slice(0, length - 1).trimEnd()}…`;
+
+/** The first request identifies the work. Keep the sender visible even when either field is long. */
+export function letterDeadlineTitle(source: { subject: string; ask?: string; sender?: string | null }) {
+  const ask = source.ask?.trim().replace(/[.;:]+$/, "");
+  const sender = source.sender?.trim().replace(/^"?(.+?)"?\s+<[^<>]+@[^<>]+>$/, "$1");
+  const transfer = /^(?:please )?(?:send|submit|provide|supply|enclose|attach)\s+/i;
+  const document = /\b(?:certificates?|agreements?|cop(?:y|ies)|translations?|documents?|receipts?|passports?|returns?|statements?)\b/i;
+  const action = /^(?:sign|explain|correct|amend|review|attend|bring|appear|complete|collect|give|show|obtain|pay|confirm)\b/i;
+  const isTransfer = !!ask && (transfer.test(ask) || (!action.test(ask) && document.test(ask)));
+  let what = ask || incomingTitle({ subject: source.subject }).replace(/\s+\([^()]+\)$/, "");
+  if (isTransfer && ask) {
+    const object = ask.replace(transfer, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+    what = `Send ${object}`;
+  }
+  if (!sender) return shorten(what, 79);
+  const join = isTransfer ? " to " : " — ";
+  const room = 79 - join.length;
+  const who = shorten(sender, room - Math.min(what.length, 33));
+  return `${shorten(what, room - who.length)}${join}${who}`;
+}

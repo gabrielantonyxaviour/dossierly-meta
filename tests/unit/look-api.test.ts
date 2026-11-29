@@ -231,7 +231,7 @@ describe("POST /api/look/commit", () => {
     expect(snap.facts.caseNumber).toEqual({ value: "WSC-II-S.6151.48213.2026", source: { type: "letter", ref: lookId }, confirmedByUser: true });
     expect(snap.documents[0]).toMatchObject({ id: `doc_${lookId}`, kind: "letter", source: "scan", fileKey: `looks/u_look_a/${lookId}.png`, extractedFields: { caseNumber: "WSC-II-S.6151.48213.2026", dateOnLetter: "2026-10-22", legalBasis: "art. 64 § 2 KPA" } });
     expect(snap.deadlines[0]).toMatchObject({ id: `ddl_${lookId}`, dueDate: "2026-11-10", triggeredBy: `doc_${lookId}`, status: "open" });
-    expect(snap.deadlines[0].title).toBe("Send the 3 missing documents (WSC-II-S.6151.48213.2026)");
+    expect(snap.deadlines[0].title).toBe("Send a rental agreement to MAZOWIECKI URZĄD WOJEWÓDZKI W WARSZAWIE");
     expect(snap.deadlines[0].computation.legalRefUrl).toMatch(/^https:/);
     expect(snap.tasks).toHaveLength(3);
     expect(snap.tasks.every((t) => t.origin === "letter" && t.dueDeadlineId === `ddl_${lookId}`)).toBe(true);
@@ -241,12 +241,13 @@ describe("POST /api/look/commit", () => {
   it("is idempotent and moves the deadline when the delivery date changes", async () => {
     const lookId = await doLook();
     await send("u_look_a", { lookId, delivery: delivered });
+    await caseClient("u_look_a").patch("deadlines", `ddl_${lookId}`, { title: "My saved deadline" });
     await send("u_look_a", { lookId, delivery: delivered });
     const again = await send("u_look_a", { lookId, delivery: { kind: "delivered", date: "2026-10-29" } });
     expect((await again.json()).deadline.dueDate).toBe("2026-11-12");
     const snap = await caseClient("u_look_a").snapshot();
     expect([snap.documents.length, snap.deadlines.length, snap.tasks.length, snap.events.length]).toEqual([1, 1, 3, 1]);
-    expect(snap.deadlines[0].dueDate).toBe("2026-11-12");
+    expect(snap.deadlines[0]).toMatchObject({ dueDate: "2026-11-12", title: "My saved deadline" });
   });
 
   it("applies the user's corrections to the facts and rejects unknown keys", async () => {
@@ -255,7 +256,7 @@ describe("POST /api/look/commit", () => {
     expect(ok.status).toBe(200);
     const snap = await caseClient("u_look_a").snapshot();
     expect(snap.facts.caseNumber?.value).toBe("WSC-II-S.6151.48218.2026");
-    expect(snap.deadlines[0].title).toContain("WSC-II-S.6151.48218.2026");
+    expect(snap.documents[0].extractedFields.caseNumber).toBe("WSC-II-S.6151.48218.2026");
     const bad = await send("u_look_a", { lookId, corrections: { password: "x" } });
     expect(bad.status).toBe(400);
     expect((await bad.json()).code).toBe("invalid_correction");
