@@ -105,3 +105,17 @@ export function scripted(steps: Array<(body: AnthropicBody, n: number) => Reply 
 export function deps(env: Env, key: string, accountId: string, over: Partial<TurnDeps> = {}): TurnDeps {
   return { env, userId: key, accountId, plan: "one_case", sample: false, now: () => NOW, ...over };
 }
+
+/** Additional uncounted letters for guide tests. S1 fixtures retain their single-letter resolution cases. */
+export async function seedGuideLetters(env: Env, key: string) {
+  const cases = caseClient(key, env);
+  for (const tax of [false, true]) {
+    const rule = { period: { amount: 7, unit: "days" }, from: "delivery", fixedDate: null,
+      quote: "W terminie 7 dni od doręczenia.", delivery: null };
+    await cases.create("documents", { id: tax ? "doc_tax" : "doc_new", kind: "letter", source: "email",
+      title: tax ? "Tax office request for receipts" : "Residence office request for a photograph", status: "have",
+      extractedFields: { authorityFamily: tax ? "tax" : "residence", dateOnLetter: "2026-11-09" },
+      ...(tax ? { taxEvidence: { deadline: rule, asks: [], requestedDocumentIds: [] } }
+        : { deadlineEvidence: rule }) });
+  }
+}

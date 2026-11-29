@@ -6,6 +6,7 @@ import type { HistoryMessage, MessageDto, OriginPage } from "./schema";
 import type { MessageIn, Thread } from "./store";
 
 export interface ChatApi {
+  appendNote(threadId: string, key: string, message: MessageIn): Promise<{ message_id: string }>;
   list(opts?: { archived?: boolean; page?: string; q?: string }): Promise<Thread[]>;
   create(input: {
     origin: "page" | "sheet" | "call";
@@ -68,6 +69,7 @@ export function chatClient(userId: string, env: Env = getEnv()): ChatApi {
       ).messages,
     startTurn: (origin, originPage, user, assistant, signal) =>
       call("first-turn", "POST", { origin, originPage, user, assistant }, signal),
+    appendNote: (id, key, message) => call(`threads/${enc(id)}/note`, "POST", { key, message }),
     appendTurn: (id, expectedVersion, user, assistant, signal) =>
       call(`threads/${enc(id)}/turn`, "POST", { expectedVersion, user, assistant }, signal),
   };

@@ -9,6 +9,13 @@ const HI_ACT =
   "पेमेंट\\sकर|ईमेल\\sकर|बुक\\sकर|भर|चुका";
 
 export const hi: LangPhrases = {
+  where: [/कहाँ|कहां/iu],
+  how: [/कैसे|कैसी/iu],
+  choseShow: [/ऐप में दिखा|चरण दर चरण दिखा/iu],
+  choseTell: [/मुझे बता/iu],
+  pointerOnly: [/^(?:यहीं|यहाँ|यहां)(?: है)?[।.! ]*$/iu],
+  jobCountDeadline: [/समय[- ]?सीमा|अंतिम तिथि|आखिरी तारीख/iu],
+  jobAnswerSummons: [/समन.{0,30}जवाब/iu],
   advice: [
     /\baapko (?:appeal|sign|intezaar) (?:karni|karna) chahiye\b/i,
     re("मैं\\s[^।.!?]{0,20}(सलाह|सुझाव|अनुशंसा)\\s[^।.!?]{0,15}(देता|देती|दूँगा|दूँगी|दूंगा|दूंगी)"),

@@ -3,8 +3,10 @@
  * sends, the UI before it renders); an unknown block is dropped, never rendered.
  */
 import { z } from "zod";
-import { ENTITY_KINDS, PAGE_IDS } from "./registry/pages";
+import { ENTITY_KINDS, NAV_PAGES, NAV_ROUTE, PAGE_IDS, pageForPath } from "./registry/pages";
 import { LOCALES } from "@/lib/i18n/locales";
+import { TARGET_IDS } from "./registry/targets";
+import { LIVE_WALKTHROUGH_IDS, walkthroughById } from "./registry/walkthroughs";
 import { CHAT, TURN } from "./limits";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -61,7 +63,18 @@ export const letterBlock = z
   })
   .strict();
 
-export const blockSchema = z.discriminatedUnion("type", [countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock]);
+const walk = z.enum(LIVE_WALKTHROUGH_IDS);
+export const previewBlock = z.object({
+  type: z.literal("deadline_preview"), documentId: id, dueDate: isoDate, startDate: isoDate,
+  rule: short(400), steps: z.array(short(400)).max(8), article: countdownBlock.shape.article, saved: z.literal(false),
+}).strict();
+const walked = z.object({
+  type: z.literal("walkthrough_done"), walkthroughId: walk, steps: z.number().int().min(1).max(12),
+  deadlineId: id.optional(),
+}).strict();
+export const blockSchema = z.discriminatedUnion("type", [
+  countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock, previewBlock, walked,
+]);
 export type Block = z.infer<typeof blockSchema>;
 export type CountdownBlock = z.infer<typeof countdownBlock>;
 export type LawQuoteBlock = z.infer<typeof lawQuoteBlock>;
@@ -90,7 +103,22 @@ export const refSchema = z
 export type Ref = z.infer<typeof refSchema>;
 
 /** A follow-up the person may tap. `key` is a message key the client resolves, never model text. */
-export const suggestionSchema = z.object({ key: short(80) }).strict();
+export const ROUTE_CHOICES = ["tell", "fill", "show"] as const;
+export type RouteChoice = typeof ROUTE_CHOICES[number];
+const choice = z.object({ walkthrough: walk, route: z.enum(ROUTE_CHOICES) }).strict();
+const start = z.object({ type: z.literal("walkthrough"), id: walk, document_id: id.optional() }).strict();
+const nav = z.object({ type: z.literal("navigate"), page: z.enum(NAV_PAGES),
+  route: short(200).regex(NAV_ROUTE) }).strict();
+export const uiActionSchema = z.discriminatedUnion("type", [
+  nav, z.object({ type: z.literal("point"), target: z.enum(TARGET_IDS) }).strict(), start,
+]).refine(a => a.type !== "navigate" || pageForPath(a.route) === a.page, "Unexpected destination");
+export type UiAction = z.infer<typeof uiActionSchema>;
+const actionOrder = { navigate: 0, point: 1, walkthrough: 2 };
+export const uiActionsSchema = z.array(uiActionSchema).max(3).refine(actions =>
+  actions.every((a, i) => i === 0 || actionOrder[a.type] > actionOrder[actions[i - 1]!.type]));
+export const suggestionSchema = z.object({ key: short(80), action: z.discriminatedUnion("type", [
+  choice.extend({ type: z.literal("route") }), start,
+]).optional() }).strict();
 export type Suggestion = z.infer<typeof suggestionSchema>;
 
 export const pageIdSchema = z.enum(PAGE_IDS);
@@ -110,6 +138,9 @@ export type PageContext = z.infer<typeof pageContextSchema>;
 export const turnInputSchema = z
   .object({
     thread_id: id.optional(),
+    walkthrough: z.object({ id: walk, step: short(40) }).strict()
+      .refine(v => walkthroughById(v.id)?.steps.some(s => s.id === v.step)).optional(),
+    route_choice: choice.optional(),
     text: z.string().trim().min(1).max(TURN.maxTextChars),
     page_context: pageContextSchema.optional(),
     origin: z.enum(["page", "sheet"]),
@@ -130,6 +161,7 @@ export const finalEventSchema = z.object({
   blocks: z.array(blockSchema).max(8).optional(),
   refs: z.array(refSchema).max(12).optional(),
   suggestions: z.array(suggestionSchema).max(TURN.maxSuggestions).optional(),
+  ui_actions: uiActionsSchema.optional(),
   thread_id: short(64),
   message_ids: z.array(short(64)).max(2),
   left_today: z.number().int().min(0).optional(),
@@ -213,6 +245,7 @@ export interface MessageDto {
   blocks?: Block[];
   refs?: Ref[];
   suggestions?: Suggestion[];
+  ui_actions?: UiAction[];
   page?: string;
   createdAt: string;
 }

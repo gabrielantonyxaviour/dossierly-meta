@@ -7,6 +7,10 @@ import type { ToolMessage, ToolReply, ToolSpec } from "../model/anthropic-tools"
 import { TURN } from "./limits";
 import type { StageKey } from "./registry/labels";
 import { assistTool, TOOL_DEFS, type ToolCtx } from "./tools";
+import type { Env } from "../server/env";
+import { logRefusal } from "./guide/refusal";
+import { advanceScope } from "./guide/scope";
+import type { UiAction } from "./schema";
 import { toolError } from "./tools/types";
 
 export interface LoopResult {
@@ -18,6 +22,8 @@ export interface LoopResult {
 }
 
 const STAGE_OF: Record<string, StageKey> = {
+  count_deadline: "stage.counting", app_guide: "stage.finding_place", point_at: "stage.finding_place",
+  navigate: "stage.finding_place", start_walkthrough: "stage.finding_place",
   get_case_item: "stage.reading_case", get_letter: "stage.reading_letter",
   quote_article: "stage.quoting", residence_status: "stage.reading_case",
 };
@@ -26,6 +32,7 @@ export async function runLoop(args: {
   call: (messages: ToolMessage[], tools: ToolSpec[]) => Promise<ToolReply>;
   messages: ToolMessage[];
   tools: ToolCtx;
+  env: Env;
   signal?: AbortSignal;
   stage: (key: StageKey) => void;
 }): Promise<LoopResult> {
@@ -51,7 +58,29 @@ export async function runLoop(args: {
         used.add(tc.function.name);
         const key = STAGE_OF[tc.function.name];
         if (key) stage(key);
-        content = assistTool(tc.function.name, tc.function.arguments, tools).content;
+        const name = tc.function.name;
+        const outcome = assistTool(name, tc.function.arguments, tools);
+        content = outcome.content;
+        if (outcome.refusal) {
+          let raw: unknown;
+          try { raw = JSON.parse(tc.function.arguments); } catch { /* no usable keys */ }
+          logRefusal(args.env, TOOL_DEFS.some(d => d.function.name === name) ? name : "unknown", raw, outcome.refusal);
+          tools.guide.refusals.push(outcome.refusal);
+          if (outcome.refusal === "not_in_case") {
+            tools.guide.entityRefused = true;
+            tools.guide.actions = [];
+          }
+        } else if (outcome.actions) {
+          const actions = new Map(tools.guide.actions.map(a => [a.type, a]));
+          for (const action of outcome.actions) {
+            if (action.type === "navigate") actions.delete("point");
+            actions.set(action.type, action);
+          }
+          const order: UiAction["type"][] = ["navigate", "point", "walkthrough"];
+          tools.guide.actions = order.flatMap(type => actions.get(type) ?? []);
+          advanceScope(tools.scope, outcome.actions);
+        }
+        if (outcome.selected) tools.scope.selected = outcome.selected;
       }
       messages.push({ role: "tool", tool_call_id: tc.id, content });
     });

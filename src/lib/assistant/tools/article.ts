@@ -3,7 +3,7 @@ import { ARTICLES, articleLabel, type ArticleId } from "../../legal/articles";
 import { TAX_ARTICLES, TAX_SOURCE_URL } from "../../legal/tax/articles";
 import type { Ledger, QuotedArticle } from "../ledger";
 import { fit } from "./fit";
-import { toolError, type ToolCtx, type ToolOutcome } from "./types";
+import { toolError, type ReadToolCtx, type ToolOutcome } from "./types";
 
 export const articleArgs = z.object({
   act: z.enum(["KPA", "UoC", "OP"]),
@@ -38,7 +38,7 @@ function record(ledger: Ledger, q: QuotedArticle, text: string, url: string) {
 }
 
 /** Verbatim Polish text and source of a held article. Refusals list the available articles. */
-export function quoteArticle(raw: unknown, ctx: ToolCtx): ToolOutcome {
+export function quoteArticle(raw: unknown, ctx: ReadToolCtx): ToolOutcome {
   const parsed = articleArgs.safeParse(raw);
   const stage = "stage.quoting" as const;
   if (!parsed.success) {

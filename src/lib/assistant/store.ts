@@ -11,9 +11,7 @@ import { CHAT } from "./limits";
 import {
   historyMessage, type HistoryMessage,
   originPageSchema,
-  parseBlocks,
-  refSchema,
-  suggestionSchema,
+  type UiAction,
   type Block,
   type MessageDto,
   type OriginPage,
@@ -21,6 +19,8 @@ import {
   type Suggestion,
   type ThreadDto,
 } from "./schema";
+
+import { toMessage, type MessageRow } from "./message-row";
 
 export class ChatError extends ApiError {}
 
@@ -36,19 +36,12 @@ interface ThreadRow {
   updated_at: number;
   archived_at: number | null;
 }
-interface MessageRow {
-  seq: number; id: string;
-  role: "user" | "assistant";
-  content: string;
-  page: string | null;
-  created_at: number;
-}
-
 export interface MessageIn {
   refused?: boolean;
   text: string;
   blocks?: Block[];
   refs?: Ref[];
+  ui_actions?: UiAction[];
   suggestions?: Suggestion[];
   page?: string;
 }
@@ -81,34 +74,6 @@ function toThread(r: ThreadRow): Thread {
     updatedAt: iso(r.updated_at),
     version: r.version,
     archived: r.archived_at !== null,
-  };
-}
-
-function toMessage(r: MessageRow): MessageDto {
-  let body: Record<string, unknown> = {};
-  try {
-    body = JSON.parse(r.content) as Record<string, unknown>;
-  } catch {
-    /* an unreadable row shows as an empty message rather than failing the chat */
-  }
-  const blocks = parseBlocks(body.blocks);
-  const refs = (Array.isArray(body.refs) ? body.refs : []).flatMap((x) => {
-    const p = refSchema.safeParse(x);
-    return p.success ? [p.data] : [];
-  });
-  const suggestions = (Array.isArray(body.suggestions) ? body.suggestions : []).flatMap((x) => {
-    const p = suggestionSchema.safeParse(x);
-    return p.success ? [p.data] : [];
-  });
-  return {
-    id: r.id,
-    role: r.role,
-    text: typeof body.text === "string" ? body.text : "",
-    ...(blocks.length ? { blocks } : {}),
-    ...(refs.length ? { refs } : {}),
-    ...(suggestions.length ? { suggestions } : {}),
-    ...(r.page ? { page: r.page } : {}),
-    createdAt: iso(r.created_at),
   };
 }
 
@@ -245,6 +210,23 @@ export class ChatStore {
       .map(historyMessage);
   }
 
+  async appendNote(threadId: string, key: string, message: MessageIn): Promise<string> {
+    const bytes = new TextEncoder().encode(JSON.stringify([threadId, key]));
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const id = "ms_" + Array.from(hash.slice(0, 20), b => b.toString(16).padStart(2, "0")).join("");
+    return this.sql.transactionSync(() => {
+      this.writable();
+      const thread = this.row(threadId);
+      if (this.sql.exec("SELECT id FROM chat_messages WHERE thread_id = ? AND id = ?", threadId, id).length) return id;
+      if ((this.sql.exec<{ n: number }>(Q.countMessages, threadId)[0]?.n ?? 0) >= CHAT.maxMessagesPerThread)
+        throw new ChatError(409, "This chat is full. Start a new one.", "chat_full");
+      const at = Date.now();
+      this.sql.exec(Q.insertNote, id, threadId, JSON.stringify(message), at);
+      this.sql.exec(Q.bumpThread, thread.title, at, threadId);
+      return id;
+    });
+  }
+
   /** Saves the person's message and Mila's reply together, if the chat is still at `expectedVersion`. */
   appendTurn(
     threadId: string,
@@ -283,6 +265,7 @@ export class ChatStore {
           text,
           ...(m.refused ? { refused: true } : {}),
           ...(blocks?.length ? { blocks } : {}),
+          ...(m.ui_actions?.length ? { ui_actions: m.ui_actions } : {}),
           ...(refs?.length ? { refs } : {}),
           ...(suggestions?.length ? { suggestions } : {}),
         }),

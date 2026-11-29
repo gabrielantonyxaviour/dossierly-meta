@@ -2,6 +2,8 @@
 import type { Locale } from "@/lib/i18n/locales";
 import { translator } from "@/lib/i18n/translate";
 
+import { TARGET_LABELS_EN, WALK_EN } from "./registry/labels";
+
 export const LINE_KEYS = {
   boundary: "assistant.line.boundary",
   canDo1: "assistant.line.can_do_1",
@@ -29,7 +31,7 @@ export const SUGGEST_KEYS = {
 export function fixedLine(key: string, locale: Locale): string {
   const short = key.replace(/^assistant\./, "");
   const found = translator(locale, "assistant")(short);
-  return found === short ? key : found;
+  return found === short ? (WALK_EN[short] ?? TARGET_LABELS_EN[`assistant.${short}`] ?? key) : found;
 }
 
 export type LineResolver = (key: string) => string;

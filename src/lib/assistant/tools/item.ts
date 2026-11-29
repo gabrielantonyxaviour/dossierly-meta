@@ -5,7 +5,7 @@ import { requestsOf } from "../../legal/tax/evidence";
 import { modelText, modelView } from "../model-data";
 import { fit } from "./fit";
 import { letterFields } from "./letter-fields";
-import { toolError, type ToolCtx, type ToolOutcome } from "./types";
+import { toolError, type ReadToolCtx, type ToolOutcome } from "./types";
 
 export const caseItemArgs = z.object({ collection: z.enum(COLLECTIONS), id: z.string().min(1).max(64) });
 const EXAMPLE = { collection: "deadlines", id: "ddl_abc123" };
@@ -15,7 +15,7 @@ export function findItem(snapshot: CaseSnapshot, collection: Collection, id: str
   return rows.find(r => r.id === id) ?? null;
 }
 
-export function getCaseItem(raw: unknown, ctx: ToolCtx): ToolOutcome {
+export function getCaseItem(raw: unknown, ctx: ReadToolCtx): ToolOutcome {
   const parsed = caseItemArgs.safeParse(raw);
   if (!parsed.success) {
     return { content: toolError(`Pass a collection (${COLLECTIONS.join(", ")}) and an id.`, EXAMPLE), stage: null };
@@ -24,7 +24,8 @@ export function getCaseItem(raw: unknown, ctx: ToolCtx): ToolOutcome {
   const item = findItem(ctx.snapshot, collection, id);
   const stage = "stage.reading_case";
   if (!item) {
-    return { content: toolError("not_in_case: there is no such item in this case. Use an id from the case summary.",
+    return { refusal: "not_in_case",
+      content: toolError("not_in_case: there is no such item in this case. Use an id from the case summary.",
       EXAMPLE), stage };
   }
   const { masker, ledger } = ctx;
@@ -51,5 +52,6 @@ export function getCaseItem(raw: unknown, ctx: ToolCtx): ToolOutcome {
     view.at = `${day} ${warsawTime(item.at)}`;
   }
   ledger.touch({ collection, id, title, ...(date ? { date } : {}) });
-  return { content: fit(view), stage };
+  const kind = collection === "documents" ? "document" : collection === "deadlines" ? "deadline" : undefined;
+  return { content: fit(view), stage, ...(kind ? { selected: { kind, id } } : {}) };
 }
