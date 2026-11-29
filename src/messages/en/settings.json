@@ -114,5 +114,7 @@
   "deleteAck": "I understand this cannot be undone",
   "deleteConfirm": "Delete my account",
   "deleteFailed": "Couldn’t delete your account. Check your connection and try again.",
-  "deletePending": "A payment is still being processed. Try again in a few minutes."
+  "deletePending": "A payment is still being processed. Try again in a few minutes.",
+  "people": "People",
+  "peopleSub": "Cases you run for family and friends"
 }

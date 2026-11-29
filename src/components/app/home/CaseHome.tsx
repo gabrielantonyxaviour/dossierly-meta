@@ -12,6 +12,7 @@ import { OpenTasks, QuickActions, RecentActivity, UpcomingAppointment } from "./
 import { CaseStrip } from "./CaseStrip";
 import { ReadyCard } from "../ready/ReadyCard";
 import { ReviewEntry } from "../review/ReviewEntry";
+import { PeopleStrip } from "../people/PeopleStrip";
 import "./home.css";
 
 function HomeSkeleton() {
@@ -46,6 +47,7 @@ export function CaseHome() {
           <Link href="/app/settings" className="hm-me" aria-label={t("settingsProfile")}><Avatar name={snapshot.profile.fullName} size={34} /></Link>
         </>}
       />
+      <PeopleStrip />
       <div className="hm-grid">
         <div className="hm-col">
           <ReadyCard c={snapshot} now={now} />

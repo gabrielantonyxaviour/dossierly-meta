@@ -84,6 +84,7 @@ export function SettingsScreen() {
       <Section title={t("app")}>
         <Card flush>
           <Row icon="card" title={t("plan")} href="/plan" chevron />
+          <Row icon="user" title={t("people")} sub={t("peopleSub")} href="/app/people" chevron />
           {isAdmin && <Row icon="shield" title="Admin" sub="Whitelist, promo codes, audit" href="/admin" chevron />}
           <Row icon="bell" title={t("notifications")} href="/app/notifications" chevron />
         </Card>

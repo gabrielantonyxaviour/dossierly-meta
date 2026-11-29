@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PersonBar } from "./people/PersonBar";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
@@ -95,6 +96,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className={`sh${immersive ? " sh--immersive" : ""}`}>
       <Sidebar path={path} />
       <main className="sh-main" id="main">
+        <PersonBar />
         {isLegacyRoute(path) ? <LegacyBoundary>{children}</LegacyBoundary> : children}
       </main>
       {!immersive && <TabBar path={path} />}

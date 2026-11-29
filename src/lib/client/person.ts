@@ -37,3 +37,46 @@ export function personUrl(path: string) {
   url.searchParams.set("person", activePerson);
   return url.pathname + url.search + url.hash;
 }
+
+const STORE_KEY = "dossierly:person";
+
+/** Restores this tab's selection after a reload (sessionStorage, per tab). Storage may be blocked: then it is "me". */
+export function restoreActivePerson() {
+  try {
+    const saved = sessionStorage.getItem(STORE_KEY);
+    if (saved && personIdSchema.safeParse(saved).success && saved !== HOLDER) setActivePerson(saved);
+  } catch { /* storage blocked */ }
+}
+
+/** Persists every change of selection for this tab. */
+export function persistActivePerson() {
+  return subscribePerson(() => {
+    try {
+      if (activePerson === undefined || activePerson === HOLDER) sessionStorage.removeItem(STORE_KEY);
+      else sessionStorage.setItem(STORE_KEY, activePerson);
+    } catch { /* storage blocked */ }
+  });
+}
+
+let installed = false;
+/**
+ * Every same-origin /api request from this tab carries the selected person, so screens that call fetch directly
+ * act on the case the person chose. A 403 not_your_person (the person was removed) falls back to the holder.
+ */
+export function installPersonFetch() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  const base = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const path = url.startsWith(location.origin) ? url.slice(location.origin.length) : url;
+    if (activePerson === undefined || !path.startsWith("/api/")) return base(input, init);
+    const headers = personHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const res = await base(input, { ...init, headers });
+    if (res.status === 403) {
+      const body = await res.clone().json().catch(() => null) as { code?: string } | null;
+      if (body?.code === "not_your_person") resetActivePerson();
+    }
+    return res;
+  };
+}

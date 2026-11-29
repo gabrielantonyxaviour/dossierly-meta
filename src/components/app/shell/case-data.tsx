@@ -3,6 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { nextStep, type NextStep } from "@/lib/case/next-step";
 import type { CaseItemMap, CaseSnapshot, Collection, Profile } from "@/lib/case/types";
 import { tNow } from "@/lib/i18n/current";
+import { installPersonFetch, persistActivePerson, restoreActivePerson, subscribePerson } from "@/lib/client/person";
+
+/* The selected person (a helper running several cases) travels with every /api request from this tab. */
+if (typeof window !== "undefined") { installPersonFetch(); restoreActivePerson(); persistActivePerson(); }
 
 /* Client view of the server case (/api/case). One fetch shared by the whole shell; refreshes on focus and
    every 45 s so writes from other flows (letters, counter, calls) appear without a reload. */
@@ -35,11 +39,14 @@ export function CaseDataProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
+  /* Bumped when the selected person changes, so a late answer for the previous person is dropped. */
+  const gen = useRef(0);
 
   const refresh = useCallback(() => {
     if (inflight.current) return inflight.current;
+    const g = gen.current;
     const p = json<CaseSnapshot>("/api/case")
-      .then((s) => { setSnapshot(s); setStatus("ready"); setError(null); })
+      .then((s) => { if (g !== gen.current) return; setSnapshot(s); setStatus("ready"); setError(null); })
       .catch((e: Error) => { setError(navigator.onLine ? e.message : tNow("shell")("offline")); setStatus((old) => (old === "ready" ? "ready" : "error")); })
       .finally(() => { inflight.current = null; });
     inflight.current = p;
@@ -53,7 +60,8 @@ export function CaseDataProvider({ children }: { children: ReactNode }) {
     window.addEventListener("online", onFocus);
     window.addEventListener("dossierly:case-changed", onFocus);
     const t = setInterval(onFocus, 45_000);
-    return () => { document.removeEventListener("visibilitychange", onFocus); window.removeEventListener("online", onFocus); window.removeEventListener("dossierly:case-changed", onFocus); clearInterval(t); };
+    const offPerson = subscribePerson(() => { gen.current += 1; inflight.current = null; setSnapshot(null); setStatus("loading"); void refresh(); });
+    return () => { document.removeEventListener("visibilitychange", onFocus); window.removeEventListener("online", onFocus); window.removeEventListener("dossierly:case-changed", onFocus); clearInterval(t); offPerson(); };
   }, [refresh]);
 
   const patchItem = useCallback<CaseData["patchItem"]>(async (kind, id, patch) => {

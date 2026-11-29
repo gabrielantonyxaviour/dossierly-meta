@@ -1,0 +1,22 @@
+/* People: the switcher on home, the "viewing someone else's case" bar and the add form. */
+.pp-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 0 14px; scrollbar-width: none; }
+.pp-strip::-webkit-scrollbar { display: none; }
+.pp-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 14px 6px 6px; border: 0; border-radius: var(--pill); background: var(--surface); box-shadow: var(--ring); color: var(--ink); text-decoration: none; cursor: pointer; transition: box-shadow 0.2s, background 0.2s; }
+.pp-chip:hover { background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
+.pp-chip.is-on { box-shadow: 0 0 0 2px var(--ink); }
+.pp-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pp-chip-text { display: grid; text-align: left; line-height: 1.15; }
+.pp-chip-text b { font-weight: 500; font-size: 0.9375rem; }
+.pp-chip-text small { color: var(--ink-3); font-size: 0.75rem; }
+.pp-chip--all { padding: 6px 16px; font-size: 0.875rem; color: var(--ink-2); }
+
+.pp-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; background: var(--ink); color: var(--surface); font-size: 0.875rem; }
+.pp-bar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-bar-actions { display: flex; gap: 14px; flex: none; }
+.pp-bar-actions a, .pp-bar-actions button { color: inherit; font: inherit; font-weight: 500; background: none; border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.pp-here { margin-left: 8px; font-size: 0.75rem; font-weight: 400; color: var(--ink-3); }
+.pp-hint { margin: 10px 2px 0; }
+.pp-form { display: grid; gap: 14px; }
+.pp-field { display: grid; gap: 6px; }
+.pp-field > span { font-size: 0.875rem; font-weight: 500; }
