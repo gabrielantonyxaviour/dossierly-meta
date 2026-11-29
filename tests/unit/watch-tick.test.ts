@@ -169,6 +169,9 @@ describe("inbox watcher tick", () => {
 
   it("leaves the inbox to the onboarding import while setup is running", async () => {
     const { env, deps, log, id } = await setup({ demo: true, inSetup: true });
+    await env.DB.prepare("INSERT INTO people(user_id,id,relation) VALUES (?, 'child', 'child')").bind(id).run();
+    await env.DB.prepare(`INSERT INTO onboarding_progress (account_id,person_id,step,completed_at,updated_at)
+      VALUES (?, 'child', 6, ?, ?)`).bind(id, CONNECTED, CONNECTED).run();
     const r = await runWatchTick(env, { accountId: id }, deps);
     expect(r.found).toBe(0);
     expect(log.reads).toBe(0);

@@ -1,3 +1,4 @@
+import { SAMPLE_USER_ID } from "../agent/schemas";
 import type { ZodType } from "zod";
 import { TASK_ROLE, type ContentOrigin, type ModelTask, type ReasoningEffort } from "../config";
 import { caseClient } from "../case/client";
@@ -21,7 +22,7 @@ export interface Ctx {
   /** Test double; production builds the Meta client from env (MODEL_API_KEY and the per-role overrides). */
   client?: ChatClient;
   /**
-   * Only explicitly tagged server fixtures may reach the demo and evaluation providers.
+   * Server fixtures may specify an origin. Real cases always use the user provider.
    */
   origin?: ContentOrigin;
 }
@@ -80,7 +81,9 @@ export async function runModel<T>(ctx: Ctx, call: ModelCall<T>): Promise<ModelOu
   assertModelsEnabled(ctx.env);
   const role = TASK_ROLE[call.task];
   const personId = ctx.userId ? splitCaseKey(ctx.userId).personId : null;
-  const origin = personId && personId !== "me" ? "user" : normaliseOrigin(ctx.origin);
+  const origin = ctx.userId === SAMPLE_USER_ID
+    ? normaliseOrigin(ctx.origin ?? "demo")
+    : ctx.userId ? "user" : normaliseOrigin(ctx.origin);
   const cfg = resolveRole(role, ctx.env, origin, call.task);
   const model = cfg.model;
   if (ctx.userId && personId !== "me") {

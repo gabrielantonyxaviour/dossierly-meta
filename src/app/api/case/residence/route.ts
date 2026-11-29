@@ -1,5 +1,5 @@
 import { saveHouseholdProfile } from "@/lib/people/profile-household";
-import { sha256Hex } from "@/lib/server/util";
+import { matchPlannerIds } from "@/lib/people/planner-ids";
 import { withCase } from "@/lib/case/route";
 import { CaseClientError } from "@/lib/case/client";
 import { warsawToday } from "@/lib/case/next-step";
@@ -16,10 +16,7 @@ export const POST = (req: Request) =>
     const action = residenceActionSchema.parse(await ctx.body());
     const snap = await c.snapshot();
     if (action.action === "household") {
-      // Older clients omit the id on first save. Retrying the same submission must reuse its seats.
-      for (const [index, member] of action.members.entries()) {
-        member.id ??= "m" + (await sha256Hex(JSON.stringify([ctx.userId, index, member.name]))).slice(0, 16);
-      }
+      await matchPlannerIds(ctx.userId, snap.profile.household ?? [], action.members);
     }
     let plan;
     try {

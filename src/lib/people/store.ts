@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/server/http";
 import { randomId } from "@/lib/server/util";
 import { importHousehold } from "./backfill";
 import { caseKey } from "./identity";
-import { liveHousehold, seatError } from "./plan";
+import { acceptingPeople, liveHousehold, seatError } from "./plan";
 import type { PersonInput, PersonRow } from "./schema";
 
 const fields = "id,name,relation,permit_type,seeded";
@@ -44,9 +44,10 @@ export async function addPerson(env: Env, accountId: string, input: PersonInput)
   const now = Date.now();
   const added = await env.DB.prepare(
     `INSERT INTO people (user_id,id,name,relation,permit_type,created_at)
-     SELECT ?,?,?,?,?,? WHERE ${liveHousehold} AND (SELECT COUNT(*) FROM people WHERE user_id=?)<?`,
+     SELECT ?,?,?,?,?,? WHERE ${acceptingPeople} AND ${liveHousehold}
+     AND (SELECT COUNT(*) FROM people WHERE user_id=?)<?`,
   ).bind(accountId, id, input.name, input.relation, input.permitType ?? null, now,
-    accountId, now, now, accountId, HOUSEHOLD_PEOPLE).run();
+    accountId, accountId, accountId, now, now, accountId, HOUSEHOLD_PEOPLE).run();
   if (!added.meta?.changes) throw await seatError(env, accountId, now);
   return { id, name: input.name, relation: input.relation, permit_type: input.permitType ?? null, seeded: 0 };
 }

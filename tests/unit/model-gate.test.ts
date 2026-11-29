@@ -90,7 +90,7 @@ describe("content-origin gate", () => {
     expect(f.calls[0]).toBe("https://api.meta.ai/v1/responses");
   });
 
-  it("runModel passes the origin through: a user call goes to Claude, a demo call to Meta, the sample selection alone is untrusted", async () => {
+  it("routes the sample case as demo, preserves user-tagged uploads and forces real cases to user", async () => {
     const seen: Array<{ model: string; origin?: string }> = [];
     const client: ChatClient = { async chat(r) { seen.push({ model: r.model, origin: r.origin }); return { content: '{"a":"x"}', usage: { tokensIn: 10, tokensOut: 5, cachedTokens: 0 } }; } };
     const call = { task: "interpret" as const, system: "S", input: "i", schema: z.object({ a: z.string() }), maxTokens: 300, masker: maskerFor({}), replay: () => ({ a: "r" }) };
@@ -98,7 +98,9 @@ describe("content-origin gate", () => {
     await runModel({ env, userId: "u1", client }, call);
     await runModel({ env, userId: "u1", client, origin: "demo" }, call);
     await runModel({ env, userId: "sample-arjun", client }, call);
+    await runModel({ env, userId: "sample-arjun", origin: "user", client }, call);
     expect(seen).toEqual([
+      { model: "claude-haiku-5-5", origin: "user" },
       { model: "claude-haiku-5-5", origin: "user" },
       { model: "muse-spark-1.2", origin: "demo" },
       { model: "claude-haiku-5-5", origin: "user" },

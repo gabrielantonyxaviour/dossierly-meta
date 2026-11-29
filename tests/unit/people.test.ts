@@ -49,6 +49,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("people directory and case routing", () => {
   it("keeps every legacy collection, imports both member stores once and never resurrects removed people", async () => {
+    await grant();
     const c = caseClient(holder);
     const member = { id: "mfilip", name: "Filip Novak", relation: "child", birthYear: 2012,
       under16: true, permitType: "temporary_residence_family" };
@@ -83,7 +84,9 @@ describe("people directory and case routing", () => {
     expect(results.map(r => r.status).sort()).toEqual([201, 201, 201, 409]);
     expect(await getPeople()).toHaveLength(HOUSEHOLD_PEOPLE);
     const id = (await results.find(r => r.status === 201)!.json()).person.id;
-    await env.DB.prepare("UPDATE entitlements SET revoked_at=1").run();
+    await env.DB.prepare("UPDATE entitlements SET expires_at=?").bind(Date.now() - 1).run();
+    expect((await snapshot(request("/api/case?person="+id))).status).toBe(200);
+    expect((await edit(request("/api/people/"+id, "PATCH", { name: "Olena Novak" }), ctx(id))).status).toBe(200);
     expect(await post()).toMatchObject({ status: 402 });
     expect((await remove(request("/api/people/" + id, "DELETE"), ctx(id))).status).toBe(200);
     expect((await remove(request("/api/people/me", "DELETE"), ctx("me"))).status).toBe(409);
@@ -148,14 +151,65 @@ describe("people directory and case routing", () => {
     expect((await getPeople())[1].unreadLettersCount).toBe(0);
   });
 
-  it("links the existing onboarding form on paid plans and safely retries omitted member ids", async () => {
-    const body = { action: "household", members: [{ name: "Marta Novak", relation: "spouse", birthYear: null }] };
-    const submit = () => residence(request("/api/case/residence", "POST", body));
-    expect((await submit()).status).toBe(402);
+  it("keeps free household names in the fee planner through both routes", async () => {
+    const members = ["Marta Novak", "Filip Novak", "Sophia Novak"].map((name, i) => ({
+      id: "mnovak" + i, name, relation: i === 0 ? "spouse" : "child", birthYear: null,
+      under16: false, permitType: "temporary_residence_family",
+    }));
+    const patch = (household: typeof members) => profile(request("/api/case/profile", "PATCH", { household }));
+    expect((await patch(members.slice(0, 1))).status).toBe(200);
+    expect((await caseClient(holder).snapshot()).profile.household).toEqual(members.slice(0, 1));
+    expect((await residence(request("/api/case/residence", "POST", { action: "household", members }))).status).toBe(200);
+    expect((await caseClient(holder).snapshot()).profile.household).toEqual(members);
     expect(await getPeople()).toHaveLength(1);
+    expect((await patch([...members, { ...members[0], id: "mfour" }])).status).toBe(400);
+  });
+
+  it("keeps legacy planner names and billing-only rows when a household has no entitlement", async () => {
+    const member = { id: "mmarta", name: "Marta Novak", relation: "spouse", birthYear: null,
+      under16: false, permitType: "temporary_residence_family" };
+    await caseClient(holder).patchProfile({ household: [member] });
+    await env.DB.prepare("INSERT INTO household_members VALUES ('hm_rada',?,'Rada',1)").bind(holder).run();
+    expect(await getPeople()).toHaveLength(1);
+    expect((await caseClient(holder).snapshot()).profile.household).toEqual([member]);
+    expect(await env.DB.prepare("SELECT name FROM household_members WHERE holder_id=?").bind(holder).first())
+      .toEqual({ name: "Rada" });
+  });
+
+  it("caps legacy imports at four including the holder and retains overflow names", async () => {
     await grant();
-    expect((await submit()).status).toBe(200);
-    expect((await submit()).status).toBe(200);
-    expect(await getPeople()).toMatchObject([{ id: "me" }, { name: "Marta Novak", relation: "spouse" }]);
+    await env.DB.prepare("INSERT INTO people(user_id,id,relation) VALUES (?, 'p_existing', 'client')").bind(holder).run();
+    for (const name of ["Petra", "Olaf", "Filip"]) {
+      await env.DB.prepare("INSERT INTO household_members VALUES (?,?,?,1)").bind("hm_" + name, holder, name).run();
+    }
+    expect(await getPeople()).toHaveLength(4);
+    expect(await env.DB.prepare("SELECT name FROM household_members WHERE holder_id=?").bind(holder).first())
+      .toEqual({ name: "Petra" });
+  });
+
+  it("returns a conflict when adding a person during account erasure", async () => {
+    await grant();
+    await env.DB.prepare("UPDATE users SET erasing_people=1 WHERE id=?").bind(holder).run();
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Account deletion is in progress", code: "account_deleting" });
+    expect(await getPeople()).toHaveLength(1);
+  });
+
+  it("reuses paid cases across retries, reordered names and a rename by id", async () => {
+    await grant();
+    const spouse = { name: "Marta Novak", relation: "spouse", birthYear: null };
+    const child = { name: "Filip Novak", relation: "child", birthYear: 2012 };
+    const submit = (members: unknown[]) => residence(request("/api/case/residence", "POST", { action: "household", members }));
+    expect((await Promise.all([submit([spouse, child]), submit([child, spouse])])).map(r => r.status)).toEqual([200, 200]);
+    const first = (await caseClient(holder).snapshot()).profile.household!;
+    const original = await getPeople();
+    const spouseId = first.find(m => m.name === spouse.name)!.id;
+    const childId = first.find(m => m.name === child.name)!.id;
+    expect((await submit([{ ...child, name: "Filip  NOVAK" }, { ...spouse, id: spouseId, name: "Marta Zielińska" }])).status)
+      .toBe(200);
+    expect((await caseClient(holder).snapshot()).profile.household?.map(m => m.id)).toEqual([childId, spouseId]);
+    expect((await getPeople()).map((p: { id: string }) => p.id)).toEqual(original.map((p: { id: string }) => p.id));
+    expect(await getPeople()).toHaveLength(3);
   });
 });
