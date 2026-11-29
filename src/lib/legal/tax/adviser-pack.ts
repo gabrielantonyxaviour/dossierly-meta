@@ -1,7 +1,9 @@
 /* Duly's summary sections, exposed as data and plain text. No files fetched, PDFs, ZIPs, model or clock. */
 import { z } from "zod";
+import { resolveTaxDelivery } from "./delivery";
 import { computeTaxDeadline } from "./deadlines";
-import { taxDateSchema, taxDeliverySchema } from "./types";
+import { taxDeadlineEvidenceSchema } from "./evidence";
+import { taxDateSchema } from "./types";
 
 const text = (max: number) => z.string().trim().max(max);
 const documentSchema = z.object({
@@ -10,18 +12,14 @@ const documentSchema = z.object({
   ownerId: text(80).nullable(), dueDate: taxDateSchema.nullable(), note: text(1000).nullable(),
 });
 const letterSchema = z.object({
-  id: text(80).min(1), title: text(300).min(1), office: text(300).nullable(), caseReference: text(120).nullable(),
-  letterDate: taxDateSchema.nullable(), summary: text(4000), asks: z.array(text(600)).max(100),
+  id: text(80).min(1), title: text(300).min(1), office: text(300).nullable(), caseReference: text(300).nullable(),
+  letterDate: taxDateSchema.nullable(), summary: text(4000), asks: z.array(text(1000)).max(100),
   /** Already masked by the caller. This builder does not read or package original files. */
   maskedText: text(40000),
   files: z.array(z.object({ id: text(80), name: text(200), contentType: text(100) })).max(100),
-  deadline: z.object({
-    period: z.object({ amount: z.number().int().min(1).max(1000),
-      unit: z.enum(["days", "weeks", "months"]) }).nullable(),
-    from: z.enum(["delivery", "letter_date"]).nullable(),
-    quote: text(1000), fixedDate: taxDateSchema.nullable(),
-    delivery: taxDeliverySchema.nullable(),
-  }),
+  deadline: taxDeadlineEvidenceSchema,
+  recordedDeadline: z.object({ dueDate: taxDateSchema, rule: text(200).nullable(),
+    steps: z.array(text(400)) }).nullable().optional(),
 });
 
 export const adviserPackInputSchema = z.object({
@@ -29,12 +27,13 @@ export const adviserPackInputSchema = z.object({
   /** Caller supplies the calendar date for warning/day-count comparisons. */
   today: taxDateSchema,
   case: z.object({
-    id: text(80).min(1), title: text(300).min(1), office: text(300).nullable(), caseReference: text(120).nullable(),
+    id: text(80).min(1), title: text(300).min(1), office: text(300).nullable(), caseReference: text(300).nullable(),
     people: z.array(z.object({ id: text(80).min(1), label: text(160).min(1) })).max(20),
-    documents: z.array(documentSchema).max(500), openQuestions: z.array(text(1000)).max(100),
-    timeline: z.array(z.object({ at: taxDateSchema, label: text(1000), letterId: text(80).optional() })).max(1000),
+    documents: z.array(documentSchema), openQuestions: z.array(text(1000)).max(100),
+    openTasks: z.array(z.object({ id: text(80), letterId: text(80), title: text(200), detail: text(2000) })).optional(),
+    timeline: z.array(z.object({ at: taxDateSchema, label: text(1000), letterId: text(80).optional() })),
   }),
-  letters: z.array(letterSchema).max(500),
+  letters: z.array(letterSchema),
 });
 export type AdviserPackInput = z.infer<typeof adviserPackInputSchema>;
 
@@ -68,8 +67,13 @@ export function buildAdviserPack(raw: AdviserPackInput) {
       `${l.letterDate ?? "Date unknown"} — ${l.title} (${l.id})`,
       `Office: ${l.office ?? "Not recorded"}; case reference: ${l.caseReference ?? "Not recorded"}`,
       l.summary, `Asks: ${l.asks.join("; ") || "None recorded"}`,
-      `Delivery: ${l.calculation.deliveryDate ?? "Unknown or not used"}`,
+      `Delivery: ${l.deadline.delivery
+        ? [l.deadline.delivery.kind, ...resolveTaxDelivery(l.deadline.delivery).steps].join(" — ") : "Unknown"}`,
       `Deadline: ${l.calculation.dueDate ?? "Not calculated"}`,
+      ...(!l.calculation.dueDate && l.recordedDeadline ? [
+        `Previously recorded deadline: ${l.recordedDeadline.dueDate} (${l.recordedDeadline.rule ?? "rule unknown"})`,
+        ...l.recordedDeadline.steps,
+      ] : []),
       `Source clause: ${l.deadline.quote || "Not recorded"}`,
       `Counting rule: ${l.calculation.rule}`,
       ...l.calculation.steps.map((s) => `  ${s}`),
@@ -82,6 +86,8 @@ export function buildAdviserPack(raw: AdviserPackInput) {
     ...(input.case.documents.length ? input.case.documents.map((d) =>
       `${d.title} — ${d.status}; owner: ${person(d.ownerId)}; due: ${d.dueDate ?? "Not recorded"}` +
       (d.note ? `; ${d.note}` : "")) : [none]),
+    "", "Open tasks", ...(input.case.openTasks?.length
+      ? input.case.openTasks.map((t) => `${t.title} (${t.letterId})${t.detail ? `: ${t.detail}` : ""}`) : [none]),
     "", "Open questions", ...(input.case.openQuestions.length ? input.case.openQuestions : [none]),
     "", "Information and calculations only, not legal or tax advice. Original files are not included.",
   ].join("\n");

@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { authorityFamilySchema, TAX_LETTER_KINDS } from "../legal/authority";
+import { taxLetterEvidenceSchema } from "../legal/tax/evidence";
+
 /* Entities of the server-side case. No zod defaults: patch schemas must not inject values. */
 
 const iso = z.string().datetime({ offset: true });
@@ -86,7 +89,11 @@ export const documentSchema = z.object({
   status: z.enum(["have", "missing", "requested"]),
   fileKey: z.string().max(300).nullable(),
   pages: z.number().int().min(0).max(500).nullable(),
-  extractedFields: z.record(z.string().max(60), z.string().max(1000)),
+  extractedFields: z.record(z.string().max(60), z.string().max(1000)).and(z.object({
+    authorityFamily: authorityFamilySchema.optional(),
+    letterType: z.enum([...TAX_LETTER_KINDS, "other"]).optional(),
+  })),
+  taxEvidence: taxLetterEvidenceSchema.optional(),
   source: z.enum(["upload", "email", "scan", "user", "agent"]),
   createdAt: iso,
 });
@@ -95,6 +102,7 @@ export const deadlineSchema = z.object({
   id,
   title: text(200),
   dueDate: isoDate, // Europe/Warsaw calendar day
+  engine: z.enum(["kpa", "ordynacja"]).optional(),
   computation: z.object({ steps: z.array(text(400)).max(20), rule: z.string().max(200).nullable(), legalRefUrl: z.string().url().max(400).nullable() }),
   triggeredBy: id.nullable(),
   status: z.enum(["open", "done", "missed"]),
@@ -106,6 +114,7 @@ export const taskSchema = z.object({
   id,
   title: text(200),
   detail: z.string().max(2000),
+  letterId: id.optional(),
   dueDeadlineId: id.nullable(),
   origin: z.enum(["counter", "letter", "email", "agent", "user"]),
   status: z.enum(["open", "done", "dismissed"]),
@@ -123,6 +132,7 @@ export const eventSchema = z.object({
 });
 
 export const appointmentSchema = z.object({
+  authorityFamily: authorityFamilySchema.optional(),
   id,
   title: text(200),
   at: iso,

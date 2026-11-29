@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FACT_KEYS } from "../case/types";
-import { authorityFamilySchema, authorityForLetter, TAX_LETTER_KINDS } from "../legal/authority";
+import { authorityFamilySchema, issuingFamily, TAX_LETTER_KINDS } from "../legal/authority";
 import type { ContentOrigin } from "../config";
 import { maskerFor } from "../mask";
 import { runModel } from "../model";
@@ -164,7 +164,7 @@ export function toLookRead(raw: RawRead, lines: GroundedLine[], hint?: LookKind)
   const uncertain = [...new Set((raw.uncertain ?? []).map((u) => u.trim()).filter((u) => u && (idMap.has(u) || !/^i\d+$/.test(u))).map((u) => idMap.get(u) ?? u))].slice(0, 20);
   return {
     kind,
-    authorityFamily: authorityForLetter(raw.authorityFamily ?? "other", facts.office, l?.legalBasis),
+    authorityFamily: issuingFamily(raw.authorityFamily ?? "other", facts.office, l?.legalBasis),
     ...(raw.letterType ? { letterType: raw.letterType } : {}),
     title: clip(raw.title, 140) || (readable ? "Document" : "Could not read this image"),
     summary: clip(raw.summary, 800),

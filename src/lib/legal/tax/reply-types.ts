@@ -7,7 +7,7 @@ export const enclosureSchema = z.object({
   pages: z.number().int().min(1).max(10000).nullish(),
 });
 export const coverInputSchema = z.object({
-  office: text(300).nullable(), caseReference: text(120).nullable(),
+  office: text(300).nullable(), caseReference: text(300).nullable(),
   letterDate: taxDateSchema.nullable(), letterTypePl: text(200).nullable(),
   years: z.array(z.number().int().min(1900).max(9999)).max(100),
   names: z.array(text(160).min(1)).max(2), address: text(500), city: text(160), today: taxDateSchema,
