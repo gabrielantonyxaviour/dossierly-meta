@@ -103,7 +103,7 @@ export async function anthropicPost(cfg: RoleConfig, body: unknown, o: MetaOpts,
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: ctl.signal,
+    signal: o.signal ? AbortSignal.any([ctl.signal, o.signal]) : ctl.signal,
   });
   try {
     let res = await send(cfg.apiKey);

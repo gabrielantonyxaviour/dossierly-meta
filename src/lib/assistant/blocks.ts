@@ -10,28 +10,45 @@ import { parseBlocks, refSchema, type Block, type Ref, type Suggestion } from ".
 import type { CaseSnapshot } from "../case/types";
 import { TURN } from "./limits";
 
-export interface BuiltExtras { blocks: Block[]; refs: Ref[]; suggestions: Suggestion[] }
+export interface BuiltExtras {
+  blocks: Block[];
+  refs: Ref[];
+  suggestions: Suggestion[];
+}
 
 export function buildExtras(
-  ledger: Ledger, snapshot: CaseSnapshot, reply: { text: string; dateIds: Set<string> }, toolsUsed: Set<string>,
+  ledger: Ledger,
+  snapshot: CaseSnapshot,
+  reply: { text: string; dateIds: Set<string> },
+  toolsUsed: Set<string>,
+  firstDeadlineId?: string,
 ): BuiltExtras {
   const named = new Set(reply.dateIds);
   for (const h of findDates(reply.text)) {
-    const d = ledger.dates.find((x) => (h.iso ? x.iso === h.iso : x.iso.slice(5) === h.md));
+    const d = h.iso ? ledger.trusted(h.iso) : ledger.byMonthDay(h.md);
+    if (firstDeadlineId && snapshot.deadlines.some((dl) => dl.id === firstDeadlineId && dl.dueDate === d?.iso))
+      continue;
     if (d) named.add(d.id);
   }
   const blocks: unknown[] = [];
 
   const shown = new Set<string>();
+  const deadlineIds = new Set(firstDeadlineId ? [firstDeadlineId] : []);
   for (const id of named) {
-    const d = ledger.dateById(id);
-    if (d?.source.kind !== "deadline" || !d.source.id || shown.has(d.source.id) || shown.size >= 3) continue;
-    const dl = snapshot.deadlines.find((x) => x.id === d.source.id);
+    const source = ledger.dateById(id)?.source;
+    if (source?.kind === "deadline" && source.id) deadlineIds.add(source.id);
+  }
+  for (const id of [...deadlineIds].slice(0, 3)) {
+    const dl = snapshot.deadlines.find((x) => x.id === id);
     if (!dl) continue;
     shown.add(dl.id);
     const { rule, legalRefUrl } = dl.computation;
     blocks.push({
-      type: "countdown", deadlineId: dl.id, title: dl.title, dueDate: dl.dueDate, daysLeft: ledger.daysLeft(dl.dueDate),
+      type: "countdown",
+      deadlineId: dl.id,
+      title: dl.title,
+      dueDate: dl.dueDate,
+      daysLeft: ledger.daysLeft(dl.dueDate),
       ...(rule && legalRefUrl ? { article: { label: rule, url: legalRefUrl } } : {}),
     });
   }
@@ -50,9 +67,16 @@ export function buildExtras(
   if (items.length) blocks.push({ type: "case_items", items });
 
   const refs = [
-    ...laws.map((b) => ledger.refs.find((r) => r.kind === "law" && r.url === b.sourceUrl && r.label.includes(`art. ${b.article}`))),
-    ...ledger.touched.slice(0, 5).map((t): Ref => ({ kind: "case_item", label: t.title, collection: t.collection, id: t.id })),
-  ].flatMap((r) => { const p = refSchema.safeParse(r); return p.success ? [p.data] : []; });
+    ...laws.map((b) =>
+      ledger.refs.find((r) => r.kind === "law" && r.url === b.sourceUrl && r.label.includes(`art. ${b.article}`)),
+    ),
+    ...ledger.touched
+      .slice(0, 5)
+      .map((t): Ref => ({ kind: "case_item", label: t.title, collection: t.collection, id: t.id })),
+  ].flatMap((r) => {
+    const p = refSchema.safeParse(r);
+    return p.success ? [p.data] : [];
+  });
 
   const suggestions: Suggestion[] = [];
   if (letter && !shown.size) suggestions.push({ key: SUGGEST_KEYS.deadlineForLetter });

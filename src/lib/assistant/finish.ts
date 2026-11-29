@@ -8,6 +8,7 @@ import type { CaseSnapshot } from "../case/types";
 import { buildExtras } from "./blocks";
 import { LINE_KEYS, resolverFor } from "./fixed-lines";
 import { runGuards, type GuardCtx } from "./guards";
+import { wrongReplyScript } from "./guards/reply-script";
 import type { Ledger } from "./ledger";
 import { protectedTerms } from "./masking";
 import { renderTokens } from "./render";
@@ -23,16 +24,41 @@ export interface Finished {
 }
 
 export function finishReply(args: {
-  raw: string; masker: Masker; ledger: Ledger; snapshot: CaseSnapshot; locale: Locale; toolsUsed: Set<string>;
+  raw: string;
+  masker: Masker;
+  ledger: Ledger;
+  snapshot: CaseSnapshot;
+  locale: Locale;
+  toolsUsed: Set<string>;
+  deadlineId?: string;
 }): Finished {
   const { raw, masker, ledger, snapshot, locale, toolsUsed } = args;
-  const rendered = renderTokens(masker.restore(raw), ledger, locale);
-  const base = { locale, ledger, resolve: resolverFor(locale), protectedTerms: protectedTerms(snapshot) };
+  const rendered = renderTokens(masker.restore(raw.normalize("NFC")), ledger, locale);
+  const resolve = resolverFor(locale);
+  if (wrongReplyScript(raw, locale)) {
+    return { text: resolve(LINE_KEYS.nothingLeft), blocks: [], refs: [], suggestions: [], trims: [] };
+  }
+  const base = {
+    locale,
+    ledger,
+    resolve,
+    protectedTerms: protectedTerms(snapshot),
+    decisionOutcome: snapshot.profile.decision?.outcome,
+  };
   const provisional = buildExtras(ledger, snapshot, rendered, toolsUsed);
   const ctx: GuardCtx = { ...base, blockCount: provisional.blocks.length };
   const guarded = runGuards(rendered.text, ctx);
   if (guarded.emptied) return { text: guarded.text, blocks: [], refs: [], suggestions: [], trims: guarded.trims };
-  const extras = buildExtras(ledger, snapshot, { text: guarded.text, dateIds: new Set() }, toolsUsed);
+  const firstOpen = guarded.lines.includes(LINE_KEYS.typedDate)
+    ? snapshot.deadlines.filter((d) => d.status === "open").sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+    : undefined;
+  const extras = buildExtras(
+    ledger,
+    snapshot,
+    { text: guarded.text, dateIds: new Set() },
+    toolsUsed,
+    args.deadlineId ?? firstOpen?.id,
+  );
   return { text: guarded.text, ...extras, trims: guarded.trims };
 }
 

@@ -19,8 +19,7 @@ function globalCap(env: Env, kind: BudgetKind): number {
 }
 
 /** Reserves `micro` in one (scope, kind) row of today when it stays within `capMicro`. */
-export async function spend(env: Env, scope: string, kind: BudgetKind, micro: number, capMicro: number): Promise<boolean> {
-  const day = dayKey();
+export async function spend(env: Env, scope: string, kind: BudgetKind, micro: number, capMicro: number, day = dayKey()): Promise<boolean> {
   for (let i = 0; i < 2; i++) {
     const upd = await env.DB.prepare(
       "UPDATE budgets SET spent_micro = spent_micro + ? WHERE day = ? AND scope = ? AND kind = ? AND spent_micro + ? <= ?",
@@ -46,31 +45,32 @@ export async function checkAndSpend(
   env: Env,
   kind: BudgetKind,
   amount: number,
-  opts?: { userId?: string },
+  opts?: { userId?: string; day?: string },
 ): Promise<boolean> {
   if (!(amount >= 0)) return false;
   const micro = Math.round(amount * MICRO);
+  const day = opts?.day ?? dayKey();
   const userCap = USER_CAPS[kind];
   const userScope = opts?.userId && userCap !== undefined ? `user:${splitCaseKey(opts.userId).accountId}` : null;
-  if (userScope && !(await spend(env, userScope, kind, micro, Math.round(userCap! * MICRO)))) return false;
-  if (await spend(env, "global", kind, micro, Math.round(globalCap(env, kind) * MICRO))) return true;
+  if (userScope && !(await spend(env, userScope, kind, micro, Math.round(userCap! * MICRO), day))) return false;
+  if (await spend(env, "global", kind, micro, Math.round(globalCap(env, kind) * MICRO), day)) return true;
   if (userScope) {
     await env.DB.prepare("UPDATE budgets SET spent_micro = spent_micro - ? WHERE day = ? AND scope = ? AND kind = ?")
-      .bind(micro, dayKey(), userScope, kind).run();
+      .bind(micro, day, userScope, kind).run();
   }
   return false;
 }
 
 /** Gives a reservation in one (scope, kind) row back (never below 0). */
-export async function refundScoped(env: Env, scope: string, kind: BudgetKind, micro: number): Promise<void> {
+export async function refundScoped(env: Env, scope: string, kind: BudgetKind, micro: number, day = dayKey()): Promise<void> {
   await env.DB.prepare("UPDATE budgets SET spent_micro = MAX(0, spent_micro - ?) WHERE day = ? AND scope = ? AND kind = ?")
-    .bind(micro, dayKey(), scope, kind).run();
+    .bind(micro, day, scope, kind).run();
 }
 
 /** What one (scope, kind) row of today holds, in micro units. */
-export async function spentToday(env: Env, scope: string, kind: BudgetKind): Promise<number> {
+export async function spentToday(env: Env, scope: string, kind: BudgetKind, day = dayKey()): Promise<number> {
   const row = await env.DB.prepare("SELECT spent_micro FROM budgets WHERE day = ? AND scope = ? AND kind = ?")
-    .bind(dayKey(), scope, kind).first<{ spent_micro: number }>();
+    .bind(day, scope, kind).first<{ spent_micro: number }>();
   return row?.spent_micro ?? 0;
 }
 
@@ -78,11 +78,11 @@ export async function spentToday(env: Env, scope: string, kind: BudgetKind): Pro
  * Adjusts today's global row by (actual - reserved), which may be negative. Used after a reserved call
  * finishes: the reservation becomes the real cost, or is released entirely when actual is 0. Never goes below 0.
  */
-export async function settleSpend(env: Env, kind: BudgetKind, reservedUsd: number, actualUsd: number): Promise<void> {
+export async function settleSpend(env: Env, kind: BudgetKind, reservedUsd: number, actualUsd: number, day = dayKey()): Promise<void> {
   const delta = Math.round(actualUsd * MICRO) - Math.round(reservedUsd * MICRO);
   if (!Number.isFinite(delta) || delta === 0) return;
   await env.DB.prepare("UPDATE budgets SET spent_micro = MAX(0, spent_micro + ?) WHERE day = ? AND scope = 'global' AND kind = ?")
-    .bind(delta, dayKey(), kind).run();
+    .bind(delta, day, kind).run();
 }
 
 export async function getBudgets(env: Env) {

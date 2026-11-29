@@ -26,13 +26,16 @@ export async function runLoop(args: {
   call: (messages: ToolMessage[], tools: ToolSpec[]) => Promise<ToolReply>;
   messages: ToolMessage[];
   tools: ToolCtx;
+  signal?: AbortSignal;
   stage: (key: StageKey) => void;
 }): Promise<LoopResult> {
   const { call, messages, tools, stage } = args;
   const used = new Set<string>();
   let toolCalls = 0;
   for (let round = 1; round <= TURN.maxRounds; round++) {
+    args.signal?.throwIfAborted();
     const reply = await call(messages, TOOL_DEFS);
+    args.signal?.throwIfAborted();
     if (!reply.toolCalls.length) return { text: reply.content, toolsUsed: used, rounds: round, toolCalls };
     messages.push({ role: "assistant", content: reply.content, tool_calls: reply.toolCalls, raw: reply.raw });
     let capped = false;
