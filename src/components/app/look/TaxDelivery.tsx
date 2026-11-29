@@ -2,7 +2,9 @@
 
 import { Segmented } from "@/components/ui";
 import { DatePicker } from "@/components/ui/DatePicker";
-import type { CommitRequest } from "@/lib/look/types";
+import type { TaxDeliveryState, TaxRoute } from "@/lib/legal/delivery-request";
+export type { TaxDeliveryState, TaxInbox, TaxRoute } from "@/lib/legal/delivery-request";
+export { residenceDeliveryRequest, taxDeliveryRequest } from "@/lib/legal/delivery-request";
 import { useT } from "@/lib/i18n/client";
 import { warsawToday } from "./CitedDeadline";
 
@@ -13,26 +15,7 @@ import { warsawToday } from "./CitedDeadline";
  * So the questions are: which route, then collected or opened, then one date.
  */
 
-export type TaxRoute = "hand" | "awizo" | "online";
-export type TaxInbox = "e_urzad_skarbowy" | "e_doreczenia";
-export interface TaxDeliveryState { route: TaxRoute; done: boolean; inbox: TaxInbox; date: string }
-
 export const initialTaxDelivery = (): TaxDeliveryState => ({ route: "hand", done: true, inbox: "e_urzad_skarbowy", date: warsawToday() });
-
-/** Residence letters (KPA) use the same questions; only e-Doręczenia exists online, and a collected awizo is plain delivery. */
-export function residenceDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitRequest["delivery"]> {
-  if (s.route === "hand") return { kind: "delivered", date: s.date };
-  if (s.route === "awizo") return s.done ? { kind: "delivered", date: s.date } : { kind: "notice", firstNoticeDate: s.date };
-  return s.done ? { kind: "electronic", date: s.date } : { kind: "electronic_unopened", arrivalDate: s.date, channel: "e_doreczenia" };
-}
-
-export function taxDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitRequest["delivery"]> {
-  if (s.route === "hand") return { kind: "signed", date: s.date };
-  if (s.route === "awizo") return s.done ? { kind: "picked_up", date: s.date } : { kind: "not_collected", firstNoticeDate: s.date };
-  return s.done
-    ? { kind: "electronic_opened", date: s.date, channel: s.inbox }
-    : { kind: "electronic_unopened", arrivalDate: s.date, channel: s.inbox };
-}
 
 export function TaxDeliveryForm({ value, onChange, tax = true }: { value: TaxDeliveryState; onChange(v: TaxDeliveryState): void; tax?: boolean }) {
   const t = useT("look");
