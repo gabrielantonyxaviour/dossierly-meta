@@ -1,6 +1,8 @@
 /* Personal access tokens for the MCP server. Plaintext is returned once at creation; D1 keeps only SHA-256. */
 import type { Env } from "../server/env";
 import { ApiError } from "../server/http";
+import { splitCaseKey } from "../people/identity";
+import { SAMPLE_USER_ID } from "../server/session";
 import { randomId, sha256Hex } from "../server/util";
 
 export type McpScope = "read" | "act";
@@ -61,6 +63,12 @@ export async function authenticateToken(env: Env, header: string | null): Promis
     "SELECT id, account_id, case_user_id, scope, last_used_at FROM mcp_tokens WHERE token_hash = ? AND revoked_at IS NULL",
   ).bind(await sha256Hex(m[1])).first<{ id: string; account_id: string; case_user_id: string; scope: McpScope; last_used_at: number | null }>();
   if (!row) return null;
+  if (row.case_user_id !== SAMPLE_USER_ID && row.case_user_id !== row.account_id) {
+    const { accountId, personId } = splitCaseKey(row.case_user_id);
+    if (accountId !== row.account_id || !await env.DB.prepare(
+      "SELECT 1 FROM people WHERE user_id = ? AND id = ? AND state = 'active'",
+    ).bind(accountId, personId).first()) return null;
+  }
   if (!row.last_used_at || Date.now() - row.last_used_at > 60_000) {
     await env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").bind(Date.now(), row.id).run().catch(() => undefined);
   }

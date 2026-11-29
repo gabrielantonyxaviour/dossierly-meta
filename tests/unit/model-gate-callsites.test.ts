@@ -76,8 +76,9 @@ describe("case review model", () => {
     expect(createWonderClient({ ...KEYS, STRATEGIST_MODEL: "claude-opus-5-5" }).model).toBe("claude-opus-5-5");
   });
 
-  it("refuses a Meta review model for a user case until the gate is lifted", () => {
+  it("refuses a Meta review model for a user case even with the legacy override", () => {
     expect(() => createWonderClient({ ...KEYS, STRATEGIST_MODEL: "muse-wonder-1.0" })).toThrowError(expect.objectContaining({ code: "provider_blocked" }));
-    expect(createWonderClient({ ...KEYS, STRATEGIST_MODEL: "muse-wonder-1.0", META_USER_CONTENT: "allow" }).model).toBe("muse-wonder-1.0");
+    expect(() => createWonderClient({ ...KEYS, STRATEGIST_MODEL: "muse-wonder-1.0", META_USER_CONTENT: "allow" }))
+      .toThrowError(expect.objectContaining({ code: "provider_blocked" }));
   });
 });

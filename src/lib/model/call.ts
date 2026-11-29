@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import { TASK_ROLE, type ContentOrigin, type ModelTask, type ReasoningEffort } from "../config";
-import { SAMPLE_USER_ID } from "../agent/schemas";
+import { caseClient } from "../case/client";
+import { splitCaseKey } from "../people/identity";
 import type { Masker } from "../mask";
 import type { Env } from "../server/env";
 import { recordLedger } from "../server/ledger";
@@ -20,8 +21,7 @@ export interface Ctx {
   /** Test double; production builds the Meta client from env (MODEL_API_KEY and the per-role overrides). */
   client?: ChatClient;
   /**
-   * Where the content came from. Absent means "user" (fail closed), except the shared sample user, whose case is
-   * fictional. Only "demo" and "eval" may reach Meta models while META_USER_CONTENT is not "allow" (gate.ts).
+   * Only explicitly tagged server fixtures may reach the demo and evaluation providers.
    */
   origin?: ContentOrigin;
 }
@@ -79,9 +79,17 @@ const fixtureMode = (env: Env) => env.APP_ENV === "local" && process.env.DEMO_FI
 export async function runModel<T>(ctx: Ctx, call: ModelCall<T>): Promise<ModelOut<T>> {
   assertModelsEnabled(ctx.env);
   const role = TASK_ROLE[call.task];
-  const origin = normaliseOrigin(ctx.origin ?? (ctx.userId === SAMPLE_USER_ID ? "demo" : undefined));
+  const personId = ctx.userId ? splitCaseKey(ctx.userId).personId : null;
+  const origin = personId && personId !== "me" ? "user" : normaliseOrigin(ctx.origin);
   const cfg = resolveRole(role, ctx.env, origin, call.task);
   const model = cfg.model;
+  if (ctx.userId && personId !== "me") {
+    const { profile, facts } = await caseClient(ctx.userId, ctx.env).snapshot();
+    call.masker.include({
+      names: profile.fullName ? [profile.fullName] : [],
+      literals: facts.caseNumber ? [facts.caseNumber.value] : [],
+    });
+  }
   const context = call.context ? call.masker.mask(call.context) : undefined;
   const input = call.masker.mask(call.input);
   const masked = call.masker.count;
@@ -110,7 +118,7 @@ export async function runModel<T>(ctx: Ctx, call: ModelCall<T>): Promise<ModelOu
     call.schema,
   );
   const run = makeRun(model, Date.now() - t0, res.usage, "cloud");
-  await safely(recordLedger(ctx.env, { userId: ctx.userId, kind: "model", what: model, action: "allowed", bytes, masked, detail: { task: call.task, role } }));
+  await safely(recordLedger(ctx.env, { userId: ctx.userId, kind: "model", what: model, action: "allowed", bytes, masked, detail: { task: call.task, role, origin, personId } }));
   await safely(recordRun(ctx.env, ctx.userId, run, call.task));
   return { data: call.masker.restoreDeep(res.data), run, masked, raw: res.raw };
 }

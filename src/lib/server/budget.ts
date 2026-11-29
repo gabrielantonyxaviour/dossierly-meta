@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { splitCaseKey } from "../people/identity";
 import { dayKey } from "./util";
 
 export type BudgetKind = "model_usd" | "search_calls";
@@ -41,7 +42,7 @@ export async function checkAndSpend(
   if (!(amount >= 0)) return false;
   const micro = Math.round(amount * MICRO);
   const userCap = USER_CAPS[kind];
-  const userScope = opts?.userId && userCap !== undefined ? `user:${opts.userId}` : null;
+  const userScope = opts?.userId && userCap !== undefined ? `user:${splitCaseKey(opts.userId).accountId}` : null;
   if (userScope && !(await spend(env, userScope, kind, micro, Math.round(userCap! * MICRO)))) return false;
   if (await spend(env, "global", kind, micro, Math.round(globalCap(env, kind) * MICRO))) return true;
   if (userScope) {

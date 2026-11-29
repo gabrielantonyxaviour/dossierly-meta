@@ -33,6 +33,10 @@ export class Masker {
   }
 
   constructor(terms: MaskTerms = {}) {
+    this.include(terms);
+  }
+
+  include(terms: MaskTerms) {
     const flex = (s: string) => esc(s.trim()).replace(/\s+/g, "\\s+");
     const names = (terms.names ?? []).map((n) => n.trim()).filter(Boolean);
     for (const n of names) this.nameRes.push(new RegExp(`(?<![\\p{L}\\p{N}])${flex(n)}(?![\\p{L}\\p{N}])`, "giu"));

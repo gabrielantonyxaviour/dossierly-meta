@@ -1,3 +1,4 @@
+import { acceptsMail } from "../inbound/eligibility";
 import type { Env } from "../server/env";
 
 /* D1 claims and locks for the inbox watcher. Every "changes === 1" is the proof that this run owns the thing. */
@@ -7,7 +8,7 @@ export const STALE_MS = 10 * 60_000;
 export const MAX_ATTEMPTS = 3;
 
 export type WatchRow = {
-  account_id: string; message_id: string; status: "processing" | "done" | "skipped" | "failed"; attempts: number;
+  account_id: string; person_id: string; message_id: string; status: "processing" | "done" | "skipped" | "failed"; attempts: number;
   received_at: number | null; claimed_at: number; done_at: number | null; called_at: number | null; call_sid: string | null;
   letter_doc_id: string | null; error: string | null;
 };
@@ -46,35 +47,52 @@ export async function dueAccounts(env: Env, limit: number): Promise<{ account_id
 export async function settledIds(env: Env, accountId: string, ids: string[]): Promise<Set<string>> {
   if (!ids.length) return new Set();
   const marks = ids.map(() => "?").join(",");
-  const r = await env.DB.prepare(`SELECT message_id FROM watch_messages WHERE account_id = ? AND message_id IN (${marks}) AND NOT (status = 'failed' AND attempts < ? AND called_at IS NULL)`)
+  const r = await env.DB.prepare(`SELECT message_id FROM watch_messages WHERE account_id = ? AND person_id = 'me'
+    AND message_id IN (${marks}) AND NOT (status = 'failed' AND attempts < ? AND called_at IS NULL)`)
     .bind(accountId, ...ids, MAX_ATTEMPTS).all<{ message_id: string }>();
   return new Set(r.results.map((x) => x.message_id));
 }
 
 /** Returns the attempt number when this run now owns the message, otherwise null. */
-export async function claimMessage(env: Env, accountId: string, messageId: string, now: number): Promise<number | null> {
-  const fresh = await env.DB.prepare("INSERT OR IGNORE INTO watch_messages (account_id, message_id, status, attempts, claimed_at) VALUES (?, ?, 'processing', 1, ?)").bind(accountId, messageId, now).run();
+export async function claimMessage(env: Env, accountId: string, messageId: string, now: number, personId = "me") {
+  const fresh = await env.DB.prepare(`INSERT OR IGNORE INTO watch_messages
+    (account_id, person_id, message_id, status, attempts, claimed_at)
+    SELECT ?1, ?2, ?3, 'processing', 1, ?4 WHERE ${acceptsMail}`)
+    .bind(accountId, personId, messageId, now).run();
   if (changed(fresh)) return 1;
-  const retry = await env.DB.prepare(
-    "UPDATE watch_messages SET status = 'processing', attempts = attempts + 1, claimed_at = ?, error = NULL WHERE account_id = ? AND message_id = ? AND attempts < ? AND (status = 'failed' OR (status = 'processing' AND claimed_at < ?))",
-  ).bind(now, accountId, messageId, MAX_ATTEMPTS, now - STALE_MS).run();
-  if (!changed(retry)) return null;
-  const row = await env.DB.prepare("SELECT attempts FROM watch_messages WHERE account_id = ? AND message_id = ?").bind(accountId, messageId).first<{ attempts: number }>();
-  return row?.attempts ?? 2;
+  const row = await env.DB.prepare(`UPDATE watch_messages
+    SET status = 'processing', attempts = attempts + 1, claimed_at = ?4, error = NULL
+    WHERE account_id = ?1 AND person_id = ?2 AND message_id = ?3 AND attempts < ?5 AND ${acceptsMail}
+    AND (status = 'failed' OR (status = 'processing' AND claimed_at < ?6)) RETURNING attempts`)
+    .bind(accountId, personId, messageId, now, MAX_ATTEMPTS, now - STALE_MS).first<{ attempts: number }>();
+  return row?.attempts ?? null;
 }
 
-export async function finishMessage(env: Env, accountId: string, messageId: string, now: number, f: { status: "done" | "skipped" | "failed"; receivedAt?: number; letterDocId?: string | null; error?: string | null }): Promise<void> {
-  await env.DB.prepare("UPDATE watch_messages SET status = ?, done_at = ?, received_at = COALESCE(?, received_at), letter_doc_id = COALESCE(?, letter_doc_id), error = ? WHERE account_id = ? AND message_id = ?")
-    .bind(f.status, now, f.receivedAt ?? null, f.letterDocId ?? null, f.error ?? null, accountId, messageId).run();
+type MessageResult = {
+  status: "done" | "skipped" | "failed"; receivedAt?: number; letterDocId?: string | null; error?: string | null;
+};
+export async function finishMessage(
+  env: Env, accountId: string, messageId: string, now: number, f: MessageResult, personId = "me",
+) {
+  await env.DB.prepare(`UPDATE watch_messages SET status = ?, done_at = ?, received_at = COALESCE(?, received_at),
+    letter_doc_id = COALESCE(?, letter_doc_id), error = ? WHERE account_id = ? AND person_id = ? AND message_id = ?`)
+    .bind(f.status, now, f.receivedAt ?? null, f.letterDocId ?? null, f.error ?? null, accountId, personId, messageId)
+    .run();
 }
 
-/** The only gate to a phone call: succeeds once per message, however many ticks overlap or retry. */
-export async function claimCall(env: Env, accountId: string, messageId: string, now: number): Promise<boolean> {
-  return changed(await env.DB.prepare("UPDATE watch_messages SET called_at = ? WHERE account_id = ? AND message_id = ? AND called_at IS NULL").bind(now, accountId, messageId).run());
+/** The only gate to a phone call: succeeds once per person's message, including overlapping ticks. */
+export async function claimCall(env: Env, accountId: string, messageId: string, now: number, personId = "me") {
+  return changed(await env.DB.prepare(`UPDATE watch_messages SET called_at = ?
+    WHERE account_id = ? AND person_id = ? AND message_id = ? AND called_at IS NULL`)
+    .bind(now, accountId, personId, messageId).run());
 }
 
-export async function recordCall(env: Env, accountId: string, messageId: string, f: { callSid?: string; error?: string }): Promise<void> {
-  await env.DB.prepare("UPDATE watch_messages SET call_sid = COALESCE(?, call_sid), error = COALESCE(?, error) WHERE account_id = ? AND message_id = ?").bind(f.callSid ?? null, f.error ?? null, accountId, messageId).run();
+export async function recordCall(
+  env: Env, accountId: string, messageId: string, f: { callSid?: string; error?: string }, personId = "me",
+) {
+  await env.DB.prepare(`UPDATE watch_messages SET call_sid = COALESCE(?, call_sid), error = COALESCE(?, error)
+    WHERE account_id = ? AND person_id = ? AND message_id = ?`)
+    .bind(f.callSid ?? null, f.error ?? null, accountId, personId, messageId).run();
 }
 
 export async function recentRows(env: Env, accountId: string, limit = 20): Promise<WatchRow[]> {

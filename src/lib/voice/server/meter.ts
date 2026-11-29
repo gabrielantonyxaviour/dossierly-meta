@@ -3,7 +3,8 @@
  * to a turn: the gate before a call is synchronous (the MODELS_DISABLED kill switch plus a cached "cap reached today"
  * flag), and each call's cost is booked against the same daily model cap after it ends, never awaited by the turn.
  */
-import { asrCostUsd, costUsd } from "../../model/cost";
+import { recordRun } from "../../server/runs";
+import { asrCostUsd, costUsd, makeRun } from "../../model/cost";
 import { MODELS_OFF_MESSAGE, OVER_BUDGET_MESSAGE, modelsDisabled } from "../../model/meter";
 import { ModelError, type Usage } from "../../model/types";
 import { checkAndSpend, getBudgets, settleSpend } from "../../server/budget";
@@ -41,7 +42,14 @@ export async function bookVoiceSpend(env: AnyEnv, usd: number): Promise<void> {
   }
 }
 
-export const bookVoiceUsage = (env: AnyEnv, model: string, usage: Usage): Promise<void> => bookVoiceSpend(env, costUsd(model, usage));
+export async function bookVoiceUsage(env: AnyEnv, model: string, usage: Usage, userId?: string, ms = 0) {
+  await Promise.all([
+    bookVoiceSpend(env, costUsd(model, usage)),
+    userId && hasDb(env)
+      ? recordRun(asEnv(env), userId, makeRun(model, ms, usage, "cloud"), "voice").catch(() => undefined)
+      : undefined,
+  ]);
+}
 export const bookAsrAudio = (env: AnyEnv, audioMs: number): Promise<void> => bookVoiceSpend(env, asrCostUsd(audioMs / 1000));
 
 /** Reads today's spend once (at session start, in the background) so a spent cap closes the gate early. */

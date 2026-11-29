@@ -66,7 +66,7 @@ describe("account deletion", () => {
   });
 
   it("retires addresses permanently, including a pool claim that never became a live address", async () => {
-    await env.DB.prepare("INSERT INTO inbound_pool VALUES ('case-cccccccccc',?,1)").bind(ACCOUNT).run();
+    await env.DB.prepare("INSERT INTO inbound_pool (local_part,claimed_by,claimed_at) VALUES ('case-cccccccccc',?,1)").bind(ACCOUNT).run();
     await deleteAccount(env, ACCOUNT);
     expect(await accountForRecipient(env, "case-aaaaaaaaaa@in.example.test")).toBeNull();
     expect((await getOrCreateAddress(env, "fresh")).address).toBe("case-bbbbbbbbbb@in.example.test");

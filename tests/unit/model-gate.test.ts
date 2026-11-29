@@ -63,23 +63,19 @@ describe("content-origin gate", () => {
     await expect(metaChat({ model: "muse-spark-1.2", role: "interpret", messages: msgs, maxTokens: 100 }, { env, fetch: f.fetch })).rejects.toMatchObject({ code: "provider_blocked" });
     await expect(metaChat({ model: "muse-spark-1.2", role: "interpret", origin: "admin" as never, messages: msgs, maxTokens: 100 }, { env, fetch: f.fetch })).rejects.toMatchObject({ code: "provider_blocked" });
     expect(f.calls).toEqual([]);
-    expect(providerAllowed("meta", undefined, {})).toBe(false);
-    expect(providerAllowed("meta", "demo", {})).toBe(true);
-    expect(providerAllowed("anthropic", undefined, {})).toBe(true);
+    expect(providerAllowed("meta", undefined)).toBe(false);
+    expect(providerAllowed("meta", "demo")).toBe(true);
+    expect(providerAllowed("anthropic", undefined)).toBe(true);
   });
 
-  it("is lifted by META_USER_CONTENT=allow (env object or process env), and only by exactly that", async () => {
+  it("keeps user content off Meta even with the legacy override", async () => {
     const env = { ...KEYS, MODEL_INTERPRET_USER_PROVIDER: "meta", META_USER_CONTENT: "allow" };
     const f = spyFetch();
-    await metaChat({ model: "muse-spark-1.2", role: "interpret", origin: "user", messages: msgs, maxTokens: 100 }, { env, fetch: f.fetch });
-    expect(f.calls).toEqual(["https://api.meta.ai/v1/chat/completions"]);
+    const req = { model: "muse-spark-1.2", role: "interpret" as const, messages: msgs, maxTokens: 100 };
+    await expect(metaChat(req, { env, fetch: f.fetch })).rejects.toMatchObject({ code: "provider_blocked" });
+    expect(f.calls).toHaveLength(0);
     process.env.META_USER_CONTENT = "allow";
-    expect(providerAllowed("meta", "user", {})).toBe(true);
-    for (const v of ["1", "true", "yes", "ALLOW "]) {
-      process.env.META_USER_CONTENT = v;
-      expect(providerAllowed("meta", "user", {}), v).toBe(v.trim() === "allow");
-    }
-    expect(() => assertProviderAllowed("meta", "user", { META_USER_CONTENT: "no" })).toThrow(ModelError);
+    expect(() => assertProviderAllowed("meta", "user")).toThrow(ModelError);
   });
 
   it("blocks SAM, and grounded search when pointed at Meta, for user content, with no request", async () => {
@@ -94,7 +90,7 @@ describe("content-origin gate", () => {
     expect(f.calls[0]).toBe("https://api.meta.ai/v1/responses");
   });
 
-  it("runModel passes the origin through: a user call goes to Claude, a demo call to Meta, the sample user counts as demo", async () => {
+  it("runModel passes the origin through: a user call goes to Claude, a demo call to Meta, the sample selection alone is untrusted", async () => {
     const seen: Array<{ model: string; origin?: string }> = [];
     const client: ChatClient = { async chat(r) { seen.push({ model: r.model, origin: r.origin }); return { content: '{"a":"x"}', usage: { tokensIn: 10, tokensOut: 5, cachedTokens: 0 } }; } };
     const call = { task: "interpret" as const, system: "S", input: "i", schema: z.object({ a: z.string() }), maxTokens: 300, masker: maskerFor({}), replay: () => ({ a: "r" }) };
@@ -105,7 +101,7 @@ describe("content-origin gate", () => {
     expect(seen).toEqual([
       { model: "claude-haiku-5-5", origin: "user" },
       { model: "muse-spark-1.2", origin: "demo" },
-      { model: "muse-spark-1.2", origin: "demo" },
+      { model: "claude-haiku-5-5", origin: "user" },
     ]);
   });
 

@@ -47,7 +47,7 @@ export const ROLE_DEFAULTS: Record<Role, { model: string; effort: ReasoningEffor
 
 /**
  * Defaults for REAL users' content. Meta's promotional credits let Meta use content for product improvement, so
- * nothing a real user provides goes to Meta until META_USER_CONTENT=allow (src/lib/model/gate.ts). Switch any role
+ * nothing a real user provides goes to Meta (src/lib/model/gate.ts). Switch any role
  * back with MODEL_<ROLE>_USER_PROVIDER / _USER_MODEL, no code change.
  */
 export const USER_ROLE_DEFAULTS: Record<Role, Route> = {

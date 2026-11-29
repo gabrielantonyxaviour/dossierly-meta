@@ -4,7 +4,7 @@ export { callJson, extractJson, parseModelOutput } from "./json";
 export { ModelError } from "./types";
 export { OVER_BUDGET_MESSAGE, MODELS_OFF_MESSAGE, meterClient, meterFixed, modelsDisabled } from "./meter";
 export { resolveRole, describeRole, hasModelKey, type RoleConfig } from "./roles";
-export { assertProviderAllowed, normaliseOrigin, providerAllowed, metaUserContentAllowed, BLOCKED_MESSAGE, type ContentOrigin } from "./gate";
+export { assertProviderAllowed, normaliseOrigin, providerAllowed, BLOCKED_MESSAGE, type ContentOrigin } from "./gate";
 export { anthropicChat, anthropicChatStream } from "./anthropic";
 export {
   createMetaClient, metaChat, metaChatStream, metaJson, parseSamOutput, samSegment, visionGround,

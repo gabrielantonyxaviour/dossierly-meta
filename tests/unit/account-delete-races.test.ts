@@ -27,7 +27,8 @@ describe("account deletion review: in-flight writes", () => {
       if (++calls !== 2) return batch(statements);
       await env.DB.prepare("INSERT INTO inbound_addresses (account_id,local_part,created_at) VALUES (?,'late',2)")
         .bind(id).run();
-      await env.DB.prepare("INSERT INTO inbound_pool VALUES ('late',?,2), ('orphan',?,2), ('other','u_other',2)")
+      await env.DB.prepare(`INSERT INTO inbound_pool (local_part,claimed_by,claimed_at)
+        VALUES ('late',?,2), ('orphan',?,2), ('other','u_other',2)`)
         .bind(id, id).run();
       const result = await batch(statements);
       await cases.caseClient(id).patchProfile({ fullName: "Marta Kowalska" });

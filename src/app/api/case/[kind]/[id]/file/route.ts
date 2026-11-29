@@ -1,7 +1,7 @@
 import { caseClient } from "@/lib/case/client";
 import { getEnv } from "@/lib/server/env";
 import { ApiError, errorResponse } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 
@@ -15,13 +15,15 @@ const MIME: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg"
  */
 export async function GET(req: Request, { params }: Ctx) {
   try {
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     const { kind, id } = await params;
     if (kind !== "documents") throw new ApiError(404, "Only documents have files", "not_found");
     const doc = (await caseClient(userId).snapshot()).documents.find((d) => d.id === id);
     const key = doc?.fileKey;
     if (!key) throw new ApiError(404, "This document has no stored file", "no_file");
-    if (!key.startsWith(`case/${userId}/`) && !key.startsWith(`looks/${userId}/`)) throw new ApiError(403, "Not your file", "forbidden");
+    if (!["case", "looks", "photos"].some(prefix => key.startsWith(`${prefix}/${userId}/`))) {
+      throw new ApiError(403, "Not your file", "forbidden");
+    }
     const obj = await getEnv().BLOBS.get(key);
     if (!obj) throw new ApiError(404, "The stored file is missing", "file_missing");
     const ext = key.split(".").pop()?.toLowerCase() ?? "";

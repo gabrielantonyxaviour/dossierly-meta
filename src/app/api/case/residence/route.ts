@@ -1,3 +1,5 @@
+import { saveHouseholdProfile } from "@/lib/people/profile-household";
+import { sha256Hex } from "@/lib/server/util";
 import { withCase } from "@/lib/case/route";
 import { CaseClientError } from "@/lib/case/client";
 import { warsawToday } from "@/lib/case/next-step";
@@ -10,9 +12,15 @@ export const dynamic = "force-dynamic";
  * Body: one of residenceActionSchema. Returns the updated case snapshot.
  */
 export const POST = (req: Request) =>
-  withCase(req, async (c, { body }) => {
-    const action = residenceActionSchema.parse(await body());
+  withCase(req, async (c, ctx) => {
+    const action = residenceActionSchema.parse(await ctx.body());
     const snap = await c.snapshot();
+    if (action.action === "household") {
+      // Older clients omit the id on first save. Retrying the same submission must reuse its seats.
+      for (const [index, member] of action.members.entries()) {
+        member.id ??= "m" + (await sha256Hex(JSON.stringify([ctx.userId, index, member.name]))).slice(0, 16);
+      }
+    }
     let plan;
     try {
       plan = planResidenceAction(snap, action, warsawToday());
@@ -21,7 +29,7 @@ export const POST = (req: Request) =>
       throw e;
     }
     if (plan.facts) await c.patchFacts(plan.facts);
-    if (plan.profile) await c.patchProfile(plan.profile);
+    if (plan.profile) await saveHouseholdProfile(c, ctx, plan.profile);
     if (plan.deadline) {
       const { id, ...rest } = plan.deadline;
       if (snap.deadlines.some((d) => d.id === id)) await c.patch("deadlines", id, rest);

@@ -1,3 +1,4 @@
+import { HOUSEHOLD_PEOPLE } from "@/lib/billing/plans";
 import { z } from "zod";
 import { PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type HouseholdMember } from "@/lib/case/types";
 import { CHECK_ID } from "./checklist";
@@ -27,7 +28,7 @@ const memberInput = z.object({
 
 export const residenceActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("stage"), stage: z.enum(RESIDENCE_STAGES) }).strict(),
-  z.object({ action: z.literal("household"), members: z.array(memberInput).max(3) }).strict(),
+  z.object({ action: z.literal("household"), members: z.array(memberInput).max(HOUSEHOLD_PEOPLE - 1) }).strict(),
   z.object({ action: z.literal("tick"), item: z.string().regex(CHECK_ID), done: z.boolean() }).strict(),
   z.object({ action: z.literal("filed"), filedOn: ymd, caseNumber: z.string().trim().min(3).max(80).nullable() }).strict(),
   z.object({ action: z.literal("decision"), outcome: z.enum(["approved", "refused"]), deliveredOn: ymd, validUntil: ymd.nullable() }).strict(),

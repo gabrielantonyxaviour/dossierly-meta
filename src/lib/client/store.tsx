@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { getActivePerson, subscribePerson } from "./person";
+import { HOLDER } from "@/lib/people/identity";
 import { signInUrl } from "./account";
 import { api, ensureSession, startSession, type AccountMe } from "./api";
 import { emptyCase, sampleCase } from "./sample";
@@ -55,9 +57,15 @@ type Ctx = {
 };
 
 const CaseContext = createContext<Ctx | null>(null);
-const DOC = "dossier";
+const serverPerson = () => HOLDER;
 
 export function CaseProvider({ children }: { children: React.ReactNode }) {
+  const person = useSyncExternalStore(subscribePerson, getActivePerson, serverPerson);
+  return <PersonCaseProvider key={person} person={person}>{children}</PersonCaseProvider>;
+}
+
+function PersonCaseProvider({ children, person }: { children: React.ReactNode; person: string }) {
+  const doc = person === HOLDER ? "dossier" : `person:${person}:dossier`;
   const [phase, setPhase] = useState<Phase>("loading");
   const [vaultKind, setVaultKind] = useState<VaultKind | null>(null);
   const [dossier, setDossier] = useState<Dossier | null>(null);
@@ -70,11 +78,11 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
     if (v.status === "unavailable") return setPhase("unavailable");
     setVaultKind(v.kind);
     if (v.status === "locked") return setPhase("locked");
-    const d = await loadDoc<Dossier>(DOC, accountId);
+    const d = await loadDoc<Dossier>(doc, accountId);
     ref.current = d;
     setDossier(d);
     setPhase(d ? "ready" : "empty");
-  }, []);
+  }, [doc]);
 
   useEffect(() => {
     // Async initial load from the encrypted vault; state is set after the awaits resolve.
@@ -90,18 +98,21 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
 
   const persist = useCallback(async (d: Dossier) => {
     if (!me) throw new Error(tNow("shell")("noAccount"));
-    await saveDoc(DOC, d, me.accountId);
+    await saveDoc(doc, d, me.accountId);
     ref.current = d;
     setDossier(d);
     setPhase("ready");
-  }, [me]);
+  }, [me, doc]);
 
   const value = useMemo<Ctx>(() => ({
     phase, vaultKind, dossier, me, status, setVaultKind,
     commitOwn: async (next) => {
       if (!me || next.sample || /sample/i.test(next.case.id)) throw new Error(tNow("shell")("ownCaseOnly"));
       CaseSchema.parse(next.case);
-      if (ref.current && ref.current.case.id !== next.case.id) await saveDoc(`archive:${ref.current.case.id}`, ref.current, me.accountId);
+      if (ref.current && ref.current.case.id !== next.case.id) await saveDoc(
+        person === HOLDER ? `archive:${ref.current.case.id}` : `person:${person}:archive:${ref.current.case.id}`,
+        ref.current, me.accountId,
+      );
       const switched = await startSession(false);
       if (!switched.ok) throw new Error(tNow("shell")("activateFailed"));
       setMe(switched.data);
@@ -150,7 +161,7 @@ export function CaseProvider({ children }: { children: React.ReactNode }) {
       setDossier(null);
       if (me) await load(me.accountId);
     },
-  }), [phase, vaultKind, dossier, me, status, persist, load]);
+  }), [phase, vaultKind, dossier, me, status, persist, load, person]);
 
   return <CaseContext.Provider value={value}>{children}</CaseContext.Provider>;
 }

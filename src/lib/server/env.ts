@@ -53,7 +53,7 @@ export type Env = {
   MODEL_API_KEY: string;
   /** Anthropic API key (the default for roles routed to Claude; MODEL_<ROLE>_KEY_ENV can name another variable). */
   ANTHROPIC_API_KEY?: string;
-  /** "allow" lets real users' content go to Meta models (src/lib/model/gate.ts). Anything else keeps it blocked. */
+  /** Deprecated deployment setting. User content is always blocked from Meta. */
   META_USER_CONTENT?: string;
   /** ElevenLabs key: speech to text (Scribe) and text to speech. Voice routing and caps: docs/models.md. */
   ELEVENLABS_API_KEY?: string;

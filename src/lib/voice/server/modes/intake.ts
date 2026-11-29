@@ -62,7 +62,7 @@ export class IntakeMode implements ModeHandler {
     const run = () =>
       streamLines(
         this.s.env,
-        { role: "interpret", effort: "minimal", system: m.INTAKE_REPLY_SYSTEM, messages: [{ role: "user", content: m.intakeInput(u.text) }], speak: ["SAY"], signal, maxTokens: 1200 },
+        { userId: this.s.ticket.u, role: "interpret", effort: "minimal", system: m.INTAKE_REPLY_SYSTEM, messages: [{ role: "user", content: m.intakeInput(u.text) }], speak: ["SAY"], signal, maxTokens: 1200 },
         {
           onSentence: (_k, sentence) => {
             if (signal.aborted) return;

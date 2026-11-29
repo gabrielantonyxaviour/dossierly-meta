@@ -1,13 +1,17 @@
 import { CaseClientError, type CaseClient } from "@/lib/case/client";
 import type { Appointment } from "@/lib/case/types";
 import { SEARCH_USD_PER_CALL } from "@/lib/config";
-import { costUsd, metaJson, webSearch } from "@/lib/model";
+import { maskerFor } from "@/lib/mask";
+import type { Env } from "@/lib/server/env";
+import { recordRun } from "@/lib/server/runs";
+import { costUsd, makeRun, metaJson, webSearch } from "@/lib/model";
 import { compareItems, isOfficial, numberCitations, officeOf } from "./compare";
 import { buildQuery, caseSummary, purposeOf, SEARCH_SYSTEM, STRUCTURE_SYSTEM } from "./query";
 import { saveMissingAsTasks } from "./save";
 import { STRUCTURED_JSON_SCHEMA, structuredSchema, type VisitEvent, type VisitPlan, type VisitRequest } from "./types";
 
 export interface PlanDeps {
+  caseOwner?: { userId: string; env: Env };
   search?: typeof webSearch;
   structure?: typeof metaJson;
   now?: Date;
@@ -35,7 +39,18 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
   const purpose = purposeOf(appt, req.purpose);
 
   emit({ type: "stage", stage: "searching" });
-  const found = await (deps.search ?? webSearch)({ query: buildQuery(snap, appt, purpose), system: SEARCH_SYSTEM, maxTokens: 3000 }, { timeoutMs: 75_000 });
+  const masker = maskerFor({ name: snap.profile.fullName ?? undefined, caseNumber: snap.facts.caseNumber?.value });
+  const options = { env: deps.caseOwner?.env, origin: "user" as const };
+  const found = await (deps.search ?? webSearch)({
+    query: masker.mask(buildQuery(snap, appt, purpose)), system: SEARCH_SYSTEM, maxTokens: 3000,
+  }, { ...options, timeoutMs: 75_000 });
+  const searchCost = found.searches * (found.usdPerSearch ?? SEARCH_USD_PER_CALL);
+  const searchRun = makeRun(found.model, Date.now() - t0, found.usage, "cloud");
+  if (deps.caseOwner) {
+    await recordRun(deps.caseOwner.env, deps.caseOwner.userId,
+      { ...searchRun, costUsd: searchRun.costUsd + searchCost }, "visit_search").catch(() => undefined);
+  }
+  const compareStarted = Date.now();
   const cites = numberCitations(found.citations);
 
   emit({ type: "stage", stage: "comparing" });
@@ -43,11 +58,16 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
   const out = await (deps.structure ?? metaJson)(
     {
       role: "agent", system: STRUCTURE_SYSTEM, schema: STRUCTURED_JSON_SCHEMA, maxTokens: 3500,
-      user: `Visit: ${purpose}\nUser case: ${caseSummary(snap)}\n\nSources:\n${numbered}\n\nResearch text:\n${found.text.slice(0, 9000)}`,
+      user: masker.mask(`Visit: ${purpose}\nUser case: ${caseSummary(snap)}\n\nSources:\n${numbered}`
+        + `\n\nResearch text:\n${found.text.slice(0, 9000)}`),
     },
-    { timeoutMs: 60_000 },
+    { ...options, timeoutMs: 60_000 },
   );
-  const structured = structuredSchema.parse(out.data);
+  if (deps.caseOwner) {
+    const run = makeRun(out.model, Date.now() - compareStarted, out.usage, "cloud");
+    await recordRun(deps.caseOwner.env, deps.caseOwner.userId, run, "visit_compare").catch(() => undefined);
+  }
+  const structured = structuredSchema.parse(masker.restoreDeep(out.data));
   const items = compareItems(structured, snap.documents, cites);
   const warnings = [...structured.warnings];
   if (!cites.some((c) => isOfficial(c.url))) warnings.unshift("No official government page was found for this visit, so treat this list as a starting point and confirm it with the office.");
@@ -61,6 +81,6 @@ export async function buildVisitPlan(client: CaseClient, req: VisitRequest, deps
   };
   if (req.save && appt) plan.savedTaskIds = await saveMissingAsTasks(client, appt, items);
   plan.ms = Date.now() - t0;
-  const usd = costUsd(found.model, found.usage) + found.searches * (found.usdPerSearch ?? SEARCH_USD_PER_CALL) + costUsd(out.model, out.usage);
+  const usd = costUsd(found.model, found.usage) + searchCost + costUsd(out.model, out.usage);
   return { plan, usd };
 }

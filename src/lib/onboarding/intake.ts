@@ -1,3 +1,4 @@
+import { writeCaseCache } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { caseClient } from "../case/client";
 import type { Profile } from "../case/types";
@@ -128,7 +129,7 @@ const hasTts = (env: Env) => !!String((env as unknown as Record<string, unknown>
 async function queueSpeech(env: Env, userId: string, text: string, lang: string): Promise<string | null> {
   if (!hasTts(env)) return null;
   const id = crypto.randomUUID();
-  await env.CACHE.put(speechKey(userId, id), JSON.stringify({ text, lang }), { expirationTtl: 300 });
+  await writeCaseCache(env, userId, speechKey(userId, id), JSON.stringify({ text, lang }), 300);
   return id;
 }
 

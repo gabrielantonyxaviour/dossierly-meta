@@ -1,6 +1,6 @@
 import { withCase } from "@/lib/case/route";
 import { errorResponse } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 import { getEnv } from "@/lib/server/env";
 import { latestReview, runReview, StrategistError } from "@/lib/strategist";
 
@@ -16,7 +16,7 @@ export const GET = (req: Request) => withCase(req, async (c) => ({ review: await
 /** Runs a review now (idempotent per case revision). `changed: true` means the case store was written: refresh the UI. */
 export async function POST(req: Request): Promise<Response> {
   try {
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     const out = await runReview(getEnv(), userId);
     return Response.json(out, { headers: noStore });
   } catch (e) {

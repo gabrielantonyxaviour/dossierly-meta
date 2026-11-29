@@ -1,4 +1,5 @@
 import { caseClient, CaseClientError } from "../case/client";
+import { canReceive } from "../inbound/eligibility";
 import type { CaseSnapshot } from "../case/types";
 import { commitFindings } from "../onboarding/commit";
 import type { Finding } from "../onboarding/findings";
@@ -10,13 +11,15 @@ import { upsert } from "./write";
 import type { Deps, WatchItem } from "./types";
 import { reviewAfterNewLetter } from "@/lib/strategist";
 
-export type AccountCtx = { accountId: string; userId: string; since: number; demo: boolean; email: string | null };
+export type AccountCtx = {
+  accountId: string; userId: string; personId?: string; since: number; demo: boolean; email: string | null;
+};
 
 const code = (e: unknown) => (e instanceof ApiError || e instanceof CaseClientError ? (e.code ?? `http_${e.status}`) : e instanceof Error && "code" in e ? String((e as { code: unknown }).code) : "internal").slice(0, 60);
 
 /** Claim, read, write the case, then (only then) notify. Returns null when the message belongs to another run or is not new. */
 export async function processMessage(env: ConnectionsEnv, deps: Deps, a: AccountCtx, messageId: string): Promise<WatchItem | null> {
-  const attempt = await claimMessage(env, a.accountId, messageId, deps.now());
+  const attempt = await claimMessage(env, a.accountId, messageId, deps.now(), a.personId);
   if (attempt === null) return null;
   const item: WatchItem = { messageId, subject: "", letterDocId: null, deadlineId: null, draftIds: [], called: false };
   try {
@@ -24,25 +27,30 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
     item.subject = msg.subject;
     const receivedMs = Date.parse(msg.receivedAt);
     if (receivedMs < a.since) {
-      await finishMessage(env, a.accountId, messageId, deps.now(), { status: "skipped", receivedAt: receivedMs });
+      await finishMessage(env, a.accountId, messageId, deps.now(),
+        { status: "skipped", receivedAt: receivedMs }, a.personId);
       return null;
     }
-    const c = caseClient(a.userId);
+    const c = caseClient(a.userId, env);
     const before = await c.snapshot();
     if (attempt === 1 && before.events.some((e) => e.id === eventId(messageId))) {
-      await finishMessage(env, a.accountId, messageId, deps.now(), { status: "skipped", receivedAt: receivedMs });
+      await finishMessage(env, a.accountId, messageId, deps.now(),
+        { status: "skipped", receivedAt: receivedMs }, a.personId);
       return null;
     }
     const reading = await deps.readMail(env, a.userId, msg, { fullName: before.profile.fullName, language: before.profile.preferredLanguage });
     if (!reading.relevant) {
-      await finishMessage(env, a.accountId, messageId, deps.now(), { status: "done", receivedAt: receivedMs });
+      await finishMessage(env, a.accountId, messageId, deps.now(), { status: "done", receivedAt: receivedMs }, a.personId);
       return null;
     }
+    // Reading and drafting can outlast a deletion. Recheck before writing either result.
+    if (!(await canReceive(env, a.accountId, a.personId))) return null;
     const findings = reading.findings;
     await commitWithCalendar(env, deps, a, findings);
     const asks = asksOf(findings);
     const snap = await c.snapshot();
     const out = await draftsFor(env, deps, a, msg, snap, asks, isActionable(findings));
+    if (!(await canReceive(env, a.accountId, a.personId))) return null;
     const now = new Date(deps.now());
     const letterId = await stableDocId("ltr", messageId);
     const requested = requestedDoc(findings);
@@ -63,13 +71,15 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
     const refs = [letterId, ...(dl ? [dl.id] : []), ...item.draftIds, ...findings.filter((f) => f !== dl).map((f) => f.id)].slice(0, 20);
     await upsert(c, "events", { id: eventId(messageId), type: "email_received", at: msg.receivedAt, summary: (reading.summary || `New letter from ${reading.sender || msg.from}: ${msg.subject}`).slice(0, 600), refs });
     item.letterDocId = letterId;
-    await finishMessage(env, a.accountId, messageId, deps.now(), { status: "done", receivedAt: receivedMs, letterDocId: letterId });
+    await finishMessage(env, a.accountId, messageId, deps.now(),
+      { status: "done", receivedAt: receivedMs, letterDocId: letterId }, a.personId);
     await notify(env, deps, a, item, { title, asks, sender: reading.sender || msg.from, findings, drafts: out.drafts, now });
     await reviewAfterNewLetter(env as never, a.userId);
     return item;
   } catch (e) {
     item.error = code(e);
-    await finishMessage(env, a.accountId, messageId, deps.now(), { status: "failed", error: item.error }).catch(() => undefined);
+    await finishMessage(env, a.accountId, messageId, deps.now(), { status: "failed", error: item.error }, a.personId)
+      .catch(() => undefined);
     return item;
   }
 }
@@ -106,14 +116,14 @@ async function notify(env: ConnectionsEnv, deps: Deps, a: AccountCtx, item: Watc
   if (a.demo) {
     if (!u.urgent || !u.dueDate) return;
     // The claim is the gate: overlapping ticks and retries can never place a second call.
-    if (!(await claimCall(env, a.accountId, item.messageId, deps.now()))) return;
+    if (!(await claimCall(env, a.accountId, item.messageId, deps.now(), a.personId))) return;
     try {
       const r = await deps.call(env, { accountId: a.accountId, userId: a.userId, letter: { title: n.title, sender: n.sender, asks: n.asks, dueDate: u.dueDate, ...(u.deadlineId ? { deadlineId: u.deadlineId } : {}), prepared: n.drafts.map((d) => `${d.title} (draft)`), ...(item.letterDocId ? { letterDocId: item.letterDocId } : {}), draftIds: item.draftIds } });
       item.called = true;
-      await recordCall(env, a.accountId, item.messageId, { callSid: r.callSid });
+      await recordCall(env, a.accountId, item.messageId, { callSid: r.callSid }, a.personId);
     } catch (e) {
       item.error = `call_${code(e)}`;
-      await recordCall(env, a.accountId, item.messageId, { error: item.error }).catch(() => undefined);
+      await recordCall(env, a.accountId, item.messageId, { error: item.error }, a.personId).catch(() => undefined);
     }
     return;
   }

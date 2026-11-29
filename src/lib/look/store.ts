@@ -1,3 +1,4 @@
+import { writeCaseBlob } from "@/lib/account/write-case-blob";
 /* Persistence of looks in R2 (env.BLOBS): looks/{userId}/{lookId}.json plus the image next to it. */
 import type { Env } from "../server/env";
 import { ApiError } from "../server/http";
@@ -22,7 +23,7 @@ export interface LookRecord {
 }
 
 const ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-const SAFE_USER = /^[A-Za-z0-9_-]{1,64}$/;
+const SAFE_USER = /^[A-Za-z0-9_-]{1,64}(?:~[A-Za-z0-9_-]{1,64})?$/;
 
 /** "lk_" + 20 random alphanumerics. */
 export function newLookId(): string {
@@ -64,14 +65,14 @@ export async function saveLook(env: Env, args: { userId: string; req: LookReques
     ...(args.req.question ? { question: args.req.question } : {}),
     read,
   };
-  await env.BLOBS.put(imageKey, args.bytes);
-  await env.BLOBS.put(key, JSON.stringify(record));
+  await writeCaseBlob(env, userId, imageKey, args.bytes);
+  await writeCaseBlob(env, userId, key, JSON.stringify(record));
   return record;
 }
 
 /** Rewrites the JSON record only (the image is already stored). */
 export async function updateLook(env: Env, rec: LookRecord): Promise<void> {
-  await env.BLOBS.put(jsonKey(rec.userId, rec.lookId), JSON.stringify(rec));
+  await writeCaseBlob(env, rec.userId, jsonKey(rec.userId, rec.lookId), JSON.stringify(rec));
 }
 
 /** The user's own look, or null (a look that belongs to someone else is indistinguishable from a missing one). */

@@ -1,3 +1,4 @@
+import { writeCaseBlob } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { caseClient, CaseClientError } from "@/lib/case/client";
 import type { CaseDocument, CaseTask } from "@/lib/case/types";
@@ -5,7 +6,7 @@ import { decodeImage } from "@/lib/look/store";
 import { getEnv } from "@/lib/server/env";
 import { ApiError, errorResponse } from "@/lib/server/http";
 import { boundedJson, sameOrigin } from "@/lib/server/request";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   try {
     const env = getEnv();
     sameOrigin(req, env);
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     const body = await boundedJson(req, Body, 3_700_000);
     const { bytes, mime } = decodeImage(body.image);
     if (mime !== "image/jpeg" || bytes.length > MAX_BYTES) throw new ApiError(400, "The photo must be a JPEG of at most 2.5 MB", "invalid_photo");
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
     if (body.taskId && !task) throw new ApiError(404, "That task is not in your case", "task_not_found");
 
     const fileKey = `photos/${userId}/${Date.now().toString(36)}-mos-684x883.jpg`;
-    await env.BLOBS.put(fileKey, bytes);
+    await writeCaseBlob(env, userId, fileKey, bytes);
     const extractedFields = {
       size: "684x883", bytes: String(bytes.length), checkedOn: new Date().toISOString().slice(0, 10),
       ...(body.originalSize ? { originalSize: body.originalSize } : {}),

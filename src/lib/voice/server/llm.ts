@@ -8,6 +8,7 @@ import { LineStream, type LineHandlers } from "./lines";
 import { assertVoiceAllowed, bookVoiceUsage } from "./meter";
 
 export interface StreamArgs {
+  userId?: string;
   role: Role;
   effort?: ReasoningEffort;
   system: string;
@@ -78,16 +79,17 @@ export async function streamLines(env: EnvLike, a: StreamArgs, h: Partial<LineHa
   } finally {
     // Booked after the call, never awaited: the provider's usage, or an estimate for a stream we cut short.
     const billed = usage ?? { tokensIn: estimateInputTokens(messages), tokensOut: Math.ceil(chars / 3), cachedTokens: 0 };
-    if (usage || first !== null || a.signal?.aborted) void bookVoiceUsage(env, cfg.model, billed);
+    if (usage || first !== null || a.signal?.aborted) void bookVoiceUsage(env, cfg.model, billed, a.userId, Date.now() - t0);
   }
   if (!a.signal?.aborted) lines.end();
   return { fields, model: cfg.model, firstTokenMs: first };
 }
 
 /** One-shot JSON (json_object) for side lanes; returns null on any failure so a side lane never breaks a turn. */
-export async function jsonCall<T>(env: EnvLike, a: { role: Role; effort?: ReasoningEffort; system: string; user: string; maxTokens?: number }): Promise<T | null> {
+export async function jsonCall<T>(env: EnvLike, a: { userId?: string; role: Role; effort?: ReasoningEffort; system: string; user: string; maxTokens?: number }): Promise<T | null> {
   const cfg = resolveRole(a.role, env);
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
+    const started = Date.now();
     try {
       assertVoiceAllowed(env);
       const out = await metaChat(
@@ -101,11 +103,11 @@ export async function jsonCall<T>(env: EnvLike, a: { role: Role; effort?: Reason
         },
         { env, timeoutMs: 30_000 },
       );
-      void bookVoiceUsage(env, cfg.model, out.usage);
+      void bookVoiceUsage(env, cfg.model, out.usage, a.userId, Date.now() - started);
       const s = out.content.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
       return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)) as T;
     } catch (e) {
-      if (e instanceof ModelError && e.usage) void bookVoiceUsage(env, cfg.model, e.usage);
+      if (e instanceof ModelError && e.usage) void bookVoiceUsage(env, cfg.model, e.usage, a.userId, Date.now() - started);
       if (attempt >= RETRIES || !transient(e)) return null;
       await backoff(attempt);
     }

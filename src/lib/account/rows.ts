@@ -1,8 +1,21 @@
+import { caseKey } from "../people/identity";
 import type { Env } from "../server/env";
 import { auditScrubStatements } from "./audit";
 
+/** These tables use the case storage key. Account-level connections and billing use the account id. */
+export function scopedCaseRows(env: Env, accountId: string, personId: string) {
+  const key = caseKey(accountId, personId);
+  return [
+    ...["tasks", "asr_jobs"].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(key)),
+    env.DB.prepare("DELETE FROM mcp_tokens WHERE account_id = ? AND case_user_id = ?").bind(accountId, key),
+    env.DB.prepare("DELETE FROM budgets WHERE scope = ?").bind(`user:${key}`),
+    env.DB.prepare("DELETE FROM onboarding_progress WHERE account_id = ? AND person_id = ?").bind(accountId, personId),
+    env.DB.prepare("DELETE FROM connection_event_receipts WHERE account_id = ?").bind(key),
+  ];
+}
+
 /** Fixed schema allowlist; all values, including emails read by subqueries, stay inside D1. */
-export function personalDataStatements(env: Env, id: string, now: number) {
+export function personalDataStatements(env: Env, id: string, now: number, otherPeople: string[] = []) {
   const q = (sql: string, ...values: unknown[]) => env.DB.prepare(sql).bind(...values);
   const statements = [
     q("INSERT OR IGNORE INTO account_deletions (account_id, deleted_at) VALUES (?, ?)", id, now),
@@ -26,7 +39,7 @@ export function personalDataStatements(env: Env, id: string, now: number) {
     q("DELETE FROM budgets WHERE scope = ?", `user:${id}`),
     q("DELETE FROM mcp_tokens WHERE account_id = ? OR case_user_id = ?", id, id),
     q("DELETE FROM household_members WHERE holder_id = ?", id),
-    q("UPDATE runs SET user_id = NULL WHERE user_id = ?", id),
+    q("UPDATE runs SET user_id = NULL, person_id = NULL WHERE user_id = ?", id),
     q("DELETE FROM account_discounts WHERE account_id = ? AND applied_purchase_id IS NULL", id),
     q("UPDATE account_discounts SET account_id = 'deleted' WHERE account_id = ?", id),
     ...[
@@ -36,6 +49,8 @@ export function personalDataStatements(env: Env, id: string, now: number) {
     ].map(table => q(`DELETE FROM ${table} WHERE account_id = ?`, id)),
     ...["webauthn_credentials", "tasks", "asr_jobs", "referral_codes", "email_identities"]
       .map(table => q(`DELETE FROM ${table} WHERE user_id = ?`, id)),
+    ...otherPeople.flatMap(personId => scopedCaseRows(env, id, personId)),
+    q("DELETE FROM people WHERE user_id = ?", id),
     q("DELETE FROM users WHERE id = ?", id),
     // Deterministic audit id makes retries produce one erasure event, with no email or name.
     q(`INSERT OR IGNORE INTO audit_log (id, at, actor, action, subject, detail)

@@ -5,7 +5,7 @@ import { VOICE_MODES } from "./protocol";
 /** Short-lived ticket the authenticated /api/voice/session route issues for one WebSocket session. */
 export const ticketSchema = z.object({
   /** Effective case user (the sample user while the sample case is active). */
-  u: z.string().min(1).max(128),
+  u: z.string().min(1).max(129),
   /** Session id: names the VoiceDO instance. */
   s: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   m: z.enum([...VOICE_MODES, "phone"]),

@@ -1,3 +1,4 @@
+import { writeCaseCache } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { caseClient } from "@/lib/case/client";
 import { readMail } from "@/lib/onboarding/extract";
@@ -20,6 +21,6 @@ export const POST = (req: Request) => withOnboarding(req, async ({ env, userId, 
   const profile = (await caseClient(userId).snapshot()).profile;
   const msg = await readMessage(env, accountId, messageId);
   const reading = await readMail(env, userId, msg, { fullName: profile.fullName, language: profile.preferredLanguage });
-  await env.CACHE.put(key, JSON.stringify(reading), { expirationTtl: 86_400 });
+  await writeCaseCache(env, userId, key, JSON.stringify(reading), 86_400);
   return reading;
 });

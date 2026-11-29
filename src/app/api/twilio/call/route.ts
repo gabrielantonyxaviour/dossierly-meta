@@ -6,7 +6,7 @@ import { getEnv } from "@/lib/server/env";
 import { errorResponse, readJson } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { ApiError } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ const Body = z.object({ reason: z.string().trim().min(3).max(1200).optional() })
 /** Whether this account can receive Dossierly's phone calls (demo accounts on the Twilio trial). */
 export async function GET(req: Request): Promise<Response> {
   try {
-    const { accountId } = await requireUser(req);
+    const { accountId } = await requirePerson(req);
     const env = getEnv();
     return Response.json({ enabled: callsEnabledFor(env, await accountEmail(env, accountId)) }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
@@ -26,7 +26,7 @@ export async function GET(req: Request): Promise<Response> {
 /** Dossierly phones the user about their case now. */
 export async function POST(req: Request): Promise<Response> {
   try {
-    const { userId, accountId } = await requireUser(req);
+    const { userId, accountId } = await requirePerson(req);
     const env = getEnv();
     if (!(await rateLimit(env, accountId, "phone_call", 3, 600)).ok) throw new ApiError(429, "Dossierly called recently; try again in a few minutes", "rate_limited");
     const body = await readJson(req, Body);

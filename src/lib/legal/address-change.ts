@@ -129,7 +129,7 @@ export async function draftAddressChange(env: AddressChangeEnv, input: AddressCh
   const draft = buildAddressChange(input);
   const docId = `doc_addr_${hash(`${draft.fields.caseNumber}|${draft.fields.newAddress.toLowerCase()}`)}`;
   if (!env.CASE_DO) throw new Error("Case storage is unavailable");
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(input.userId)) throw new Error("Invalid user");
+  if (!/^[A-Za-z0-9_-]{1,64}(?:~[A-Za-z0-9_-]{1,64})?$/.test(input.userId)) throw new Error("Invalid user");
   const stub = env.CASE_DO.get(env.CASE_DO.idFromName(input.userId));
   const extractedFields = toExtracted(draft.textPl, draft.fields);
   const doc = { kind: "letter", title: draft.title, status: "have", fileKey: null, pages: 1, extractedFields, source: "agent" };

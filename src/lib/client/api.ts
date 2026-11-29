@@ -1,8 +1,9 @@
+import { personHeaders, resetActivePerson } from "./person";
 import { z } from "zod";
 import { tNow } from "@/lib/i18n/current";
 import type {
   AgentTask, Case, CaseEvent, Interpretation, Intro, Language, Ledger, Letter, LetterLink, LetterRead, Me, Plan,
-  Product, Status, TurnInput, WatchResult, WrapResult,
+  Status, TurnInput, WatchResult, WrapResult,
 } from "./types";
 
 export type ApiFailure = { ok: false; status: number; error: string; code?: string };
@@ -27,10 +28,12 @@ let sessionPromise: Promise<ApiResult<AccountMe>> | null = null;
 async function raw<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   let res: Response;
   try {
+    const headers = personHeaders(init?.headers);
+    if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
     res = await fetch(path, {
       ...init,
       credentials: "same-origin",
-      headers: init?.body ? { "content-type": "application/json", ...init?.headers } : init?.headers,
+      headers,
     });
   } catch {
     return { ok: false, status: 0, error: "Network unavailable", code: "offline" };
@@ -80,6 +83,7 @@ export function ensureSession(): Promise<ApiResult<AccountMe>> {
 
 const postAccount = async (path: string, body: unknown): Promise<ApiResult<Account>> => {
   const r = await raw<Account>(path, { method: "POST", body: JSON.stringify(body) });
+  if (r.ok && r.data.activeCase === "sample") resetActivePerson();
   sessionPromise = r.ok ? Promise.resolve({ ok: true, data: withLegacy(r.data) }) : null;
   return r;
 };
@@ -111,13 +115,17 @@ export async function verifyEmailCode(challengeId: string, code: string): Promis
     }),
   }).safeParse(r.data);
   if (!parsed.success) return { ok: false, status: 502, error: "Sign-in is temporarily unavailable." };
+  resetActivePerson();
   sessionPromise = Promise.resolve({ ok: true, data: withLegacy(parsed.data) });
   return { ok: true, data: parsed.data };
 }
 
 export async function signOut(): Promise<ApiResult<{ ok: true }>> {
   const r = await raw<{ ok: true }>("/api/auth/signout", { method: "POST", body: "{}" });
-  if (r.ok) sessionPromise = null;
+  if (r.ok) {
+    sessionPromise = null;
+    resetActivePerson();
+  }
   return r;
 }
 

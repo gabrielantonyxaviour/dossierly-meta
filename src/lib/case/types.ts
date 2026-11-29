@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { HOUSEHOLD_PEOPLE } from "@/lib/billing/plans";
+import { relationSchema } from "@/lib/people/identity";
 
 /* Entities of the server-side case. No zod defaults: patch schemas must not inject values. */
 
@@ -39,6 +41,7 @@ export const decisionSchema = z.object({
 
 export const profileSchema = z.object({
   fullName: text(120).nullable(),
+  relation: relationSchema.optional(),
   preferredLanguage: text(16),
   country: z.literal("PL"),
   city: text(80).nullable(),
@@ -53,7 +56,7 @@ export const profileSchema = z.object({
   voivodeship: z.enum(VOIVODESHIPS).nullable().optional(),
   /** Last day of legal stay: the end date on the current card or visa. */
   legalStayUntil: isoDate.nullable().optional(),
-  household: z.array(householdMemberSchema).max(3).optional(),
+  household: z.array(householdMemberSchema).max(HOUSEHOLD_PEOPLE - 1).optional(),
   /** Whether the employer pays the permit fees: "unsure" is a real answer. */
   employerPays: z.enum(["yes", "no", "unsure"]).nullable().optional(),
   residenceStage: z.enum(RESIDENCE_STAGES).nullable().optional(),
@@ -85,6 +88,7 @@ export const documentSchema = z.object({
   title: text(200),
   status: z.enum(["have", "missing", "requested"]),
   fileKey: z.string().max(300).nullable(),
+  readAt: iso.nullable().optional(),
   pages: z.number().int().min(0).max(500).nullable(),
   extractedFields: z.record(z.string().max(60), z.string().max(1000)),
   source: z.enum(["upload", "email", "scan", "user", "agent"]),

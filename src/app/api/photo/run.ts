@@ -66,7 +66,7 @@ const FATAL = new Set(["over_budget", "models_disabled", "no_key"]);
 
 export async function runPhotoCheck(deps: PhotoDeps, req: PhotoRequest): Promise<PhotoResponse> {
   // SAM is a Meta model: a real person's photo never goes to it (model/gate.ts). Then Claude's own head box is used.
-  const useSam = !!deps.sam || providerAllowed("meta", deps.origin, deps.env);
+  const useSam = !!deps.sam || providerAllowed("meta", deps.origin);
   const skip = Promise.reject(new ModelError("not used", "provider_blocked", 403));
   skip.catch(() => undefined);
   const [headR, faceR, sparkR] = await Promise.allSettled([

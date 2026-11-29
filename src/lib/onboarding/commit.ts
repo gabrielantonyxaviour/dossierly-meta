@@ -1,3 +1,5 @@
+import { caseKey, splitCaseKey } from "../people/identity";
+import { writeCaseBlob } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { TAX_SOURCE_URL } from "../legal/tax/articles";
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
@@ -142,7 +144,7 @@ async function storeFile(env: ConnectionsEnv, ids: Ids, messageId: string, docId
     const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
     const ext = match.mime === "application/pdf" ? "pdf" : match.mime.split("/")[1];
     const key = `case/${ids.userId}/documents/${docId}.${ext}`;
-    await env.BLOBS.put(key, bytes);
+    await writeCaseBlob(env, ids.userId, key, bytes);
     return key;
   } catch {
     return null;
@@ -194,7 +196,7 @@ async function addToCalendar(env: ConnectionsEnv, ids: { userId: string; account
       : { calendarId: target.id, title: `Deadline: ${f.title}`.slice(0, 160), date: f.dueDate, idempotencyKey, reminderMinutes: [2 * 1440 + 15 * 60, 15 * 60],
           description: lines(f.quote && `“${f.quote}”`, f.consequence && `If missed: ${f.consequence}`, ...f.steps, `From your email “${f.source.subject}”. Added by Dossierly. This is a calculation, not legal advice.`).slice(0, 2000) };
     try {
-      const r = await createEvent(env, ids.accountId, input);
+      const r = await createEvent(env, ids.accountId, input, caseKey(ids.accountId, splitCaseKey(ids.userId).personId));
       out.push({ findingId: f.id, title: input.title, status: r.replayed ? "already" : "added", ...(r.event.url ? { url: r.event.url } : {}) });
     } catch (e) {
       out.push({ findingId: f.id, title: input.title, status: "failed", error: e instanceof ApiError ? e.message : "Could not add this event." });

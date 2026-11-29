@@ -5,7 +5,7 @@ export const ACCOUNT = "u_delete";
 export const EMAIL = "marta.kowalska@example.test";
 export const PERSONAL_TABLES = [
   "users", "email_identities", "email_login_challenges", "webauthn_credentials", "onboarding_progress",
-  "household_members", "connection_accounts", "connection_intents", "connection_event_receipts",
+  "people", "household_members", "connection_accounts", "connection_intents", "connection_event_receipts",
   "connection_usage", "connection_retirements", "watch_accounts", "watch_messages", "mcp_tokens", "tasks",
   "ledger", "asr_jobs", "referral_codes", "account_discounts", "inbound_addresses", "budgets",
 ];
@@ -47,8 +47,8 @@ export async function seedAccount(env: Env) {
     q("INSERT INTO referral_codes VALUES ('MARTA',?,1)", ACCOUNT),
     q(`INSERT INTO account_discounts (id,account_id,entry_id,percent,created_at) VALUES ( 'discount' ,?,
       'whitelist' ,50,1)`, ACCOUNT),
-    q("INSERT INTO inbound_pool VALUES ('case-aaaaaaaaaa',?,1)", ACCOUNT),
-    q("INSERT INTO inbound_pool VALUES ('case-bbbbbbbbbb',NULL,NULL)"),
+    q("INSERT INTO inbound_pool (local_part,claimed_by,claimed_at) VALUES ('case-aaaaaaaaaa',?,1)", ACCOUNT),
+    q("INSERT INTO inbound_pool (local_part,claimed_by,claimed_at) VALUES ('case-bbbbbbbbbb',NULL,NULL)"),
     q("INSERT INTO inbound_addresses (account_id,local_part,created_at) VALUES (?,'case-aaaaaaaaaa',1)", ACCOUNT),
     q("INSERT INTO budgets VALUES ('2026-11-29',?,'search_calls',1)", `user:${ACCOUNT}`),
     q(`INSERT INTO purchases

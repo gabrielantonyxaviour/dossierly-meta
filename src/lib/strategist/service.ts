@@ -1,4 +1,5 @@
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
+import { caseKey, splitCaseKey } from "../people/identity";
 import { FACT_KEYS, type CaseSnapshot } from "../case/types";
 import { assertModelsEnabled, reserveModelSpend, settleModelSpend } from "../model/meter";
 import { ModelError } from "../model/types";
@@ -34,7 +35,7 @@ const inflight = new Map<string, Promise<ReviewOutcome>>();
 
 async function spentLast24h(env: Env, userId: string): Promise<number> {
   const row = await env.DB.prepare("SELECT COALESCE(SUM(cost_micro), 0) AS s FROM runs WHERE user_id = ? AND feature = 'strategist' AND ts > ?")
-    .bind(userId, Date.now() - 86_400_000).first<{ s: number }>();
+    .bind(splitCaseKey(userId).accountId, Date.now() - 86_400_000).first<{ s: number }>();
   return (row?.s ?? 0) / 1_000_000;
 }
 
@@ -52,7 +53,7 @@ async function run(env: Env, userId: string, deps: ReviewDeps): Promise<ReviewOu
   } catch {
     throw new StrategistError("Model calls are switched off", "models_disabled", 503);
   }
-  const c = deps.cases ?? caseClient(userId);
+  const c = deps.cases ?? caseClient(userId, env);
   const snapshot = await c.snapshot();
   const revision = await revisionOf(snapshot);
   const existing = readReview(snapshot);
@@ -113,12 +114,17 @@ const MAX_REVIEWS_PER_RUN = 15;
 export async function runNightlyReviews(env: Env, deps: { now?: () => Date; reviewer?: typeof runReview } = {}): Promise<BatchReport> {
   const now = (deps.now ?? (() => new Date()))();
   const review = deps.reviewer ?? runReview;
-  const { results } = await env.DB.prepare("SELECT id FROM users ORDER BY created_at DESC LIMIT ?").bind(MAX_SCAN).all<{ id: string }>();
+  const { results } = await env.DB.prepare(`SELECT u.id AS account_id, p.id AS person_id
+    FROM users u JOIN people p ON p.user_id = u.id
+    WHERE p.state = 'active' AND u.erasing_people=0
+      AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id = u.id)
+    ORDER BY u.created_at DESC, p.id LIMIT ?`).bind(MAX_SCAN).all<{ account_id: string; person_id: string }>();
   const report: BatchReport = { scanned: results.length, reviewed: 0, unchanged: 0, skipped: 0, failed: [], costUsd: 0 };
-  for (const { id } of results) {
+  for (const { account_id, person_id } of results) {
+    const id = caseKey(account_id, person_id);
     if (report.reviewed >= MAX_REVIEWS_PER_RUN) { report.skipped++; continue; }
     try {
-      const snap = await caseClient(id).snapshot();
+      const snap = await caseClient(id, env).snapshot();
       if (!changedSince(snap, now.getTime() - 86_400_000)) { report.skipped++; continue; }
       const o = await review(env, id);
       report[o.status === "reviewed" ? "reviewed" : "unchanged"]++;

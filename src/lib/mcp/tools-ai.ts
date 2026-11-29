@@ -32,12 +32,12 @@ const readLetter: ToolDef = {
   async run(a: { imageUrl?: string; imageBase64?: string; hint?: LookRead["kind"]; question?: string; deliveredOn?: string; save_to_case: boolean }, ctx) {
     if (a.save_to_case && ctx.principal.scope !== "act") throw new McpToolError("save_to_case needs an act-scope token.", "insufficient_scope");
     const img = await loadImage(a, ctx.deps);
-    const { accountId, caseUserId } = ctx.principal;
+    const { caseUserId } = ctx.principal;
     const snapshot = await caseClient(caseUserId).snapshot();
     const req = { image: img.dataUrl, width: img.width, height: img.height, hint: a.hint, question: a.question };
-    const base = await readLook(ctx.env, accountId, req, caseContext(snapshot), { fullName: snapshot.profile.fullName, client: ctx.deps.client });
+    const base = await readLook(ctx.env, caseUserId, req, caseContext(snapshot), { fullName: snapshot.profile.fullName, client: ctx.deps.client });
     const read: LookRead = { lookId: newLookId(), ...base };
-    const out = await outlineItems(ctx.env, accountId, img.dataUrl, { w: img.width, h: img.height }, read.items, { fetch: ctx.deps.fetch });
+    const out = await outlineItems(ctx.env, caseUserId, img.dataUrl, { w: img.width, h: img.height }, read.items, { fetch: ctx.deps.fetch });
     const outline = new Map(out.outlines.map((o) => [o.id, o]));
 
     const rule = read.letter?.deadlineRule;
@@ -87,7 +87,7 @@ const interpretTool: ToolDef = {
     const language = (a.from === "pl" ? a.to : a.from) as Language;
     const snapshot = await caseClient(ctx.principal.caseUserId).snapshot();
     const r = await interpret(
-      { env: ctx.env, userId: ctx.principal.accountId, client: ctx.deps.client },
+      { env: ctx.env, userId: ctx.principal.caseUserId, origin: "user", client: ctx.deps.client },
       { speaker: a.from === "pl" ? "official" : "user", text: a.text, language, recent: [], profile: { name: snapshot.profile.fullName ?? undefined, addresses: [] } },
     );
     return { translation: r.translation, from: a.from, to: a.to, adviceNotice: r.adviceNotice, maskedItems: r.masked };

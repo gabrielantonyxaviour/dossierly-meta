@@ -1,3 +1,4 @@
+import { personUrl } from "./person";
 import { z } from "zod";
 import { call, pollTask, type ApiResult } from "./api";
 import type { AgentTask, Case, Language } from "./types";
@@ -18,7 +19,7 @@ export function observeAgentTask(id: string, receive: (task: AgentTask<AskAnswer
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) return abort();
     if (typeof EventSource === "undefined") return fallback();
-    stream = new EventSource(`/api/agent/tasks/${encodeURIComponent(id)}/events`);
+    stream = new EventSource(personUrl(`/api/agent/tasks/${encodeURIComponent(id)}/events`));
     stream.addEventListener("task", (event) => {
       if (settled || signal.aborted) return;
       try {

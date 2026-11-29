@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requirePerson } from "@/lib/people/request";
 import { createToken, listTokens, revokeToken } from "@/lib/mcp/tokens";
 import { SAMPLE_USER_ID, requireUserState } from "@/lib/server/session";
 import { getEnv } from "@/lib/server/env";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   try {
     const env = getEnv();
     sameOrigin(req, env);
-    const s = await requireUserState(req);
+    const s = await requirePerson(req);
     const body = await boundedJson(req, createBody);
     const scope = s.userId === SAMPLE_USER_ID ? "read" : body.scope;
     const created = await createToken(env, { accountId: s.accountId, caseUserId: s.userId, name: body.name, scope });

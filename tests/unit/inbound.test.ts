@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { caseKey } from "../../src/lib/people/identity";
 import { caseClient } from "../../src/lib/case/client";
 import { extractionSchema } from "../../src/lib/onboarding/extract";
 import { buildFindings } from "../../src/lib/onboarding/findings";
 import type { ConnectionsEnv } from "../../src/lib/server/connections/types";
 import { freshLocalEnv } from "../../src/lib/server/local";
-import { accountForRecipient, generateLocalPart, getOrCreateAddress, rotateAddress, type InboundEnv } from "../../src/lib/inbound/address";
+import {
+  retirePersonAddress, personForRecipient, accountForRecipient, generateLocalPart, getOrCreateAddress,
+  rotateAddress, type InboundEnv,
+} from "../../src/lib/inbound/address";
 import { handleInbound, MAX_RAW_BYTES, retryInbound, type InboundMessage } from "../../src/lib/inbound/handle";
 import type { Deps } from "../../src/lib/watch/types";
 
@@ -12,7 +16,7 @@ type E = ConnectionsEnv & InboundEnv;
 let n = 0;
 async function setup() {
   const id = `acct-inb-${++n}`;
-  const env = freshLocalEnv({ INBOUND_MAIL_DOMAIN: "in.example.test" } as never) as E;
+  const env = freshLocalEnv({ MODELS_DISABLED: "1", INBOUND_MAIL_DOMAIN: "in.example.test" } as never) as E;
   await env.DB.prepare("INSERT INTO users (id, created_at) VALUES (?, 1)").bind(id).run();
   await env.DB.prepare("INSERT INTO email_identities (email, user_id, verified_at) VALUES (?, ?, 1)").bind(`s${n}@example.pl`, id).run();
   await caseClient(id).patchProfile({ fullName: "Arjun Raman", preferredLanguage: "en", organisation: "Uniwersytet Warszawski" });
@@ -110,6 +114,53 @@ describe("inbound mail", () => {
     const s = await caseClient(id).snapshot();
     expect(s.documents.filter((d) => d.id.startsWith("ltr_"))).toHaveLength(1);
     expect(s.documents.find((d) => d.id.startsWith("ltr_"))).toMatchObject({ source: "email" });
+  });
+  it("routes the same Message-ID per person, retries their own copy, and retires just their address", async () => {
+    const { id, env } = await setup();
+    const personId = "p-anna";
+    await env.DB.prepare("INSERT INTO people(user_id,id,name,relation) VALUES (?,?,'Anna Raman','spouse')")
+      .bind(id, personId).run();
+    const holder = (await getOrCreateAddress(env, id)).address;
+    const anna = (await getOrCreateAddress(env, id, Date.now(), personId)).address;
+    expect(anna).not.toBe(holder);
+    expect(await personForRecipient(env, anna)).toMatchObject({ accountId: id, personId });
+    const received = async (to: string, subject: string, reader: Deps) => {
+      const raw = mime({ to, subject, id: "shared@inbox.example" });
+      return (await handleInbound(env, msg(to, raw).m, reader)).status;
+    };
+    const log = { reads: 0 };
+    const annaReader = deps(log, true);
+    expect(await received(anna, "Anna residence letter", annaReader)).toBe("failed");
+    expect(await received(holder, "Holder tax letter", deps(log))).toBe("processed");
+    expect(await retryInbound(env, annaReader)).toBe(1);
+    expect(await received(anna, "duplicate", deps(log))).toBe("duplicate");
+    expect(log.reads).toBe(3);
+    for (const [key, title] of [[id, "Holder tax letter"], [caseKey(id, personId), "Anna residence letter"]]) {
+      const letters = (await caseClient(key).snapshot()).documents.filter(doc => doc.id.startsWith("ltr_"));
+      expect(letters).toHaveLength(1);
+      expect(letters[0].extractedFields.subject).toBe(title);
+    }
+    await retirePersonAddress(env, id, personId);
+    expect(await personForRecipient(env, anna)).toBeNull();
+    expect(await accountForRecipient(env, holder)).toBe(id);
+  });
+  it("discards a model result if its recipient was deleted while reading the forwarded letter", async () => {
+    const { id, env } = await setup();
+    const personId = "p-ewa";
+    await env.DB.prepare("INSERT INTO people(user_id,id,name,relation) VALUES (?,?,'Ewa Nowak','friend')")
+      .bind(id, personId).run();
+    const to = (await getOrCreateAddress(env, id, Date.now(), personId)).address;
+    const reader = deps({ reads: 0 });
+    const originalRead = reader.readMail;
+    reader.readMail = async (...args) => {
+      await env.DB.prepare("UPDATE people SET state='deleting' WHERE user_id=? AND id=?").bind(id, personId).run();
+      return originalRead(...args);
+    };
+    const raw = mime({ to, id: "retired-while-reading@mail.example" });
+    await handleInbound(env, msg(to, raw).m, reader);
+    const snapshot = await caseClient(caseKey(id, personId)).snapshot();
+    expect(snapshot.documents).toEqual([]);
+    expect(snapshot.deadlines).toEqual([]);
   });
   it("keeps a failed run and retries it from the stored copy", async () => {
     const { id, env } = await setup(); const to = (await getOrCreateAddress(env, id)).address; const log = { reads: 0 };

@@ -36,7 +36,7 @@ function mapStatus(status: number): StrategistError {
 /**
  * The review model. Real users' cases (origin "user", the default) follow the reason role's user route, Claude
  * Sonnet 5.5 unless configured otherwise; demo/eval cases keep Muse Wonder. STRATEGIST_MODEL overrides both, and a
- * Meta model for a user case is refused by the content-origin gate (model/gate.ts) until META_USER_CONTENT=allow.
+ * Meta model for a user case is refused by the content-origin gate (model/gate.ts).
  */
 export function createWonderClient(env: object | undefined, fetchImpl?: FetchLike, originIn?: ContentOrigin): WonderClient {
   const origin = normaliseOrigin(originIn);

@@ -1,9 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleCaseRequest } from "../src/lib/case/handler";
 import { CaseStore } from "../src/lib/case/store";
-import { DELETE_ALL_PATH, handleDeleteAll } from "../src/lib/server/do-delete";
+import { DELETE_ALL_PATH, RETIRE_CASE_HEADER, handleDeleteAll } from "../src/lib/server/do-delete";
 
-/** One per user (idFromName(userId)): the server-side case in SQLite. Logic lives in src/lib/case. */
+/** One per person (the holder keeps idFromName(accountId)): the server-side case in SQLite. Logic lives in src/lib/case. */
 export class CaseDO extends DurableObject<Record<string, unknown>> {
   private store: CaseStore;
 
@@ -19,6 +19,7 @@ export class CaseDO extends DurableObject<Record<string, unknown>> {
           await this.ctx.storage.deleteAlarm();
           await this.ctx.storage.deleteAll();
           this.store = new CaseStore({ exec: (q, ...b) => this.ctx.storage.sql.exec(q, ...b).toArray() as never });
+          if (request.headers.get(RETIRE_CASE_HEADER) === "1") this.store.retire();
         }));
     }
     return handleCaseRequest(this.store, request);
