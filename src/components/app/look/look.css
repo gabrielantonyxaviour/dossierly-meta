@@ -100,6 +100,8 @@
 .lk-via { border: 0; padding: 0; margin: 0; }
 .lk-via legend { margin-bottom: 8px; }
 .lk-via .seg span { min-height: 40px; padding: 0 14px; font-size: 0.875rem; }
+.lk-authority { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.lk-via .ui-seg { max-width: 100%; }
 .lk-deadline { padding: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--deadline) 45%, transparent); animation: lk-rise 0.3s ease-out; }
 .lk-deadline-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lk-due { margin: 6px 0 2px; font-size: clamp(1.5rem, 1.3rem + 0.8vw, 1.9rem); letter-spacing: -0.02em; color: var(--deadline); line-height: 1.2; }
