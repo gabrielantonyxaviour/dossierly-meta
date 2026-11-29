@@ -4,6 +4,7 @@
  * removes it, and may add one fixed line at the end. Nothing is generated here: a trim only ever shortens.
  */
 import { LINE_KEYS, type LineKey } from "../fixed-lines";
+import { gContact } from "./g-contact";
 import { g1Dates } from "./g1-dates";
 import { g2Advice } from "./g2-advice";
 import { g3Claims } from "./g3-claims";
@@ -20,14 +21,14 @@ export type { GuardCtx, GuardResult } from "./types";
 
 /** Placeholders first (so nothing else reads a stray one), the date rewrite last. */
 const ORDER: Array<[GuardId, Guard]> = [
-  ["G8", g8Placeholders], ["G5", g5Leaks], ["G3", g3Claims], ["G2", g2Advice],
+  ["G8", g8Placeholders], ["contact", gContact], ["G5", g5Leaks], ["G3", g3Claims], ["G2", g2Advice],
   ["G4", g4Screen], ["G6", g6Law], ["G7", g7Money], ["G1", g1Dates],
 ];
 
 export function runGuards(reply: string, ctx: GuardCtx): GuardResult {
   const trims = new Map<GuardId, number>();
   const lines: LineKey[] = [];
-  const kept = splitReply(reply).map((sentences) => sentences.flatMap((original) => {
+  const kept = splitReply(reply.normalize("NFC")).map((sentences) => sentences.flatMap((original) => {
     let text = original;
     for (const [id, guard] of ORDER) {
       const v = guard(text, ctx);
@@ -36,6 +37,7 @@ export function runGuards(reply: string, ctx: GuardCtx): GuardResult {
         if (v.line && !lines.includes(v.line)) lines.push(v.line);
         return [];
       }
+      if (v.line && !lines.includes(v.line)) lines.push(v.line);
       text = v.text;
     }
     return [text];

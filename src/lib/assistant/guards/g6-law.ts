@@ -1,11 +1,7 @@
-import { findArticleRefs } from "./detect";
+import { LINE_KEYS } from "../fixed-lines";
+import { citationsIn } from "./article-detect";
 import { drop, keep, type Guard } from "./types";
 
-/**
- * G6 law: an article the reply names must be one this turn quoted (quote_article), one the case's stored rule or
- * the letter names, or one the person typed. Any other article reference removes its sentence.
- */
-export const g6Law: Guard = (sentence, ctx) => {
-  const refs = findArticleRefs(sentence);
-  return refs.every((n) => ctx.ledger.articleNumbers.has(n)) ? keep(sentence) : drop();
-};
+/** If a reply specifies an act or paragraph, the stored reference must support those details too. */
+export const g6Law: Guard = (sentence, ctx) =>
+  citationsIn(sentence).every((ref) => ctx.ledger.hasCitation(ref)) ? keep(sentence) : drop(LINE_KEYS.removedUnchecked);

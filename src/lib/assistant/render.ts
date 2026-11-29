@@ -19,7 +19,19 @@ export interface Rendered {
 export function renderTokens(text: string, ledger: Ledger, locale: Locale): Rendered {
   const dateIds = new Set<string>();
   const lawIds = new Set<string>();
-  const out = text.replace(TOKEN, (whole, kind: string, id: string) => {
+  // The relative token already carries "in"/"ago". Inside "you have ... to", use a duration instead.
+  const prose = locale === "en" ? text.replace(
+    /\b(you) have \{\{\s*days\s*:\s*(d\d+)\s*\}\}(?= to\b)/gi,
+    (whole, who: string, id: string) => {
+      const date = ledger.dateById(id);
+      if (!date) return whole;
+      dateIds.add(id);
+      const days = ledger.daysLeft(date.iso);
+      return days < 0 ? `${who} had until ${formatDay(date.iso, locale)}`
+        : `${who} have ${days} ${days === 1 ? "day" : "days"}`;
+    },
+  ) : text;
+  const out = prose.replace(TOKEN, (whole, kind: string, id: string) => {
     if (kind === "law") {
       const q = ledger.quoted.get(id.toLowerCase());
       if (!q) return whole;

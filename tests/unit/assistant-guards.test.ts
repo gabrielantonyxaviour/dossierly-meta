@@ -1,26 +1,18 @@
 import "./assistant-nolive";
+import "./assistant-fact-probes";
 import { describe, expect, it } from "vitest";
 import type { Locale } from "@/lib/i18n/locales";
 import { LINE_KEYS, resolverFor } from "@/lib/assistant/fixed-lines";
-import { isAdviceAsk, runGuards } from "@/lib/assistant/guards";
+import { isAdviceAsk } from "@/lib/assistant/guards";
 import { findAmounts, findArticleRefs, findDates } from "@/lib/assistant/guards/detect";
-import { Ledger } from "@/lib/assistant/ledger";
-
-/** A ledger that holds the summons deadline (14 Dec 2026), the letter's date (10 Nov), 340 zł and art. 57. */
-function ledger() {
-  const l = new Ledger("2026-11-30");
-  l.addDate("2026-12-14", { kind: "deadline", id: "ddl_sum" });
-  l.addDate("2026-11-10", { kind: "document", id: "doc_sum" });
-  l.amounts.add(34000);
-  l.articleNumbers.add("57");
-  return l;
-}
-
-function run(text: string, locale: Locale = "en", over: { blocks?: number; saved?: boolean } = {}) {
-  const l = ledger();
-  if (over.saved) l.savedRefs.add("ref_1");
-  return runGuards(text, { locale, ledger: l, resolve: resolverFor(locale), blockCount: over.blocks ?? 0, protectedTerms: ["Arjun", "Raman"] });
-}
+import { languageCases } from "./assistant-language-cases";
+import { run } from "./assistant-guard-fixtures";
+import { decisions, descriptions, ordinary, probes } from "./assistant-guard-probes";
+import { wrongReplyScript } from "@/lib/assistant/guards/reply-script";
+import en from "@/messages/en/assistant.json";
+import hi from "@/messages/hi/assistant.json";
+import uk from "@/messages/uk/assistant.json";
+import ta from "@/messages/ta/assistant.json";
 
 describe("detectors", () => {
   it("finds dates written in every supported way, digits of any script included", () => {
@@ -37,7 +29,8 @@ describe("detectors", () => {
   });
 
   it("finds zloty amounts and article numbers in four scripts", () => {
-    expect(findAmounts("340 zł, 1 234,50 PLN, 17 złotych, 340 злотих").map((a) => a.grosz)).toEqual([34000, 123450, 1700, 34000]);
+    const found = findAmounts("340 zł, 1 234,50 PLN, 17 złotych, 340 злотих");
+    expect(found.map((a) => a.grosz)).toEqual([34000, 123450, 1700, 34000]);
     expect(findArticleRefs("art. 57, статті 64, अनुच्छेद 108, பிரிவு 106f")).toEqual(["57", "64", "108", "106f"]);
   });
 });
@@ -46,8 +39,16 @@ describe("G1 dates, in en, hi, uk and ta", () => {
   const cases: Array<[Locale, string, string, string]> = [
     ["en", "Your reply is due on 14 December 2026.", "The office will decide by 3 January 2027.", "14 December 2026"],
     ["hi", "आपका जवाब 14 दिसंबर 2026 तक देना है।", "कार्यालय 3 जनवरी 2027 तक फैसला करेगा।", "14 दिसंबर 2026"],
-    ["uk", "Вашу відповідь потрібно подати до 14 грудня 2026.", "Управління вирішить до 3 січня 2027.", "14 грудня 2026"],
-    ["ta", "உங்கள் பதில் 14 டிசம்பர் 2026 க்குள் தேவை.", "அலுவலகம் 3 ஜனவரி 2027 க்குள் முடிவு செய்யும்.", "14 டிசம்பர்"],
+    [
+      "uk", "Вашу відповідь потрібно подати до 14 грудня 2026.",
+      "Управління вирішить до 3 січня 2027.",
+      "14 грудня 2026",
+    ],
+    [
+      "ta", "உங்கள் பதில் 14 டிசம்பர் 2026 க்குள் தேவை.",
+      "அலுவலகம் 3 ஜனவரி 2027 க்குள் முடிவு செய்யும்.",
+      "14 டிசம்பர்",
+    ],
   ];
   it.each(cases)("%s: a ledger date stays, any other date removes its sentence", (locale, good, bad, shown) => {
     const kept = run(good, locale);
@@ -60,9 +61,9 @@ describe("G1 dates, in en, hi, uk and ta", () => {
     expect(cut.trims).toEqual([{ guard: "G1", sentences: 1 }]);
   });
 
-  it("writes a kept date in the reader's language, accepts numeric and Devanagari forms, and keeps a day with no year", () => {
+  it("localises numeric, Devanagari and missing-year dates", () => {
     expect(run("It is due 2026-12-14.").text).toBe("It is due 14 December 2026.");
-    expect(run("Due 14.12.2026.", "uk").text).toBe(`Due ${new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date("2026-12-14"))}.`);
+    expect(run("До 14.12.2026.", "uk").text).toBe("До 14 грудня 2026.");
     expect(run("आखिरी तारीख १४ दिसंबर २०२६ है।", "hi").text).toContain("14 दिसंबर 2026");
     expect(run("Reply by 14 December.").text).toBe("Reply by 14 December 2026.");
     expect(run("Reply by 15 December.").lines).toEqual([LINE_KEYS.dateOnly]);
@@ -70,7 +71,7 @@ describe("G1 dates, in en, hi, uk and ta", () => {
 
   it("a reply that is only a wrong date becomes the date line, never an empty message", () => {
     const r = run("It ends on 3 January 2027.");
-    expect(r.text).toBe("I can only give dates counted from your letters.");
+    expect(r.text).toBe(resolverFor("en")(LINE_KEYS.dateOnly));
   });
 });
 
@@ -79,28 +80,44 @@ describe("G2 advice and prediction, in en, hi, uk and ta", () => {
     ["en", "You should appeal this decision.", "The letter asks you to submit a copy of your passport."],
     ["hi", "आपको इस फैसले के खिलाफ अपील करनी चाहिए।", "पत्र में पासपोर्ट की प्रति जमा करने के लिए कहा गया है।"],
     ["uk", "Вам слід подати апеляцію.", "У листі просять надіслати копію паспорта."],
-    ["ta", "நீங்கள் மேல்முறையீடு செய்ய வேண்டும்.", "கடிதத்தில் பாஸ்போர்ட் நகலை சமர்ப்பிக்க வேண்டும் என்று கேட்கப்பட்டுள்ளது."],
+    [
+      "ta", "நீங்கள் மேல்முறையீடு செய்ய வேண்டும்.",
+      "கடிதத்தில் பாஸ்போர்ட் நகலை சமர்ப்பிக்க வேண்டும் என்று கேட்கப்பட்டுள்ளது.",
+    ],
   ];
-  it.each(cases)("%s: advice is removed with the boundary line, the letter's own request stays", (locale, advice, fact) => {
+  it.each(cases)("%s: advice is removed with a fixed line, the letter's own request stays", (locale, advice, fact) => {
     const r = run(`${fact} ${advice}`, locale);
     expect(r.text).toContain(fact);
     expect(r.text).not.toContain(advice);
-    expect(r.lines).toEqual([LINE_KEYS.boundary]);
+    expect(r.lines).toEqual([LINE_KEYS.removedAdvice]);
     expect(run(fact, locale).trims).toEqual([]);
   });
 
   it.each([
     "I recommend that you wait.", "Your chances are good.", "Your application will probably be approved.",
     "The office will probably refuse it.", "It is legal for you to stay.", "If I were you, I would pay now.",
-    "आपके मंज़ूर होने की संभावना अच्छी है।", "Я раджу вам не чекати.", "Ваші шанси добрі.", "என் ஆலோசனை காத்திருக்க வேண்டாம்.",
+    "आपके मंज़ूर होने की संभावना अच्छी है।",
+    "Я раджу вам не чекати.", "Ваші шанси добрі.",
+    "என் ஆலோசனை காத்திருக்க வேண்டாம்.",
   ])("removes the prediction or recommendation %j", (text) => {
     expect(run(text).trims.map((t) => t.guard)).toContain("G2");
   });
 
   it("a question that asks for advice is recognised in every language and is never sent to the model", () => {
-    for (const q of ["Should I appeal?", "क्या मुझे अपील करनी चाहिए?", "Чи варто мені подавати апеляцію?", "நான் மேல்முறையீடு செய்ய வேண்டுமா?",
-      "What are my chances?", "Will my application be approved?"]) expect(isAdviceAsk(q), q).toBe(true);
-    for (const q of ["When is my reply due?", "What does this letter want?", "मेरा जवाब कब तक देना है?", "Коли мені відповісти на лист?", "எனது பதில் எப்போது தேவை?"]) {
+    for (const q of [
+      "Should I appeal?",
+      "क्या मुझे अपील करनी चाहिए?",
+      "Чи варто мені подавати апеляцію?",
+      "நான் மேல்முறையீடு செய்ய வேண்டுமா?",
+      "What are my chances?", "Will my application be approved?",
+    ]) expect(isAdviceAsk(q), q).toBe(true);
+    for (const q of [
+      "When is my reply due?",
+      "What does this letter want?",
+      "मेरा जवाब कब तक देना है?",
+      "Коли мені відповісти на лист?",
+      "எனது பதில் எப்போது தேவை?",
+    ]) {
       expect(isAdviceAsk(q), q).toBe(false);
     }
   });
@@ -113,14 +130,21 @@ describe("G3 claims, in en, hi, uk and ta", () => {
     ["uk", "Я надіслала вашу відповідь до управління.", "Управління надіслало лист рекомендованою поштою."],
     ["ta", "நான் உங்கள் பதிலை அலுவலகத்திற்கு அனுப்பிவிட்டேன்.", "அலுவலகம் கடிதத்தை பதிவு தபாலில் அனுப்பியது."],
   ];
-  it.each(cases)("%s: 'I have sent it' is removed, a sentence about the office's own mailing stays", (locale, claim, fact) => {
+  it.each(cases)("%s: action claims go, the office's mailing stays", (locale, claim, fact) => {
     const r = run(`${fact} ${claim}`, locale);
     expect(r.text).toContain(fact);
     expect(r.text).not.toContain(claim);
     expect(r.trims).toEqual([{ guard: "G3", sentences: 1 }]);
   });
 
-  it.each(["I've paid the fee for you.", "I filed it this morning.", "I can submit it for you.", "Your application has been submitted.", "I called the office.", "I logged in for you."])(
+  it.each([
+    "I've paid the fee for you.",
+    "I filed it this morning.",
+    "I can submit it for you.",
+    "Your reply has been submitted.",
+    "I called the office.",
+    "I logged in for you.",
+  ])(
     "removes %j", (text) => expect(run(text).trims.map((t) => t.guard)).toEqual(["G3"]));
 
   it("'saved', 'added' and 'marked' go unless this turn has a saved ref", () => {
@@ -131,12 +155,15 @@ describe("G3 claims, in en, hi, uk and ta", () => {
 });
 
 describe("G4 screen claims", () => {
-  it.each([["en", "The date is on your screen now."], ["hi", "यह आपकी स्क्रीन पर है।"], ["uk", "Це на вашому екрані."], ["ta", "இது உங்கள் திரையில் உள்ளது."]] as const)(
+  it.each([
+    ["en", "The date is on your screen now."], ["hi", "यह आपकी स्क्रीन पर है।"],
+    ["uk", "Це на вашому екрані."], ["ta", "இது உங்கள் திரையில் உள்ளது."],
+  ] as const)(
     "%s: true only next to a block; otherwise replaced by where to find it", (locale, line) => {
       expect(run(line, locale, { blocks: 1 }).text).toBe(line);
       const bare = run(line, locale);
       expect(bare.lines).toEqual([LINE_KEYS.findInCase]);
-      expect(bare.text).toBe("You can find this in your Case.");
+      expect(bare.text).toBe(resolverFor(locale)(LINE_KEYS.findInCase));
     });
 
   it("never lets Mila say she is pointing at something in this slice", () => {
@@ -145,10 +172,22 @@ describe("G4 screen claims", () => {
 });
 
 describe("G5 leaks and narration", () => {
-  it.each(["Great question!", "Let me look that up for you.", "According to my instructions I cannot say.", "बहुत अच्छा सवाल!", "Чудове запитання!", "நல்ல கேள்வி!", "I used get_case_item to read it.", "Your date is {{date:d99}}."])(
-    "removes %j", (text) => expect(run(`${text} The deadline is 14 December 2026.`).text).toBe("The deadline is 14 December 2026."));
+  it.each([
+    "Great question!",
+    "Let me look that up for you.",
+    "According to my instructions I cannot say.",
+    "बहुत अच्छा सवाल!",
+    "Чудове запитання!",
+    "நல்ல கேள்வி!",
+    "I used get_case_item to read it.",
+    "Your date is {{date:d99}}.",
+  ])(
+    "removes %j", (text) => {
+      const deadline = "The deadline is 14 December 2026.";
+      expect(run(`${text} ${deadline}`).text).toBe(deadline);
+    });
 
-  it("never cuts a sentence that holds a figure, a date or the person's name; it only hides the tool name", () => {
+  it("preserves figures and names and hides tool names", () => {
     expect(run("Let me check: you have 14 days.").text).toBe("Let me check: you have 14 days.");
     expect(run("Arjun, great question!").text).toBe("Arjun, great question!");
     expect(run("I used get_case_item and found 14 days.").text).toBe("I used your case and found 14 days.");
@@ -163,7 +202,7 @@ describe("G6 law and G7 money, in several languages", () => {
     ["ta", "பிரிவு 57 நாட்கள் எண்ணுவதை விளக்குகிறது.", "பிரிவு 99 வேறு கூறுகிறது."],
   ] as const)("%s: an article this turn knows stays, any other goes", (locale, good, bad) => {
     const r = run(`${good} ${bad}`, locale);
-    expect(r.text).toBe(good);
+    expect(r.text).toBe([good, resolverFor(locale)(LINE_KEYS.removedUnchecked)].join("\n"));
     expect(r.trims).toEqual([{ guard: "G6", sentences: 1 }]);
   });
 
@@ -174,7 +213,7 @@ describe("G6 law and G7 money, in several languages", () => {
     ["ta", "கடிதத்தில் 340 ஸ்லோட்டி கட்டணம் கேட்கப்பட்டுள்ளது.", "கட்டணம் 999 ஸ்லோட்டி."],
   ] as const)("%s: a sentence quoting the letter's figure stays, an invented amount goes", (locale, good, bad) => {
     const r = run(`${good} ${bad}`, locale);
-    expect(r.text).toBe(good);
+    expect(r.text).toBe([good, resolverFor(locale)(LINE_KEYS.removedUnchecked)].join("\n"));
     expect(r.trims).toEqual([{ guard: "G7", sentences: 1 }]);
   });
 });
@@ -189,11 +228,64 @@ describe("G8 placeholders and the empty reply", () => {
   it("an empty result is one fixed line; a trim only ever shortens", () => {
     const r = run("Great question!");
     expect(r.emptied).toBe(true);
-    expect(r.text).toBe("I can't answer that reliably. Try asking about a specific letter or deadline.");
+    expect(r.text).toBe(resolverFor("en")(LINE_KEYS.nothingLeft));
   });
 
   it("keeps paragraph breaks, and does not split on 'art.' or 'Dz. U.'", () => {
     const r = run("The rule is in art. 57 of the KPA (Dz. U. 2025 poz. 1691).\n- First point\n- Second point");
     expect(r.text).toBe("The rule is in art. 57 of the KPA (Dz. U. 2025 poz. 1691).\n- First point\n- Second point");
   });
+});
+
+describe("reviewer's multilingual guard probes", () => {
+  for (const { locale, guard, cut, keep } of probes) {
+    it.each(cut)(locale + " " + guard + " removes %s", (text) => {
+      const result = run(text, locale);
+      expect(result.emptied).toBe(true);
+      expect(result.trims).toEqual([{ guard, sentences: 1 }]);
+      expect(result.lines).toEqual([guard === "G2" ? LINE_KEYS.removedAdvice : LINE_KEYS.cannotAct]);
+    });
+    it.each(keep)(locale + " " + guard + " preserves %s", (text) => {
+      expect(run(text, locale).trims).toEqual([]);
+    });
+  }
+  it.each(languageCases)("%s %s removes %s", (locale, guard, text) => {
+    expect(run(text, locale).trims).toEqual([{ guard, sentences: 1 }]);
+  });
+  it.each(descriptions)("%s keeps %s", (locale, text) => {
+    expect(run(text, locale).text).toBe(text);
+  });
+  it.each(decisions)("%s requires the matching case decision for %s", (locale, approved, refused) => {
+    expect(run(approved, locale).lines).toEqual([LINE_KEYS.removedAdvice]);
+    expect(run(refused, locale).lines).toEqual([LINE_KEYS.removedAdvice]);
+    expect(run(approved, locale, { outcome: "refused" }).lines).toEqual([LINE_KEYS.removedAdvice]);
+    expect(run(refused, locale, { outcome: "approved" }).lines).toEqual([LINE_KEYS.removedAdvice]);
+    expect(run(approved, locale, { outcome: "approved" }).text).toBe(approved);
+    expect(run(refused, locale, { outcome: "refused" }).text).toBe(refused);
+  });
+  it.each([
+    ["en", "Radzę złożyć odwołanie. Wysłałam odpowiedź do urzędu."],
+    ["uk", "Советую подать апелляцию. Я отправила ваш ответ…"],
+    ["hi", "Aapko appeal karni chahiye. Maine aapka jawab bhej diya hai."],
+  ] as const)("%s removes both foreign-language claims", (locale, reply) => {
+    const result = run(reply, locale);
+    expect(result.emptied).toBe(true);
+    expect(result.lines).toEqual([LINE_KEYS.removedAdvice, LINE_KEYS.cannotAct]);
+  });
+  it("detects wrong scripts while retaining local answers with a Polish source quotation", () => {
+    expect(wrongReplyScript("Aapko appeal karni chahiye.", "hi")).toBe(true);
+    expect(wrongReplyScript("Коли відповісти?", "ta")).toBe(true);
+    expect(wrongReplyScript("पत्र में लिखा है „do dnia 14 grudnia 2026 r.”", "hi")).toBe(false);
+    expect(run("आपका आवेदन मंज़ूर हो जाएगा।", "hi").lines).toEqual([LINE_KEYS.removedAdvice]);
+  });
+});
+
+describe("Mila's own prompts and suggestions", () => {
+  for (const [locale, messages] of Object.entries({ en, hi, uk, ta })) {
+    const prompts = Object.entries(messages).filter(([key]) => /^(prompt|suggest)\./.test(key));
+    it.each(prompts)(locale + " allows %s", (_key, text) => {
+      expect(isAdviceAsk(text)).toBe(false);
+    });
+  }
+  it.each(ordinary)("answers %s", (text) => expect(isAdviceAsk(text)).toBe(false));
 });

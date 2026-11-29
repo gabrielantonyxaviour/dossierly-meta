@@ -9,7 +9,7 @@ const scripts = {
 
 /** Count letters alone, so dates, combining marks and punctuation cannot distort the ratio. */
 export function wrongReplyScript(text: string, locale: Locale): boolean {
-  const prose = text.replace(/„[^”]*”/gu, "");
-  const letters = (prose.match(/\p{L}/gu) ?? text.match(/\p{L}/gu)) ?? [];
+  const prose = text.replace(/„[^”]*”/gu, "").replace(/\{\{[^{}]+\}\}|\[[A-Z]+_\d+\]/g, "");
+  const letters = prose.match(/\p{L}/gu) ?? [];
   return letters.filter((letter) => scripts[locale].test(letter)).length * 2 < letters.length;
 }
