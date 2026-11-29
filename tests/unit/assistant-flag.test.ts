@@ -27,7 +27,7 @@ async function everyRoute(cookie: string) {
 }
 
 describe("ASSISTANT_MODE", () => {
-  it("off (and anything unknown or missing) answers 404 on every route, even for a signed-in account, and calls no model", async () => {
+  it("off, unknown and missing modes return 404 on all routes without calling the model", async () => {
     for (const mode of ["off", "", "banana", undefined]) {
       const p = provide([() => say("hi")]);
       const w = await world({ ASSISTANT_MODE: mode });
@@ -42,7 +42,11 @@ describe("ASSISTANT_MODE", () => {
   it("off hides the routes from signed-out visitors and cross-origin callers too", async () => {
     const w = await world({ ASSISTANT_MODE: "off" });
     expect((await status(new Request("http://localhost:3000/api/assistant/status"))).status).toBe(404);
-    const cross = new Request("http://localhost:3000/api/assistant/threads", { method: "POST", headers: { origin: "https://evil.example", cookie: w.cookieA, "content-type": "application/json" }, body: "{}" });
+    const cross = new Request("http://localhost:3000/api/assistant/threads", {
+      method: "POST",
+      headers: { origin: "https://evil.example", cookie: w.cookieA, "content-type": "application/json" },
+      body: "{}",
+    });
     expect((await create(cross)).status).toBe(404);
   });
 
@@ -56,7 +60,10 @@ describe("ASSISTANT_MODE", () => {
 
   it("allow lets in only the listed emails and +tag fragments", async () => {
     const w = await world({ ASSISTANT_MODE: "allow", ASSISTANT_ALLOW: "tester@example.com; +mila-qa " });
-    const add = (email: string, id: string) => w.env.DB.prepare("INSERT INTO email_identities (email, user_id, verified_at) VALUES (?, ?, 1)").bind(email, id).run();
+    const add = (email: string, id: string) =>
+      w.env.DB.prepare("INSERT INTO email_identities (email, user_id, verified_at) VALUES (?, ?, 1)")
+        .bind(email, id)
+        .run();
     await add("someone.else@example.com", w.a);
     expect((await status(req("/api/assistant/status", w.cookieA))).status).toBe(404);
     await w.env.DB.prepare("DELETE FROM email_identities WHERE user_id = ?").bind(w.a).run();
@@ -68,7 +75,7 @@ describe("ASSISTANT_MODE", () => {
     expect((await status(req("/api/assistant/status", w.cookieA))).status).toBe(200);
   });
 
-  it("matches exactly: a fragment is not an email, an email is not a fragment, and nothing matches an empty list", () => {
+  it("matches full addresses and +tag fragments exactly, and rejects empty lists", () => {
     expect(assistantMode({ ASSISTANT_MODE: " ON " })).toBe("on");
     expect(allowedBy("a@x.com", "a@x.com")).toBe(true);
     expect(allowedBy("a@x.com", "xa@x.com")).toBe(false);
@@ -86,9 +93,15 @@ describe("ASSISTANT_MODE", () => {
   it("assistantEnabled looks the email up when it is not passed", async () => {
     const w = await world({ ASSISTANT_MODE: "allow", ASSISTANT_ALLOW: "+tag" });
     expect(await assistantEnabled(w.env, { accountId: w.a })).toBe(false);
-    await w.env.DB.prepare("INSERT INTO email_identities (email, user_id, verified_at) VALUES ('me+tag@x.com', ?, 1)").bind(w.a).run();
+    await w.env.DB.prepare(
+      "INSERT INTO email_identities (email, user_id, verified_at) VALUES ('me+tag@x.com', ?, 1)",
+    )
+      .bind(w.a)
+      .run();
     expect(await assistantEnabled(w.env, { accountId: w.a })).toBe(true);
-    expect(await assistantEnabled({ ...w.env, ASSISTANT_MODE: "off" }, { accountId: w.a, email: "me+tag@x.com" })).toBe(false);
+    expect(
+      await assistantEnabled({ ...w.env, ASSISTANT_MODE: "off" }, { accountId: w.a, email: "me+tag@x.com" }),
+    ).toBe(false);
   });
 });
 
@@ -107,27 +120,50 @@ describe("no turn reaches a Meta URL", () => {
     expect(q.urls).toEqual([]);
   });
 
-  it("the assistant_turn task is pinned to Haiku 5.5 on Anthropic for users, and the gate refuses Meta for user content", () => {
+  it("pins user turns to Anthropic Haiku 5.5 and rejects Meta", () => {
     const env = { ANTHROPIC_API_KEY: "k" };
-    expect(resolveRole("agent", env, "user", "assistant_turn")).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(resolveRole("agent", env, "user", "assistant_turn")).toMatchObject({
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+    });
     expect(resolveRole("agent", env, "user", "intro")).toMatchObject({ model: "claude-sonnet-5-5" });
-    expect(() => resolveRole("agent", { ...env, MODEL_AGENT_USER_PROVIDER: "meta", MODEL_API_KEY: "m" }, "user", "assistant_turn"))
-      .toThrowError(expect.objectContaining({ code: "provider_blocked" }));
-    expect(() => resolveRole("agent", { ...env, MODEL_AGENT_USER_PROVIDER: "meta" }, undefined, "assistant_turn")).toThrow(ModelError);
+    expect(() =>
+      resolveRole(
+        "agent",
+        { ...env, MODEL_AGENT_USER_PROVIDER: "meta", MODEL_API_KEY: "m" },
+        "user",
+        "assistant_turn",
+      ),
+    ).toThrowError(expect.objectContaining({ code: "provider_blocked" }));
+    expect(() =>
+      resolveRole("agent", { ...env, MODEL_AGENT_USER_PROVIDER: "meta" }, undefined, "assistant_turn"),
+    ).toThrow(ModelError);
   });
 });
 
 describe("requests are checked in order", () => {
-  it("wrong origin is 403, no session is 401, a bad body is the stream's `invalid`, and a burst is `rate_limited`", async () => {
+  it("rejects the wrong origin, missing session, invalid body and excessive burst", async () => {
     provide([() => say("hi")]);
     const w = await world();
-    const cross = new Request("http://localhost:3000/api/assistant/turn", { method: "POST", headers: { origin: "https://evil.example", cookie: w.cookieA, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const cross = new Request("http://localhost:3000/api/assistant/turn", {
+      method: "POST",
+      headers: { origin: "https://evil.example", cookie: w.cookieA, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
     expect((await turn(cross)).status).toBe(403);
-    expect((await turn(new Request("http://localhost:3000/api/assistant/turn", { method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json" }, body: JSON.stringify(body) }))).status).toBe(401);
+    const signedOut = new Request("http://localhost:3000/api/assistant/turn", {
+      method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect((await turn(signedOut)).status).toBe(401);
     const bad = await sse(await turn(req("/api/assistant/turn", w.cookieA, "POST", { ...body, text: "" })));
     expect(bad).toEqual([{ event: "error", data: { error: "Invalid request", code: "invalid" } }]);
     const burst: Array<Record<string, unknown>> = [];
-    for (let i = 0; i < 14; i++) burst.push((await sse(await turn(req("/api/assistant/turn", w.cookieA, "POST", { ...body, text: `What is due ${i}?` })))).at(-1)!.data);
+    for (let i = 0; i < 14; i++) {
+      const input = req("/api/assistant/turn", w.cookieA, "POST", { ...body, text: `What is due ${i}?` });
+      const events = await sse(await turn(input));
+      burst.push(events.at(-1)!.data);
+    }
     expect(burst.filter((d) => d.code === "rate_limited").length).toBeGreaterThan(0);
     // the bad request above also counted, so 11 of the next turns fit in the 12 a minute
     expect(burst.slice(0, 11).every((d) => d.code === undefined)).toBe(true);
@@ -141,6 +177,10 @@ describe("requests are checked in order", () => {
     const events = await sse(res);
     expect(events.map((e) => e.event)).toEqual(["stage", "stage", "final"]);
     expect(events[0]!.data).toEqual({ key: "stage.reading_case" });
-    expect(events.at(-1)!.data).toMatchObject({ text: "The letter asks for a passport copy.", left_today: 119, message_ids: [expect.any(String), expect.any(String)] });
+    expect(events.at(-1)!.data).toMatchObject({
+      text: "The letter asks for a passport copy.",
+      left_today: 119,
+      message_ids: [expect.any(String), expect.any(String)],
+    });
   });
 });

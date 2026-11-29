@@ -56,7 +56,14 @@ export function assistantError(e: unknown): Response {
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: NO_STORE });
 
 export function toThreadDto(t: Thread): ThreadDto {
-  return { id: t.id, title: t.title, pinned: t.pinned, origin: t.origin, originPage: t.originPage, updatedAt: t.updatedAt };
+  return {
+    id: t.id,
+    title: t.title,
+    pinned: t.pinned,
+    origin: t.origin,
+    originPage: t.originPage,
+    updatedAt: t.updatedAt,
+  };
 }
 
 /** The shared sample case's Durable Object is shared by every visitor, so chats there are never saved. */

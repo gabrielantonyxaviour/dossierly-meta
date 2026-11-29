@@ -26,14 +26,15 @@ async function ask(cookie: string, person?: string, body: Record<string, unknown
 }
 
 describe("a chat belongs to one person of one account", () => {
-  it("made as (A, me) it is not found as (A, p1), as (B, me), or under any id that never existed, and the answers are identical", async () => {
+  it("other people, other accounts and unknown thread IDs receive identical responses", async () => {
     provide([() => say("The letter asks for a passport copy.")]);
     const made = await ask(w.cookieA, undefined, { page_context: letterPage });
     const final = made.at(-1)!;
     expect(final.event).toBe("final");
     const id = String(final.data.thread_id);
 
-    const listed = async (cookie: string, person?: string) => (await (await list(req("/api/assistant/threads", cookie, "GET", undefined, person))).json()).threads;
+    const listed = async (cookie: string, person?: string) =>
+      (await (await list(req("/api/assistant/threads", cookie, "GET", undefined, person))).json()).threads;
     expect((await listed(w.cookieA)).map((t: { id: string }) => t.id)).toEqual([id]);
     expect(await listed(w.cookieA, w.p1)).toEqual([]);
     expect(await listed(w.cookieB)).toEqual([]);
@@ -50,17 +51,24 @@ describe("a chat belongs to one person of one account", () => {
     expect(unknown).toEqual(other);
 
     for (const [cookie, person] of [[w.cookieA, w.p1], [w.cookieB, undefined]] as const) {
-      const p = await patch(req(`/api/assistant/threads/${id}`, cookie, "PATCH", { title: "Mine now" }, person), ctx(id));
+      const p = await patch(
+        req(`/api/assistant/threads/${id}`, cookie, "PATCH", { title: "Mine now" }, person),
+        ctx(id),
+      );
       const d = await remove(req(`/api/assistant/threads/${id}`, cookie, "DELETE", undefined, person), ctx(id));
       expect([p.status, d.status]).toEqual([404, 404]);
     }
     const mine = await (await read(req(`/api/assistant/threads/${id}`, w.cookieA), ctx(id))).json();
     expect(mine.thread.title).not.toBe("Mine now");
     expect(mine.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant"]);
-    expect(mine.thread.originPage).toEqual({ page: "letter", entity: { kind: "document", id: "doc_sum" }, label: "Summons to complete the application" });
+    expect(mine.thread.originPage).toEqual({
+      page: "letter",
+      entity: { kind: "document", id: "doc_sum" },
+      label: "Summons to complete the application",
+    });
   });
 
-  it("a turn that names another person's chat gets the same code and sentence as an unknown one, with no model call", async () => {
+  it("an inaccessible thread returns the unknown-thread error without a model call", async () => {
     const p = provide([() => say("hi")]);
     const id = String((await ask(w.cookieA)).at(-1)!.data.thread_id);
     const calls = p.calls.length;
@@ -74,21 +82,40 @@ describe("a chat belongs to one person of one account", () => {
   it("a page entity from another person's case reads exactly like one that never existed", async () => {
     const mine = await caseClient(w.a, w.env).snapshot();
     const theirs = await caseClient(caseKey(w.a, w.p1), w.env).snapshot();
-    await caseClient(caseKey(w.a, w.p1), w.env).create("documents", { id: "doc_only_p1", kind: "letter", title: "Secret of Olena" });
+    await caseClient(caseKey(w.a, w.p1), w.env).create("documents", {
+      id: "doc_only_p1",
+      kind: "letter",
+      title: "Secret of Olena",
+    });
     const withOther = resolvePage({ page: "letter", entity: { kind: "document", id: "doc_only_p1" } }, mine);
     const withNone = resolvePage({ page: "letter", entity: { kind: "document", id: "doc_never" } }, mine);
     expect(withOther).toEqual({ ...withNone });
     expect(withOther?.entity).toBeNull();
-    expect(resolvePage({ page: "letter", entity: { kind: "document", id: "doc_only_p1" } }, await caseClient(caseKey(w.a, w.p1), w.env).snapshot())?.entity?.title).toBe("Secret of Olena");
+    expect(
+      resolvePage(
+        { page: "letter", entity: { kind: "document", id: "doc_only_p1" } },
+        await caseClient(caseKey(w.a, w.p1), w.env).snapshot(),
+      )?.entity?.title,
+    ).toBe("Secret of Olena");
     expect(theirs.documents.some((d) => d.title === "Summons to complete the application")).toBe(true);
   });
 
   it("keeps no chat table in D1, and sends no page text or history from the browser", async () => {
     await ask(w.cookieA);
-    const tables = (await w.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()).results.map((t) => t.name);
+    const tables = (
+      await w.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
+    ).results.map((t) => t.name);
     expect(tables.filter((n) => /^chat_|thread|draft/.test(n))).toEqual([]);
     expect(tables).toContain("assistant_progress");
-    const res = await turn(req("/api/assistant/turn", w.cookieA, "POST", { text: "hi", origin: "sheet", mode: "chat", locale: "en", history: [{ role: "user", text: "x" }] }));
+    const res = await turn(
+      req("/api/assistant/turn", w.cookieA, "POST", {
+        text: "hi",
+        origin: "sheet",
+        mode: "chat",
+        locale: "en",
+        history: [{ role: "user", text: "x" }],
+      }),
+    );
     expect((await sse(res)).at(-1)).toMatchObject({ event: "error", data: { code: "invalid" } });
   });
 
@@ -99,17 +126,32 @@ describe("a chat belongs to one person of one account", () => {
     expect(await chatClient(key, w.env).list()).toHaveLength(1);
     expect((await removePerson(req(`/api/people/${w.p1}`, w.cookieA, "DELETE"), ctx(w.p1))).status).toBe(200);
     expect(await chatClient(key, w.env).list()).toEqual([]);
-    await expect(chatClient(key, w.env).create({ origin: "sheet", originPage: null })).rejects.toMatchObject({ status: 410 });
-    const again = await addPerson(w.env, w.a, { name: "Olena Marchuk", relation: "client", permitType: "temporary_residence_work" });
+    await expect(chatClient(key, w.env).create({ origin: "sheet", originPage: null })).rejects.toMatchObject({
+      status: 410,
+    });
+    const again = await addPerson(w.env, w.a, {
+      name: "Olena Marchuk",
+      relation: "client",
+      permitType: "temporary_residence_work",
+    });
     const res = await list(req("/api/assistant/threads", w.cookieA, "GET", undefined, again.id));
     expect((await res.json()).threads).toEqual([]);
   });
 
   it("creates an empty chat that remembers its page, and holds each person's list apart", async () => {
-    const created = await create(req("/api/assistant/threads", w.cookieA, "POST", { origin: "page", page_context: { page: "deadline", entity: { kind: "deadline", id: "ddl_sum" } } }));
+    const created = await create(
+      req("/api/assistant/threads", w.cookieA, "POST", {
+        origin: "page",
+        page_context: { page: "deadline", entity: { kind: "deadline", id: "ddl_sum" } },
+      }),
+    );
     expect(created.status).toBe(201);
     const { thread } = await created.json();
-    expect(thread).toMatchObject({ pinned: false, origin: "page", originPage: { page: "deadline", label: "Reply to the summons" } });
+    expect(thread).toMatchObject({
+      pinned: false,
+      origin: "page",
+      originPage: { page: "deadline", label: "Reply to the summons" },
+    });
     expect(Object.keys(thread).sort()).toEqual(["id", "originPage", "origin", "pinned", "title", "updatedAt"].sort());
     const filtered = await (await list(req("/api/assistant/threads?page=letter", w.cookieA))).json();
     expect(filtered.threads).toEqual([]);

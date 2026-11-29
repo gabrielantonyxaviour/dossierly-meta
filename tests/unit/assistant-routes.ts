@@ -27,7 +27,9 @@ export async function world(over: Record<string, unknown> = {}): Promise<World> 
   await Promise.all([createAccountUser(env, a, "device"), createAccountUser(env, b, "device")]);
   await env.DB.prepare(`INSERT INTO entitlements (id,user_id,purchase_id,plan,people_limit,starts_at,expires_at)
     VALUES ('t',?,'t','household_year',?,0,?)`).bind(a, HOUSEHOLD_PEOPLE, Date.now() + 86_400_000).run();
-  const p1 = (await addPerson(env, a, { name: "Olena Marchuk", relation: "client", permitType: "temporary_residence_work" })).id;
+  const p1 = (
+    await addPerson(env, a, { name: "Olena Marchuk", relation: "client", permitType: "temporary_residence_work" })
+  ).id;
   await seedCase(env, a);
   await seedCase(env, caseKey(a, p1));
   return {
@@ -39,7 +41,12 @@ export async function world(over: Record<string, unknown> = {}): Promise<World> 
 export const req = (path: string, cookie: string, method = "GET", body?: unknown, person?: string) =>
   new Request(`http://localhost:3000${path}`, {
     method,
-    headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json", ...(person ? { "x-dossierly-person": person } : {}) },
+    headers: {
+      cookie,
+      origin: "http://localhost:3000",
+      "content-type": "application/json",
+      ...(person ? { "x-dossierly-person": person } : {}),
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 

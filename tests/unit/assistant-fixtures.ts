@@ -13,32 +13,71 @@ export const ADDRESS = "ul. Marszałkowska 10/12 m. 5, 00-590 Warszawa";
 /** A small residence case: one summons with a counted deadline, one appointment, a tax-free profile. */
 export async function seedCase(env: Env, key: string) {
   const c = caseClient(key, env);
-  await c.patchProfile({ fullName: NAME, city: "Warszawa", permitType: "temporary_residence_work", legalStayUntil: "2027-02-01" });
+  await c.patchProfile({
+    fullName: NAME,
+    city: "Warszawa",
+    permitType: "temporary_residence_work",
+    legalStayUntil: "2027-02-01",
+  });
   await c.patchFacts({ caseNumber: { value: CASE_NO, source: { type: "letter", ref: null }, confirmedByUser: true } });
   await c.create("documents", {
     id: "doc_sum", kind: "letter", source: "scan", title: "Summons to complete the application", status: "have",
     extractedFields: {
-      office: "Mazowiecki Urząd Wojewódzki", dateOnLetter: "2026-11-10", caseNumber: CASE_NO, legalBasis: "art. 64 § 2 KPA",
-      requested: "Copy of passport; proof of insurance; stamp duty 340 zł", summary: "The office asks for missing documents.",
+      office: "Mazowiecki Urząd Wojewódzki",
+      dateOnLetter: "2026-11-10",
+      caseNumber: CASE_NO,
+      legalBasis: "art. 64 § 2 KPA",
+      requested: "Copy of passport; proof of insurance; stamp duty 340 zł",
+      summary: "The office asks for missing documents.",
       addressedTo: `${NAME}, ${ADDRESS}`, note: `PESEL ${PESEL}`, authorityFamily: "residence", letterType: "other",
     },
   });
   await c.create("deadlines", {
     id: "ddl_sum", title: "Reply to the summons", dueDate: "2026-12-14", triggeredBy: "doc_sum", status: "open",
-    computation: { steps: ["Delivered 2026-11-16", "7 days under art. 64"], rule: "KPA art. 57 §1, art. 64 §2", legalRefUrl: "https://api.sejm.gov.pl/eli/acts/DU/2025/1691/text.pdf" },
+    computation: {
+      steps: ["Delivered 2026-11-16", "7 days under art. 64"],
+      rule: "KPA art. 57 §1, art. 64 §2",
+      legalRefUrl: "https://api.sejm.gov.pl/eli/acts/DU/2025/1691/text.pdf",
+    },
   });
-  await c.create("appointments", { id: "apt_1", title: "Fingerprints", at: "2026-12-20T09:00:00+01:00", location: { name: "Urząd Wojewódzki", address: "Marszałkowska 3" }, purpose: "Fingerprints" });
+  await c.create("appointments", {
+    id: "apt_1",
+    title: "Fingerprints",
+    at: "2026-12-20T09:00:00+01:00",
+    location: { name: "Urząd Wojewódzki", address: "Marszałkowska 3" },
+    purpose: "Fingerprints",
+  });
 }
 
 export const baseInput = (over: Partial<TurnInput> = {}): TurnInput => ({
   text: "What does this letter want?", origin: "sheet", mode: "chat", locale: "en", ...over,
 });
 
-type AnthropicBody = { model: string; system?: string; messages: Array<{ role: string; content: unknown }>; tools?: unknown[]; thinking?: unknown; output_config?: unknown };
-export type Reply = { content: Array<Record<string, unknown>>; stop_reason: string; usage: { input_tokens: number; output_tokens: number } };
-export const say = (t: string): Reply => ({ content: [{ type: "text", text: t }], stop_reason: "end_turn", usage: { input_tokens: 1200, output_tokens: 80 } });
+type AnthropicBody = {
+  model: string;
+  system?: string;
+  messages: Array<{ role: string; content: unknown }>;
+  tools?: unknown[];
+  thinking?: unknown;
+  output_config?: unknown;
+};
+export type Reply = {
+  content: Array<Record<string, unknown>>;
+  stop_reason: string;
+  usage: { input_tokens: number; output_tokens: number };
+};
+export const say = (t: string): Reply => ({
+  content: [{ type: "text", text: t }],
+  stop_reason: "end_turn",
+  usage: { input_tokens: 1200, output_tokens: 80 },
+});
 export const callTools = (calls: Array<[string, unknown]>): Reply => ({
-  content: calls.map(([name, input], i) => ({ type: "tool_use", id: `tu_${i}_${Math.random().toString(36).slice(2, 8)}`, name, input })),
+  content: calls.map(([name, input], i) => ({
+    type: "tool_use",
+    id: `tu_${i}_${Math.random().toString(36).slice(2, 8)}`,
+    name,
+    input,
+  })),
   stop_reason: "tool_use", usage: { input_tokens: 1200, output_tokens: 60 },
 });
 

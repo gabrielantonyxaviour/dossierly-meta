@@ -44,7 +44,8 @@ export const PAGES: Record<PageId, PageDef> = {
   other: def("other", []),
 };
 
-export const isPageId = (v: unknown): v is PageId => typeof v === "string" && (PAGE_IDS as readonly string[]).includes(v);
+export const isPageId = (v: unknown): v is PageId =>
+  typeof v === "string" && (PAGE_IDS as readonly string[]).includes(v);
 
 const matches = (route: string, parts: string[]): boolean => {
   const want = route.split("/").filter(Boolean);

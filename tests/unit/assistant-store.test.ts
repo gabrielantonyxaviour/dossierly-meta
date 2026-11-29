@@ -20,11 +20,18 @@ describe("ChatStore", () => {
   it("creates, lists pinned first then newest, renames, pins and archives", () => {
     const { store } = open();
     const a = store.createThread({ origin: "page", originPage: null });
-    const b = store.createThread({ origin: "sheet", originPage: { page: "letter", entity: { kind: "document", id: "doc_1" }, label: "Summons" } });
+    const b = store.createThread({
+      origin: "sheet",
+      originPage: { page: "letter", entity: { kind: "document", id: "doc_1" }, label: "Summons" },
+    });
     store.patchThread(a.id, { title: "Older chat", pinned: true });
     expect(store.listThreads().map((t) => t.id)).toEqual([a.id, b.id]);
     expect(store.listThreads({ page: "letter" }).map((t) => t.id)).toEqual([b.id]);
-    expect(store.getThread(b.id).originPage).toEqual({ page: "letter", entity: { kind: "document", id: "doc_1" }, label: "Summons" });
+    expect(store.getThread(b.id).originPage).toEqual({
+      page: "letter",
+      entity: { kind: "document", id: "doc_1" },
+      label: "Summons",
+    });
     store.patchThread(b.id, { archived: true });
     expect(store.listThreads().map((t) => t.id)).toEqual([a.id]);
     expect(store.listThreads({ archived: true }).map((t) => t.id)).toEqual([b.id]);
@@ -63,7 +70,9 @@ describe("ChatStore", () => {
     expect(first.messages[0]).toMatchObject({ role: "user", text: "question 6" });
     expect(first.nextCursor).not.toBeNull();
     const older = store.messages(t.id, first.nextCursor!);
-    expect(older.messages.map((m) => m.text)).toEqual(Array.from({ length: 5 }, (_, i) => [`question ${i + 1}`, `answer ${i + 1}`]).flat());
+    expect(older.messages.map((m) => m.text)).toEqual(
+      Array.from({ length: 5 }, (_, i) => [`question ${i + 1}`, `answer ${i + 1}`]).flat(),
+    );
     expect(older.nextCursor).toBeNull();
   });
 
@@ -72,14 +81,18 @@ describe("ChatStore", () => {
     const t = store.createThread({ origin: "page", originPage: null });
     const v = store.getThread(t.id).version;
     store.appendTurn(t.id, v, { text: "first" }, { text: "reply" });
-    expect(() => store.appendTurn(t.id, v, { text: "second" }, { text: "reply" })).toThrowError(expect.objectContaining({ code: "thread_busy", status: 409 }));
+    expect(() => store.appendTurn(t.id, v, { text: "second" }, { text: "reply" })).toThrowError(
+      expect.objectContaining({ code: "thread_busy", status: 409 }),
+    );
     expect(store.messages(t.id).messages.map((m) => m.text)).toEqual(["first", "reply"]);
   });
 
   it("holds 200 chats a person and 400 messages a chat", () => {
     const { store } = open();
     for (let i = 0; i < CHAT.maxThreadsPerPerson; i++) store.createThread({ origin: "page", originPage: null });
-    expect(() => store.createThread({ origin: "page", originPage: null })).toThrowError(expect.objectContaining({ code: "chat_limit" }));
+    expect(() => store.createThread({ origin: "page", originPage: null })).toThrowError(
+      expect.objectContaining({ code: "chat_limit" }),
+    );
     const t = store.listThreads()[0]!;
     for (let i = 0; i < CHAT.maxMessagesPerThread / 2; i++) turn(store, t.id, i);
     expect(() => turn(store, t.id, 999)).toThrowError(expect.objectContaining({ code: "chat_full" }));
@@ -92,7 +105,8 @@ describe("ChatStore", () => {
     const b = store.createThread({ origin: "page", originPage: null });
     turn(store, a.id, 1);
     turn(store, b.id, 1);
-    sql.exec(`INSERT INTO chat_drafts (id, thread_id, kind, fields, status, created_at, updated_at) VALUES ('d1', ?, 'add_task', '{}', 'collecting', 1, 1)`, a.id);
+    sql.exec(`INSERT INTO chat_drafts (id, thread_id, kind, fields, status, created_at, updated_at)
+      VALUES ('d1', ?, 'add_task', '{}', 'collecting', 1, 1)`, a.id);
     store.deleteThread(a.id);
     expect(sql.exec("SELECT COUNT(*) AS n FROM chat_messages WHERE thread_id = ?", a.id)[0]).toEqual({ n: 0 });
     expect(sql.exec("SELECT COUNT(*) AS n FROM chat_drafts")[0]).toEqual({ n: 0 });
@@ -105,20 +119,33 @@ describe("ChatStore", () => {
     expect(() => store.getThread("th_nope")).toThrowError("That chat is not in this case.");
     expect(() => store.messages("th_nope")).toThrowError("That chat is not in this case.");
     const gone = open(() => true).store;
-    expect(() => gone.createThread({ origin: "page", originPage: null })).toThrowError(expect.objectContaining({ code: "person_removed", status: 410 }));
+    expect(() => gone.createThread({ origin: "page", originPage: null })).toThrowError(
+      expect.objectContaining({ code: "person_removed", status: 410 }),
+    );
   });
 });
 
 describe("/chat routes inside the case object", () => {
   const call = (store: CaseStore, chat: ChatStore, path: string, method = "GET", body?: unknown) =>
-    handleCaseRequest(store, new Request(`https://case.do/chat/${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), chat);
+    handleCaseRequest(
+      store,
+      new Request(`https://case.do/chat/${path}`, {
+        method,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      chat,
+    );
 
   it("serves threads and keeps the case snapshot free of chats", async () => {
     const store = new CaseStore(memorySql());
     const chat = new ChatStore(localChatSql());
     const created = await (await call(store, chat, "threads", "POST", { origin: "sheet" })).json();
     expect(created.thread.id).toMatch(/^th_/);
-    const turned = await call(store, chat, `threads/${created.thread.id}/turn`, "POST", { expectedVersion: 0, user: { text: "hi" }, assistant: { text: "hello" } });
+    const turned = await call(store, chat, `threads/${created.thread.id}/turn`, "POST", {
+      expectedVersion: 0,
+      user: { text: "hi" },
+      assistant: { text: "hello" },
+    });
     expect(turned.status).toBe(201);
     const page = await (await call(store, chat, `threads/${created.thread.id}/messages`)).json();
     expect(page.messages.map((m: { text: string }) => m.text)).toEqual(["hi", "hello"]);

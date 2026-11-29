@@ -8,7 +8,9 @@ type Database = { exec(sql: string): void; prepare(sql: string): Statement };
  * binding) and tests. Needs Node 22+ (node:sqlite), like the local D1. Never used inside Workers.
  */
 export function localChatSql(): SqlLike {
-  const sqlite = process.getBuiltinModule?.("node:sqlite") as unknown as { DatabaseSync: new (path: string) => Database } | undefined;
+  const sqlite = process.getBuiltinModule?.("node:sqlite") as unknown as
+    | { DatabaseSync: new (path: string) => Database }
+    | undefined;
   if (!sqlite) throw new Error("Local chat storage needs Node 22+ (node:sqlite)");
   const db = new sqlite.DatabaseSync(":memory:");
   let depth = 0;

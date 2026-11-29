@@ -1,6 +1,7 @@
 import "./assistant-nolive";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import en from "@/messages/en/assistant.json";
 import { PAGE_LABELS_EN, STAGE_EN, STAGE_KEYS } from "@/lib/assistant/registry/labels";
 import { PAGE_IDS, PAGES, pageForPath } from "@/lib/assistant/registry/pages";
 import { fixedLine, LINE_KEYS } from "@/lib/assistant/fixed-lines";
@@ -8,7 +9,21 @@ import { blockSchema, parseBlocks } from "@/lib/assistant/schema";
 
 describe("page registry", () => {
   it("has exactly the pages the screens send, each with a title key and three prompt keys", () => {
-    expect([...PAGE_IDS]).toEqual(["home", "case", "letter", "deadline", "residence", "people", "look", "stay", "plan", "settings", "notifications", "help", "other"]);
+    expect([...PAGE_IDS]).toEqual([
+      "home",
+      "case",
+      "letter",
+      "deadline",
+      "residence",
+      "people",
+      "look",
+      "stay",
+      "plan",
+      "settings",
+      "notifications",
+      "help",
+      "other",
+    ]);
     for (const id of PAGE_IDS) {
       expect(PAGES[id].titleKey).toBe(`assistant.page.${id}`);
       expect(PAGES[id].promptKeys).toEqual([1, 2, 3].map((n) => `assistant.prompt.${id}.${n}`));
@@ -33,7 +48,8 @@ describe("page registry", () => {
     expect(at("/app/connections")).toBe("settings");
     expect(at("/app/notifications")).toBe("notifications");
     expect(at("/app/help")).toBe("help");
-    for (const other of ["/app/mos-sheet", "/app/visit-plan", "/app/case/documents", "/app/case/documents/a/b", "/elsewhere", ""]) {
+    const unknown = ["/app/mos-sheet", "/app/visit-plan", "/app/case/documents", "/app/case/documents/a/b"];
+    for (const other of [...unknown, "/elsewhere", ""]) {
       expect(at(other), other).toBe("other");
     }
   });
@@ -44,7 +60,10 @@ describe("page registry", () => {
   });
 
   it("resolves a fixed line from the messages when there is one and from English when there is not", () => {
-    expect(fixedLine(LINE_KEYS.boundary, "en")).toMatch(/^I can't tell you what to do/);
+    for (const key of Object.values(LINE_KEYS)) {
+      const message = key.slice("assistant.".length) as keyof typeof en;
+      expect(fixedLine(key, "en")).toBe(en[message]);
+    }
     expect(fixedLine("assistant.page.letter", "uk")).not.toBe("assistant.page.letter");
     expect(fixedLine("assistant.unknown", "ta")).toBe("assistant.unknown");
     for (const key of STAGE_KEYS) expect(STAGE_EN[key]).toBeTruthy();
@@ -54,9 +73,17 @@ describe("page registry", () => {
 describe("block schema", () => {
   it("drops an unknown or malformed block and keeps the rest", () => {
     const good = { type: "letter", documentId: "doc_1", from: "Urząd" };
-    expect(parseBlocks([good, { type: "chart", rows: [] }, { type: "countdown", deadlineId: "x" }, "no", null])).toEqual([good]);
+    expect(
+      parseBlocks([good, { type: "chart", rows: [] }, { type: "countdown", deadlineId: "x" }, "no", null]),
+    ).toEqual([good]);
     expect(parseBlocks("not a list")).toEqual([]);
-    expect(blockSchema.safeParse({ type: "case_items", items: [{ collection: "tasks", id: "t1", title: "Do it" }] }).success).toBe(true);
-    expect(blockSchema.safeParse({ type: "law_quote", act: "KPA", article: "57", text: "x", sourceUrl: "not a url" }).success).toBe(false);
+    expect(
+      blockSchema.safeParse({ type: "case_items", items: [{ collection: "tasks", id: "t1", title: "Do it" }] })
+        .success,
+    ).toBe(true);
+    expect(
+      blockSchema.safeParse({ type: "law_quote", act: "KPA", article: "57", text: "x", sourceUrl: "not a url" })
+        .success,
+    ).toBe(false);
   });
 });

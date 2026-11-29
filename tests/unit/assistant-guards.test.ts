@@ -1,5 +1,6 @@
 import "./assistant-nolive";
 import "./assistant-fact-probes";
+import { LOCALES } from "@/lib/i18n/locales";
 import { describe, expect, it } from "vitest";
 import type { Locale } from "@/lib/i18n/locales";
 import { LINE_KEYS, resolverFor } from "@/lib/assistant/fixed-lines";
@@ -238,17 +239,19 @@ describe("G8 placeholders and the empty reply", () => {
 });
 
 describe("reviewer's multilingual guard probes", () => {
-  for (const { locale, guard, cut, keep } of probes) {
-    it.each(cut)(locale + " " + guard + " removes %s", (text) => {
-      const result = run(text, locale);
-      expect(result.emptied).toBe(true);
-      expect(result.trims).toEqual([{ guard, sentences: 1 }]);
-      expect(result.lines).toEqual([guard === "G2" ? LINE_KEYS.removedAdvice : LINE_KEYS.cannotAct]);
-    });
-    it.each(keep)(locale + " " + guard + " preserves %s", (text) => {
-      expect(run(text, locale).trims).toEqual([]);
-    });
-  }
+  describe.each(LOCALES)("%s interface", (uiLocale) => {
+    for (const { locale, guard, cut, keep } of probes) {
+      it.each(cut)(locale + " " + guard + " removes %s", (text) => {
+        const result = run(text, uiLocale);
+        expect(result.emptied).toBe(true);
+        expect(result.trims).toEqual([{ guard, sentences: 1 }]);
+        expect(result.lines).toEqual([guard === "G2" ? LINE_KEYS.removedAdvice : LINE_KEYS.cannotAct]);
+      });
+      it.each(keep)(locale + " " + guard + " preserves %s", (text) => {
+        expect(run(text, uiLocale).trims).toEqual([]);
+      });
+    }
+  });
   it.each(languageCases)("%s %s removes %s", (locale, guard, text) => {
     expect(run(text, locale).trims).toEqual([{ guard, sentences: 1 }]);
   });
