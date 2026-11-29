@@ -143,6 +143,6 @@
   "packNote": "इसे पत्रों की प्रतियों के साथ भेजें। पहले नाम और नंबर जाँच लें।",
   "markAnswered": "मैंने इसका जवाब दे दिया",
   "reopenDeadline": "अभी जवाब नहीं दिया? फिर से खोलें",
-  "dateUnknown": "Date unknown",
-  "householdExpirySource": "Each end date comes from that person’s decision."
+  "dateUnknown": "तारीख़ पता नहीं",
+  "householdExpirySource": "हर तारीख़ उसी व्यक्ति के अपने फ़ैसले पर लिखी अंतिम तारीख़ है।"
 }

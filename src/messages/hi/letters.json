@@ -81,6 +81,6 @@
   "readAnother": "दूसरा पत्र पढ़ें",
   "addReminder": "मामले में जोड़ें और रिमाइंडर लगाएँ",
   "calendarFile": "कैलेंडर फ़ाइल",
-  "receivedOn": "Received {date}",
-  "deadlineNeedsDelivery": "The deadline needs the delivery date."
+  "receivedOn": "{date} को मिला",
+  "deadlineNeedsDelivery": "यह पत्र जिस दिन आप तक पहुँचा, वह तारीख़ जोड़ें, Dossierly समय-सीमा गिन देगा।"
 }

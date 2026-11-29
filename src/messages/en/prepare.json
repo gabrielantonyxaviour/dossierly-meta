@@ -46,6 +46,6 @@
   "openCounter": "Open the Counter for the day",
   "saveHint": "Save this appointment and add the missing items to your documents list.",
   "saveCta": "Save to case",
-  "groundOther": "Other (business, research, other)",
-  "confirmFee": "Confirm the fee with your office."
+  "groundOther": "Something else (business, research, other)",
+  "confirmFee": "The fee depends on your ground. Check it on your office's fee page."
 }

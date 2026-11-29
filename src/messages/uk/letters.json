@@ -81,6 +81,6 @@
   "readAnother": "Прочитати інший лист",
   "addReminder": "Додати до справи й поставити нагадування",
   "calendarFile": "Файл календаря",
-  "receivedOn": "Received {date}",
-  "deadlineNeedsDelivery": "The deadline needs the delivery date."
+  "receivedOn": "Отримано {date}",
+  "deadlineNeedsDelivery": "Додайте день, коли лист потрапив до вас, і Dossierly порахує строк."
 }

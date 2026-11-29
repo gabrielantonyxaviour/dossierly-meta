@@ -143,6 +143,6 @@
   "packNote": "கடிதங்களின் நகல்களுடன் அனுப்புங்கள். முதலில் பெயர்களையும் எண்களையும் சரிபாருங்கள்.",
   "markAnswered": "இதற்குப் பதில் அனுப்பிவிட்டேன்",
   "reopenDeadline": "இன்னும் பதில் அனுப்பவில்லையா? மீண்டும் திற",
-  "dateUnknown": "Date unknown",
-  "householdExpirySource": "Each end date comes from that person’s decision."
+  "dateUnknown": "தேதி தெரியவில்லை",
+  "householdExpirySource": "ஒவ்வொரு தேதியும் அந்த நபரின் சொந்த முடிவில் உள்ள இறுதித் தேதி."
 }

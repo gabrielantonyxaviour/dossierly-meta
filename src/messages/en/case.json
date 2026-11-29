@@ -144,5 +144,5 @@
   "markAnswered": "I've answered this",
   "reopenDeadline": "Not answered yet? Reopen",
   "dateUnknown": "Date unknown",
-  "householdExpirySource": "Each end date comes from that person’s decision."
+  "householdExpirySource": "Each date is the end date on that person's own decision."
 }

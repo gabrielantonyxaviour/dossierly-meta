@@ -81,6 +81,6 @@
   "readAnother": "இன்னொரு கடிதத்தைப் படி",
   "addReminder": "வழக்கில் சேர்த்து நினைவூட்டலை அமை",
   "calendarFile": "காலண்டர் கோப்பு",
-  "receivedOn": "Received {date}",
-  "deadlineNeedsDelivery": "The deadline needs the delivery date."
+  "receivedOn": "{date} அன்று கிடைத்தது",
+  "deadlineNeedsDelivery": "இந்தக் கடிதம் உங்களுக்குக் கிடைத்த நாளைச் சேர்த்தால் Dossierly காலக்கெடுவைக் கணக்கிடும்."
 }

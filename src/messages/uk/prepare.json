@@ -46,6 +46,6 @@
   "openCounter": "Відкрити віконце на цей день",
   "saveHint": "Збережіть цей візит і додайте відсутнє до списку документів.",
   "saveCta": "Зберегти у справі",
-  "groundOther": "Other (business, research, other)",
-  "confirmFee": "Confirm the fee with your office."
+  "groundOther": "Інше (бізнес, дослідження, інше)",
+  "confirmFee": "Сума залежить від підстави. Перевірте її на сторінці оплат вашого уряду."
 }
