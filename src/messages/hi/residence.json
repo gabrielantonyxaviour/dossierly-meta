@@ -520,5 +520,6 @@
   "stayNotFiledBody": "अपनी UPO रसीद की तारीख़ जोड़ें, यह पेज अपने-आप भर जाएगा।",
   "stayPrint": "प्रिंट करें",
   "stayNotOfficial": "यह आधिकारिक दस्तावेज़ नहीं है। आधिकारिक सबूत MOS का प्रमाणपत्र (zaświadczenie) और आपकी UPO है।",
-  "stayShow": "यह दिखाएँ"
+  "stayShow": "यह दिखाएँ",
+  "draftSendHow": "समय पर कैसे भेजें"
 }

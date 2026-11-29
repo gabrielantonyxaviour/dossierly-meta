@@ -520,5 +520,6 @@
   "stayNotFiledBody": "Add the date on your UPO receipt and this page fills itself in.",
   "stayPrint": "Print",
   "stayNotOfficial": "Not an official document. The official proof is the certificate (zaświadczenie) in MOS and your UPO.",
-  "stayShow": "Show this"
+  "stayShow": "Show this",
+  "draftSendHow": "How to send it on time"
 }
