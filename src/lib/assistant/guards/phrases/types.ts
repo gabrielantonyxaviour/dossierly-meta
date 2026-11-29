@@ -6,7 +6,7 @@
 export interface LangPhrases {
   /** G2: advice and predictions in a reply ("you should appeal", "I recommend", "your chances", "will be approved"). */
   advice: RegExp[];
-  /** G2: questions that ask for advice or a prediction, beyond src/lib/safety.ts's ADVICE_PATTERNS. */
+  /** G2: questions that ask for advice or a prediction, including discretionary choices. */
   ask: RegExp[];
   /** G3: things Mila never did and never says she did (sent, filed, submitted, paid, logged in, called). */
   claims: RegExp[];
@@ -25,6 +25,6 @@ export interface LangPhrases {
 }
 
 /** A word-boundary stand-in that works for every script. */
-export const B = "(?<![\\p{L}\\p{N}])";
-export const E = "(?![\\p{L}\\p{N}])";
+export const B = "(?<![\\p{L}\\p{M}\\p{N}])";
+export const E = "(?![\\p{L}\\p{M}\\p{N}])";
 export const re = (source: string) => new RegExp(source, "iu");

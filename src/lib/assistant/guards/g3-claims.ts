@@ -1,3 +1,4 @@
+import { LINE_KEYS } from "../fixed-lines";
 import { matchesAny } from "./phrases";
 import { drop, keep, type Guard } from "./types";
 
@@ -7,7 +8,7 @@ import { drop, keep, type Guard } from "./types";
  * this slice, so none does).
  */
 export const g3Claims: Guard = (sentence, ctx) => {
-  if (matchesAny(sentence, "claims")) return drop();
-  if (ctx.ledger.savedRefs.size === 0 && matchesAny(sentence, "savedClaims")) return drop();
+  if (matchesAny(sentence, "claims")) return drop(LINE_KEYS.cannotAct);
+  if (ctx.ledger.savedRefs.size === 0 && matchesAny(sentence, "savedClaims")) return drop(LINE_KEYS.cannotAct);
   return keep(sentence);
 };

@@ -2,7 +2,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { Ledger } from "../ledger";
 import type { LineKey, LineResolver } from "../fixed-lines";
 
-export type GuardId = "G1" | "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8";
+export type GuardId = "G1" | "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8" | "contact";
 
 export interface GuardCtx {
   locale: Locale;
@@ -12,10 +12,11 @@ export interface GuardCtx {
   blockCount: number;
   /** Names of the person and household: a sentence holding one is never cut by narration rules (G5). */
   protectedTerms: string[];
+  decisionOutcome?: "approved" | "refused";
 }
 
 /** A sentence stays (possibly rewritten) or goes, optionally adding one fixed line to the end of the reply. */
-export type Verdict = { text: string } | { drop: true; line?: LineKey };
+export type Verdict = { text: string; line?: LineKey } | { drop: true; line?: LineKey };
 
 export type Guard = (sentence: string, ctx: GuardCtx) => Verdict;
 
@@ -31,5 +32,5 @@ export interface GuardResult {
   emptied: boolean;
 }
 
-export const keep = (text: string): Verdict => ({ text });
+export const keep = (text: string, line?: LineKey): Verdict => ({ text, line });
 export const drop = (line?: LineKey): Verdict => ({ drop: true, ...(line ? { line } : {}) });
