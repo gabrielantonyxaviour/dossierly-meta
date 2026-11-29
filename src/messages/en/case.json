@@ -140,5 +140,7 @@
   "packReady": "Summary for your adviser",
   "packCopy": "Copy",
   "packSave": "Save as a text file",
-  "packNote": "Send it with copies of the letters. Check names and numbers first."
+  "packNote": "Send it with copies of the letters. Check names and numbers first.",
+  "markAnswered": "I've answered this",
+  "reopenDeadline": "Not answered yet? Reopen"
 }
