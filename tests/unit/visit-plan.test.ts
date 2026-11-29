@@ -79,6 +79,13 @@ describe("buildVisitPlan", () => {
     expect(snap.appointments[0].prepTaskIds.sort()).toEqual([taskIdFor("ap1", "insurance"), taskIdFor("ap1", "photo")].sort());
   });
 
+  it("can still open today's visit plan after the appointment's start time", async () => {
+    const c = await seed(`visit-day-${n}`);
+    const afterStart = new Date("2026-11-12T12:30:00Z");
+    const { plan } = await buildVisitPlan(c, {}, { search, structure: structure(GOOD), now: afterStart });
+    expect(plan.appointment?.id).toBe("ap1");
+  });
+
   it("warns when no official source is cited", async () => {
     const c = await seed(`visit-warn-${n}`);
     const blogOnly = async () => ({ text: "x", citations: [CITES[0]], searches: 1, usage, model: "m" });

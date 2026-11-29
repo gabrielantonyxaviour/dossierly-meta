@@ -4,7 +4,7 @@ import type { HouseholdMember, PermitType, Voivodeship } from "@/lib/case/types"
  * Residence-case reference data. Sources (research of 13 Nov 2026, ~/Documents/poland/dossierly/research):
  *  - waits: MSWiA reply to interpellation 18089, 27 Jul 2026, average days for temporary permits in 2026;
  *  - fees: Ustawa o opłacie skarbowej (Dz.U. 2026 poz. 1395) annex part III pkt 2 (340 zł) and 2b (440 zł);
- *    card fee 100 zł, 50 zł under 16 (Mazowieckie fee table); two separate transfers (UdSC "Informacje o opłatach");
+ *    card fee 100 zł, 50 zł for university students and under-16s (Mazowieckie fee table);
  *  - family: art. 159 ust. 1 (sponsor on a single permit needs 2 years of permits), income 823 zł per person (MOS Q&A).
  * Names stay in Polish: they are what the office and its letters use.
  */
@@ -66,11 +66,15 @@ export type Ground = (typeof GROUNDS)[number];
 export const isGround = (p: string | null | undefined): p is Ground => !!p && (GROUNDS as readonly string[]).includes(p);
 
 /** Stamp duty (zł) to the city office at the voivode's seat: 440 for work and Blue Card, 340 for family and study. */
-export const stampDuty = (p: PermitType | null | undefined): number =>
-  p === "temporary_residence_work" || p === "temporary_residence_blue_card" ? 440 : 340;
+export function stampDuty(p: PermitType | null | undefined): number | null {
+  if (!isGround(p)) return null;
+  return p === "temporary_residence_work" || p === "temporary_residence_blue_card" ? 440 : 340;
+}
 
-/** Residence card fee (zł) to the voivodeship office: 100, or 50 for a child under 16. */
-export const cardFee = (under16: boolean): number => (under16 ? 50 : 100);
+/** Standard card or the reduced fee for under-16s and university students on the study path. */
+export function cardFee(under16: boolean, permitType?: PermitType | null): number {
+  return under16 || permitType === "temporary_residence_study" ? 50 : 100;
+}
 
 /** Net monthly income the household needs for a family permit: 823 zł per person, sponsor included (MOS Q&A, since 1 Jan 2025). */
 export const FAMILY_INCOME_PER_PERSON = 823;
@@ -84,12 +88,15 @@ export function under16From(birthYear: number | null, onDate: string): boolean {
 
 export type FeeLine = { who: string; memberId: string; stamp: number; card: number };
 
-/** One stamp-duty and one card-fee transfer per person: never one transfer for several people. */
-export function feeLines(own: { name: string; permitType: PermitType | null }, household: HouseholdMember[]): FeeLine[] {
-  return [
-    { who: own.name, memberId: "me", stamp: stampDuty(own.permitType), card: cardFee(false) },
-    ...household.map((m) => ({ who: m.name, memberId: m.id, stamp: stampDuty(m.permitType), card: cardFee(m.under16) })),
-  ];
+/** Return a pair of transfers for each known ground. An unspecified ground has no quote. */
+type Applicant = { name: string; permitType: PermitType | null; under16?: boolean };
+
+export function feeLines(own: Applicant, household: HouseholdMember[]): FeeLine[] {
+  const people = [{ ...own, id: "me", under16: own.under16 ?? false }, ...household];
+  return people.flatMap(({ name, id, permitType, under16 }) => {
+    const stamp = stampDuty(permitType);
+    return stamp === null ? [] : [{ who: name, memberId: id, stamp, card: cardFee(under16, permitType) }];
+  });
 }
 
 export const feeTotal = (lines: FeeLine[]): number => lines.reduce((n, l) => n + l.stamp + l.card, 0);
@@ -107,7 +114,7 @@ export const FEE_ACCOUNTS: Partial<Record<Voivodeship, { stamp: { to: string; ac
   pomorskie: {
     stamp: { to: "Urząd Miejski w Gdańsku", account: "31 1240 1268 1111 0010 3877 3935" },
     card: { to: "Pomorski Urząd Wojewódzki w Gdańsku", account: "07 1010 1140 0169 1322 3100 0000" },
-    source: "https://wsc.gdansk.uw.gov.pl/",
+    source: "https://wsc.gdansk.uw.gov.pl/pl/wskazowki/oplaty",
   },
 };
 

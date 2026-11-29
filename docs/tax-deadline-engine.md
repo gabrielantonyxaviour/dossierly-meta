@@ -30,7 +30,8 @@ Look commit uses `computeAuthorityDeadline`: residence uses the unchanged KPA en
 The old features day-count helper retains residence dates and translated step text, and routes tax to the new engine.
 Tax family/type metadata is also saved with letter documents. New commit delivery variants include signed,
 picked-up, not-collected, electronically opened and electronically unopened (with optional channel).
-No UI changes are included; Claude can use these contracts when building the screens.
+Unopened delivery uses `arrivalDate` for both engines. Residence defaults to e-Doręczenia and accepts only that
+channel. Tax defaults to e-US. Older stored tax evidence with `sentDate` is read as `arrivalDate`.
 
 Forwarded mail goes through `onboarding/extract.ts` and `buildFindings`, the same path used by inbound mail.
 The forwarding timestamp is not treated as tax delivery. Without original delivery evidence, a period from
@@ -68,7 +69,7 @@ type Delivery =
   | { kind: "signed" | "picked_up", date: Day }
   | { kind: "not_collected", firstNoticeDate: Day }
   | { kind: "electronic_opened", date: Day, channel?: "e_urzad_skarbowy" | "e_doreczenia" }
-  | { kind: "electronic_unopened", sentDate: Day, channel?: "e_urzad_skarbowy" | "e_doreczenia" }
+  | { kind: "electronic_unopened", arrivalDate: Day, channel?: "e_urzad_skarbowy" | "e_doreczenia" }
 
 type DeadlineEvidence = {
   period: { amount: number, unit: "days" | "weeks" | "months" } | null

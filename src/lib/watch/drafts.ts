@@ -35,7 +35,7 @@ export async function writeDrafts(env: Env, userId: string, msg: MessageBody, sn
     return { letterTitle: letter.title, drafts: [{ kind: "reply" as const, title: DRAFT_TITLES.reply,
       to, subject, body: `${to}\n\n${subject}\n\n[treść odpowiedzi]\n\n${snap.profile.fullName ?? "[podpis]"}`, language: "pl" as const }] };
   }
-  const office = fields.office || snap.facts.office?.value || msg.from;
+  const office = fields.office || fields.sender || msg.from || snap.facts.office?.value;
 
   const input = [`EMAIL`, `From: ${office}`, `Letter reference: ${fields.caseNumber || "unknown"}`, `Subject: ${msg.subject}`, `Asks (already extracted): ${asks || "see the text"}`, "", msg.text.slice(0, 5000) || "(empty body)"].join("\n");
   const out = await retryTransient(() => runModel(
@@ -52,3 +52,5 @@ export async function writeDrafts(env: Env, userId: string, msg: MessageBody, sn
   if (institution) drafts.push({ kind: "institution", title: DRAFT_TITLES.institution, ...institution });
   return { letterTitle: out.data.letterTitle, drafts };
 }
+
+export type DraftOut = Awaited<ReturnType<typeof writeDrafts>>;

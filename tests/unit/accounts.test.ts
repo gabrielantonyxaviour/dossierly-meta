@@ -13,7 +13,6 @@ import { getEnv } from "@/lib/server/env";
 import { accountFromCookie, createAccountUser, ensureUser, requireUserState, sessionCookie, SAMPLE_USER_ID } from "@/lib/server/session";
 import { randomId } from "@/lib/server/util";
 
-const png = "data:image/png;base64,iVBORw0KGgo=";
 const json = (cookie: string | null, path: string, body?: unknown, method = "POST") =>
   new Request(`http://x${path}`, { method, headers: { ...(cookie ? { cookie } : {}), "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
@@ -69,12 +68,16 @@ describe("account guard", () => {
   });
 });
 
-describe("letters are free", () => {
-  const read = (cookie: string) => readRoute(json(cookie, "/api/letters/read", { pages: [png], language: "en" }));
+describe("letter read allowance", () => {
+  const read = (cookie: string, page: string) =>
+    readRoute(json(cookie, "/api/letters/read", { pages: [page], language: "en" }));
 
-  it("counts reads without blocking the account", async () => {
+  it("counts three distinct reads, permits an immediate retry and blocks a fourth new letter", async () => {
     const { cookie } = await newAccount();
-    for (let i = 0; i < 3; i++) expect((await read(cookie)).status).toBe(200);
+    const page = (n: number) => "data:image/png;base64," + btoa(`WSC-II-S.6151.${n}.2026`);
+    for (let i = 0; i < 3; i++) expect((await read(cookie, page(i))).status).toBe(200);
+    expect((await read(cookie, page(2))).status).toBe(200);
+    expect((await read(cookie, page(3))).status).toBe(402);
     const me = await (await meRoute(json(cookie, "/api/me", undefined, "GET"))).json();
     expect(me.lettersUsed).toBe(3);
   });

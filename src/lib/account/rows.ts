@@ -32,7 +32,7 @@ export function personalDataStatements(env: Env, id: string, now: number) {
     ...[
       "onboarding_progress", "connection_accounts", "connection_intents", "connection_event_receipts",
       "connection_usage", "connection_retirements", "watch_accounts", "watch_messages",
-      "inbound_addresses",
+      "inbound_addresses", "letter_read_receipts",
     ].map(table => q(`DELETE FROM ${table} WHERE account_id = ?`, id)),
     ...["webauthn_credentials", "tasks", "asr_jobs", "referral_codes", "email_identities"]
       .map(table => q(`DELETE FROM ${table} WHERE user_id = ?`, id)),

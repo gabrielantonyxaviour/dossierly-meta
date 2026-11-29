@@ -56,6 +56,8 @@ export const profileSchema = z.object({
   voivodeship: z.enum(VOIVODESHIPS).nullable().optional(),
   /** Last day of legal stay: the end date on the current card or visa. */
   legalStayUntil: isoDate.nullable().optional(),
+  /** Primary applicant qualifies for the under-16 residence card fee. Older profiles lack this flag. */
+  under16: z.boolean().optional(),
   household: z.array(householdMemberSchema).max(3).optional(),
   /** Whether the employer pays the permit fees: "unsure" is a real answer. */
   employerPays: z.enum(["yes", "no", "unsure"]).nullable().optional(),
@@ -66,7 +68,15 @@ export const profileSchema = z.object({
   /** Exact step of the nine-step setup form (D1 onboarding_progress only stores 1..6). */
   setupStep: z.number().int().min(1).max(9).optional(),
 });
-export const profilePatchSchema = profileSchema.partial({ fullName: true, preferredLanguage: true, country: true, city: true, permitType: true, stage: true, organisation: true, arrivalDate: true, timezone: true }).extend({ phone: profileSchema.shape.phone.partial().optional() }).partial().strict();
+const householdPatch = z.array(householdMemberSchema).max(3).refine((members) => {
+  const ids = new Set(members.map((member) => member.id));
+  return !ids.has("me") && ids.size === members.length;
+}, "Each household member needs a separate id");
+
+export const profilePatchSchema = profileSchema.extend({
+  phone: profileSchema.shape.phone.partial(),
+  household: householdPatch,
+}).partial().strict();
 
 export const FACT_KEYS = ["caseNumber", "office", "filedAt", "upoReceivedAt", "mosStatus", "inpolStatus"] as const;
 export const factSchema = z.object({

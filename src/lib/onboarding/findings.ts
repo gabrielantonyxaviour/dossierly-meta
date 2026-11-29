@@ -78,11 +78,19 @@ const COUNTING = [
   "KPA art. 57 § 5: posting your reply at a Polish post office or sending it through e-Doręczenia by that day counts as on time.",
 ];
 
-function deadlineFrom(e: NonNullable<Extraction["deadline"]>, received: string, language: string, category: string) {
+function deadlineFrom(
+  e: NonNullable<Extraction["deadline"]>, msg: MessageBody, language: string, delivery: Extraction["delivery"],
+) {
   const lang = LanguageSchema.catch("en").parse(language);
-  const basis = legalBasisLabel(e.legalBasis) ?? (category === "summons" ? "KPA art. 64 § 2" : null);
-  if (e.days && e.from) {
-    const deliveryDate = warsawDate(received);
+  const basis = legalBasisLabel(e.legalBasis);
+  // The forwarding timestamp says nothing about when the office served the original letter.
+  if (e.days && e.from === "delivery" && delivery) {
+    const counted = computeAuthorityDeadline("residence", {
+      start: delivery, period: { amount: e.days, unit: "days" }, quote: e.quote, legalBasis: e.legalBasis,
+    });
+    if (counted) return { dueDate: counted.dueDate, steps: counted.steps, days: e.days, rule: counted.rule };
+  } else if (e.days && e.from && !(msg.id.startsWith("inb_") && e.from === "delivery")) {
+    const deliveryDate = warsawDate(msg.receivedAt);
     const c = computeDeadline({ rule: { days: e.days, from: e.from, quote: e.quote }, deliveryDate, letterDate: e.letterDate, language: lang });
     if (c) {
       const why = e.from === "delivery" ? [`Delivery taken as the day this email arrived (${deliveryDate}); if the letter was delivered on another day, tell me and I will recount.`] : [];
@@ -145,7 +153,7 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
     if (a?.title && a.date) out.push({ kind: "appointment", id: stableId("apt", msg.id, "appointment"), title: a.title, date: a.date, time: a.time, place: a.place, address: a.address, purpose: a.purpose, bring: a.bring.filter(Boolean), source });
     const d = x.deadline;
     const engineFamily = authorityForLetter(family, office, d?.legalBasis);
-    const computed = d?.title ? (engineFamily === "residence" ? deadlineFrom(d, msg.receivedAt, language, x.category)
+    const computed = d?.title ? (engineFamily === "residence" ? deadlineFrom(d, msg, language, x.delivery)
       : engineFamily === "tax" ? taxDeadlineFrom(x) : null) : null;
     if (d && computed) out.push({ kind: "deadline", id: stableId("ddl", msg.id, "deadline"), title: d.title, ...computed, quote: d.quote, consequence: d.consequence, source });
     if (family === "tax" && d && !computed) {
@@ -153,6 +161,12 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
         title: "Confirm the tax letter's deadline details",
         detail: "The reply date was not calculated: the original delivery date, start rule or period is unknown. " +
           "The forwarding timestamp is not used as delivery. Check the letter and delivery receipt.", source });
+    } else if (engineFamily === "residence" && d?.days && d.from === "delivery" && msg.id.startsWith("inb_") && !computed) {
+      out.push({
+        kind: "task", id: stableId("tsk", msg.id, "delivery"), title: "Confirm the original delivery date",
+        detail: `The forwarded letter gives ${d.days} days from delivery. Check the delivery receipt to count the reply deadline. ${d.quote}`,
+        source,
+      });
     }
     const docs = x.documents.filter((doc) => doc.title);
     const ad = x.addresses;

@@ -18,11 +18,11 @@ const READ: Omit<LookRead, "lookId"> = {
   uncertain: [],
   readable: true,
 };
-const state = { fail: null as null | Error };
+const state = { fail: null as null | Error, kind: "letter" as LookRead["kind"], readable: true };
 vi.mock("@/lib/look/read", () => ({
   readLook: async () => {
     if (state.fail) throw state.fail;
-    return structuredClone(READ);
+    return { ...structuredClone(READ), kind: state.kind, readable: state.readable };
   },
 }));
 vi.mock("@/lib/look/outline", () => ({
@@ -31,6 +31,9 @@ vi.mock("@/lib/look/outline", () => ({
     ms: 7,
     source: "sam",
   }),
+}));
+vi.mock("@/lib/features/letters", () => ({
+  readLetter: async () => ({ letter: { readable: true, title: "Wezwanie" } }),
 }));
 
 import * as environment from "@/lib/server/env";
@@ -41,6 +44,8 @@ import { caseClient } from "@/lib/case/client";
 import { POST as look } from "@/app/api/look/route";
 import { POST as commit } from "@/app/api/look/commit/route";
 import { GET as image } from "@/app/api/look/[lookId]/image/route";
+import { GET as bill } from "@/app/api/billing/status/route";
+import { POST as legacyRead } from "@/app/api/letters/read/route";
 
 let env = freshLocalEnv();
 const cookies: Record<string, string> = {};
@@ -51,7 +56,10 @@ const PNG = Buffer.from(
 const validImage = `data:image/png;base64,${PNG.toString("base64")}`;
 
 beforeEach(async () => {
+  vi.stubGlobal("fetch", () => { throw new Error("Unexpected external request"); });
   state.fail = null;
+  state.kind = "letter";
+  state.readable = true;
   delete (globalThis as unknown as { __caseDev?: unknown }).__caseDev; // fresh in-memory case stores
   env = freshLocalEnv({ MODEL_API_KEY: "k" });
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
@@ -60,7 +68,7 @@ beforeEach(async () => {
     cookies[id] = (await sessionCookie(id, env)).split(";")[0];
   }
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const post = (path: string, id: string | null, body: unknown) =>
   new Request(`http://localhost:3000${path}`, { method: "POST", headers: { ...(id ? { cookie: cookies[id] } : {}), "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -74,6 +82,65 @@ async function doLook(id = "u_look_a"): Promise<string> {
 }
 
 describe("POST /api/look", () => {
+  const reader = "u_look_a";
+  const scan = async (n: number) => {
+    const image = "data:image/png;base64," + Buffer.concat([PNG, Buffer.from([n])]).toString("base64");
+    return events(await look(post("/api/look", reader, { ...lookBody, image, hint: "kiosk", sample: true })));
+  };
+  const usage = async () => (await bill(new Request("http://localhost:3000/api/billing/status", {
+    headers: { cookie: cookies[reader] },
+  }))).json();
+
+  it("delivers the last free letter once under contention and keeps transport retries free for five minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await env.DB.prepare("UPDATE users SET letters_used=2 WHERE id=?").bind(reader).run();
+      const reads = await Promise.all([scan(1), scan(2)]);
+      const won = reads.findIndex((r) => r.some((e) => e.type === "read"));
+      expect(won).toBeGreaterThanOrEqual(0);
+      expect(reads[1 - won].at(-1)).toMatchObject({ type: "error", code: "payment_required" });
+      expect(reads[1 - won].some((e) => e.type === "read")).toBe(false);
+      expect((await env.BLOBS.list!({ prefix: `looks/${reader}/` })).objects).toHaveLength(2);
+      expect((await scan(won + 1)).at(-1)).toEqual({ type: "stage", stage: "done" });
+      expect(await usage()).toMatchObject({ lettersUsed: 3, lettersLeft: 0 });
+      vi.setSystemTime(new Date(Date.now() + 300_001));
+      expect((await scan(won + 1)).at(-1)).toMatchObject({ type: "error", code: "payment_required" });
+      state.kind = "mos_screen";
+      expect((await scan(3)).at(-1)).toEqual({ type: "stage", stage: "done" });
+      expect(await usage()).toMatchObject({ lettersUsed: 3 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a readable decision, and skips unreadable, failed, non-letter and sample-case reads", async () => {
+    state.readable = false;
+    await scan(1);
+    state.readable = true;
+    state.kind = "upo";
+    await scan(2);
+    state.kind = "decision";
+    vi.spyOn(env.BLOBS, "put").mockRejectedValueOnce(new Error("R2 unavailable"));
+    expect((await scan(3)).at(-1)).toMatchObject({ type: "error" });
+    expect(await usage()).toMatchObject({ lettersUsed: 0 });
+    await scan(3);
+    await env.DB.prepare("UPDATE users SET active_case='sample' WHERE id=?").bind(reader).run();
+    await scan(4);
+    expect(await usage()).toMatchObject({ lettersUsed: 1 });
+  });
+
+  it("shares the counter across readers and allows paid accounts past the free limit", async () => {
+    await env.DB.prepare("UPDATE users SET letters_used=2 WHERE id=?").bind(reader).run();
+    await doLook(reader);
+    const readPage = (page: string) => legacyRead(post("/api/letters/read", reader, { pages: [page], language: "en" }));
+    expect((await readPage(validImage)).status).toBe(200);
+    const different = "data:image/png;base64," + Buffer.concat([PNG, Buffer.from([17])]).toString("base64");
+    expect((await readPage(different)).status).toBe(402);
+    await env.DB.prepare("UPDATE users SET plan_kind='case_pass' WHERE id=?").bind(reader).run();
+    expect((await readPage(different)).status).toBe(200);
+    expect(await usage()).toMatchObject({ plan: "one_case", lettersUsed: 4, lettersLeft: null });
+  });
+
   it("rejects a missing session and invalid bodies with normal JSON errors", async () => {
     const noAuth = await look(post("/api/look", null, lookBody));
     expect(noAuth.status).toBe(401);

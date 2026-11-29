@@ -78,6 +78,9 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
   let computed: (CitedDeadline & { warnings: string[] }) | null = null;
   const office = facts.office || (isLetter ? read.items.find((i) => i.role === "office")?.text : undefined);
   const family = issuingFamily(read.authorityFamily, office, letter?.legalBasis);
+  if (family !== "tax" && req.delivery?.kind === "electronic_unopened" && req.delivery.channel === "e_urzad_skarbowy") {
+    throw new ApiError(400, "Unopened e-Urząd Skarbowy delivery applies only to tax letters.", "invalid_delivery");
+  }
   const prior = family === "tax" && !req.delivery
     ? (await c.snapshot()).documents.find((d) => d.id === `doc_${rec.lookId}`) : null;
   const delivery = req.delivery ?? prior?.taxEvidence?.deadline.delivery ?? undefined;
@@ -158,7 +161,8 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const at = warsawToUtc(appt.date, appt.time ?? "09:00");
     const [name, ...rest] = (appt.place ?? "Place as given in the letter").split(",");
     const input = { authorityFamily: family, title: clip(appt.purpose ?? read.title, 200), at, location: { name: clip(name, 160) || "Office", address: clip(rest.join(",").trim(), 300) }, purpose: clip(caseNumber ? `${read.title} (${caseNumber})${appt.time ? "" : ". Time not stated in the letter."}` : read.title, 500) };
-    await upsert(c, "appointments", id, input, input);
+    // The summons supplies up to twelve tasks. Only seed the links on creation: a later visit plan may add more.
+    await upsert(c, "appointments", id, { ...input, prepTaskIds: result.taskIds }, input);
     result.appointmentId = id;
   }
 

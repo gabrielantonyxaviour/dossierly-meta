@@ -65,14 +65,14 @@ describe("delivery evidence", () => {
   it("uses distinct electronic presumptions, defaulting to earlier e-US", () => {
     for (const channel of [undefined, "e_urzad_skarbowy", "e_doreczenia"] as const) {
       const ade = channel === "e_doreczenia";
-      expect(run({ kind: "electronic_unopened", sentDate: "2026-11-02", channel }))
+      expect(run({ kind: "electronic_unopened", arrivalDate: "2026-11-02", channel }))
         .toMatchObject({ deliveryDate: ade ? "2026-11-17" : "2026-11-16",
           dueDate: ade ? "2026-12-01" : "2026-11-30" });
     }
   });
   it("does not shift electronic presumed delivery on holidays", () => {
-    expect(run({ kind: "electronic_unopened", sentDate: "2026-12-10" }).deliveryDate).toBe("2026-12-24");
-    expect(run({ kind: "electronic_unopened", sentDate: "2026-12-09", channel: "e_doreczenia" })
+    expect(run({ kind: "electronic_unopened", arrivalDate: "2026-12-10" }).deliveryDate).toBe("2026-12-24");
+    expect(run({ kind: "electronic_unopened", arrivalDate: "2026-12-09", channel: "e_doreczenia" })
       .deliveryDate).toBe("2026-12-24");
   });
 });

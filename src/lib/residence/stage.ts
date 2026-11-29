@@ -1,4 +1,4 @@
-import { warsawDate, warsawToday } from "@/lib/case/next-step";
+import { warsawDate, warsawToday } from "@/lib/case/warsaw";
 import { RESIDENCE_STAGES, type CaseSnapshot, type Profile, type ResidenceStage } from "@/lib/case/types";
 
 /*
@@ -45,16 +45,17 @@ export function openLetterDeadline(c: CaseSnapshot) {
     .filter((d) => {
       if (d.status !== "open" || d.engine === "ordynacja" || !d.triggeredBy) return false;
       const doc = documents.get(d.triggeredBy);
-      if (!doc) return d.triggeredBy.startsWith("doc_");
-      return doc.kind === "letter" && (doc.extractedFields.authorityFamily ?? "residence") === "residence";
+      return doc?.kind === "letter" && !doc.extractedFields.draft
+        && (doc.extractedFields.authorityFamily ?? "residence") === "residence";
     })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
 }
 
 /** The nearest appointment today or later. */
-export function nextAppointment(c: CaseSnapshot, now = new Date()) {
+export function nextAppointment(c: Pick<CaseSnapshot, "appointments">, now = new Date()) {
   const today = warsawToday(now);
-  return [...c.appointments].filter((a) => (a.authorityFamily ?? "residence") === "residence" && warsawDate(a.at) >= today).sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
+  return c.appointments.filter((a) => (a.authorityFamily ?? "residence") === "residence" && warsawDate(a.at) >= today)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
 }
 
 /** The stage the case is in now. */

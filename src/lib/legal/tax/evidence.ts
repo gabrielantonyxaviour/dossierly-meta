@@ -2,11 +2,18 @@ import { z } from "zod";
 import type { CaseDocument } from "../../case/types";
 import { taxDateSchema, taxDeliverySchema } from "./types";
 
+// Rows saved before the unified Look contract called the inbox arrival date "sentDate".
+export const storedDeliverySchema = z.preprocess((raw) => {
+  if (raw && typeof raw === "object" && "kind" in raw && raw.kind === "electronic_unopened"
+    && !("arrivalDate" in raw) && "sentDate" in raw) return { ...raw, arrivalDate: raw.sentDate };
+  return raw;
+}, taxDeliverySchema);
+
 /** Inputs from the original letter/receipt. A saved due date is never substituted for evidence. */
 export const taxDeadlineEvidenceSchema = z.object({
   period: z.object({ amount: z.number().int().min(1).max(1000), unit: z.enum(["days", "weeks", "months"]) }).nullable(),
   from: z.enum(["delivery", "letter_date"]).nullable(),
-  quote: z.string().max(1000), fixedDate: taxDateSchema.nullable(), delivery: taxDeliverySchema.nullable(),
+  quote: z.string().max(1000), fixedDate: taxDateSchema.nullable(), delivery: storedDeliverySchema.nullable(),
 });
 
 export const taxLetterEvidenceSchema = z.object({

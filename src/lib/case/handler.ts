@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 import { CaseError, type CaseStore } from "./store";
 import { collectionSchema } from "./types";
+import { ResidenceActionError, residenceActionSchema } from "../residence/actions";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const err = (status: number, error: string, code: string) => json({ error, code }, status);
@@ -23,6 +24,9 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
       }
     };
     if (m === "GET" && head === "snapshot") return json(store.snapshot());
+    if (m === "POST" && head === "residence" && !id) {
+      return json(store.applyResidenceAction(residenceActionSchema.parse(await body())));
+    }
     if (m === "PATCH" && head === "profile") return json(store.patchProfile(await body()));
     if (m === "PATCH" && head === "facts") return json(store.patchFacts(await body()));
     const kind = collectionSchema.safeParse(head);
@@ -40,6 +44,7 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
     }
     return err(405, "Method not allowed", "method_not_allowed");
   } catch (e) {
+    if (e instanceof ResidenceActionError) return err(400, e.message, e.code);
     if (e instanceof CaseError) return err(e.status, e.message, e.code);
     if (e instanceof ZodError) return err(400, "Invalid request", "invalid_request");
     return err(500, "Something went wrong on our side", "internal");

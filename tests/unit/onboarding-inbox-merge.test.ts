@@ -12,7 +12,11 @@ const base = { relevant: true, category: "other", sender: "", summary: "", facts
 
 const summons = read(msg("m1summons", "Wezwanie do uzupełnienia braków formalnych wniosku"), {
   ...base, category: "summons",
-  deadline: { title: "Reply to the summons", days: 14, from: "delivery", letterDate: "2026-10-22", statedDate: null, quote: "w terminie 14 dni od dnia doręczenia", consequence: "Left unexamined" },
+  deadline: {
+    title: "Reply to the summons", days: 14, from: "delivery", letterDate: "2026-10-22", statedDate: null,
+    quote: "w terminie 14 dni od dnia doręczenia", consequence: "Left unexamined",
+    legalBasis: "art. 64 § 2 Kodeksu postępowania administracyjnego",
+  },
   documents: [
     { title: "Lease", kind: "rental_agreement", status: "requested", attachment: null },
     { title: "Health insurance for the whole stay", kind: "health_insurance", status: "requested", attachment: null },
@@ -61,6 +65,19 @@ describe("inbox findings across emails", () => {
     expect(legalBasisLabel("art. 64 §2 k.p.a.")).toBe("KPA art. 64 § 2");
     expect(legalBasisLabel("art. 108 ust. 1 ustawy o cudzoziemcach")).toBe("art. 108 ust. 1 ustawy o cudzoziemcach");
     expect(legalBasisLabel(null)).toBeNull();
+  });
+
+  it("reports the counting rule alone when an evidence request has no legible legal basis", () => {
+    const deadline = {
+      title: "Provide health insurance", days: 14, from: "delivery", legalBasis: null,
+      quote: "w terminie 14 dni od dnia doręczenia niniejszego wezwania",
+    };
+    const findings = read(msg("ubezpieczenie", "Wezwanie do przedłożenia dokumentu"), {
+      ...base, category: "summons", deadline, documents: [],
+    });
+    expect(findings.find((f) => f.kind === "deadline")).toMatchObject({
+      dueDate: "2026-11-18", rule: "14 days from delivery (KPA art. 57)",
+    });
   });
 
   it("never attaches a file to a document the office only asked for", () => {

@@ -32,7 +32,7 @@ beforeEach(async () => {
   const c = caseClient(mock.userId);
   await c.patchFacts({ office: fact(residence.office), caseNumber: fact(residence.caseNumber) });
   await c.patchProfile({ residenceStage: "waiting" });
-  const read = toLookRead({ kind: "letter", title: "Request for supporting documents", authorityFamily: "tax",
+  const read = toLookRead({ kind: "letter", readable: true, title: "Request for supporting documents", authorityFamily: "tax",
     letterType: "tax_documents", facts: { office, caseNumber: taxRef, filedAt: "2026-11-03" },
     letter: { dateOnLetter: "2026-11-10", asks: ["Certified translation"], legalBasis: null,
       deadlineRule: { amount: 14, unit: "days", from: "delivery", quote: "w terminie 14 dni" },

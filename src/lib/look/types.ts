@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AuthorityFamily } from "../legal/authority";
-import { electronicChannelSchema, taxDateSchema } from "../legal/tax/types";
+import { taxDeliverySchema } from "../legal/tax/types";
 
 /*
  * Contract between the Look UI and /api/look. One look = one image the user showed us.
@@ -111,13 +111,7 @@ export const commitRequestSchema = z.object({
       z.object({ kind: z.literal("delivered"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("notice"), firstNoticeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("electronic"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
-      z.object({ kind: z.literal("signed"), date: taxDateSchema }),
-      z.object({ kind: z.literal("picked_up"), date: taxDateSchema }),
-      z.object({ kind: z.literal("not_collected"), firstNoticeDate: taxDateSchema }),
-      z.object({ kind: z.literal("electronic_opened"), date: taxDateSchema,
-        channel: electronicChannelSchema.optional() }),
-      z.object({ kind: z.literal("electronic_unopened"), sentDate: taxDateSchema,
-        channel: electronicChannelSchema.optional() }),
+      ...taxDeliverySchema.options,
     ])
     .optional(),
   /** User corrections to facts we read (fact key -> corrected value). */

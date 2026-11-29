@@ -24,7 +24,7 @@ export function taxDeliveryRequest(s: TaxDeliveryState): NonNullable<CommitReque
   if (s.route === "awizo") return s.done ? { kind: "picked_up", date: s.date } : { kind: "not_collected", firstNoticeDate: s.date };
   return s.done
     ? { kind: "electronic_opened", date: s.date, channel: s.inbox }
-    : { kind: "electronic_unopened", sentDate: s.date, channel: s.inbox };
+    : { kind: "electronic_unopened", arrivalDate: s.date, channel: s.inbox };
 }
 
 export function TaxDeliveryForm({ value, onChange }: { value: TaxDeliveryState; onChange(v: TaxDeliveryState): void }) {

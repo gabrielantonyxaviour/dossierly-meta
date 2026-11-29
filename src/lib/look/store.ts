@@ -65,8 +65,17 @@ export async function saveLook(env: Env, args: { userId: string; req: LookReques
     read,
   };
   await env.BLOBS.put(imageKey, args.bytes);
-  await env.BLOBS.put(key, JSON.stringify(record));
+  try {
+    await env.BLOBS.put(key, JSON.stringify(record));
+  } catch (error) {
+    await env.BLOBS.delete(imageKey);
+    throw error;
+  }
   return record;
+}
+
+export async function deleteLook(env: Env, record: LookRecord): Promise<void> {
+  await env.BLOBS.delete([record.imageKey, jsonKey(record.userId, record.lookId)]);
 }
 
 /** Rewrites the JSON record only (the image is already stored). */

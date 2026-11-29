@@ -4,6 +4,7 @@ import { handleCaseRequest } from "./handler";
 import { memorySql } from "./memory-sql";
 import { CaseStore } from "./store";
 import type { Collection, CaseItemMap, CaseSnapshot, Facts, Profile } from "./types";
+import type { ResidenceAction } from "../residence/actions";
 
 export class CaseClientError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -36,6 +37,7 @@ export async function deleteCaseData(env: Env, userId: string): Promise<void> {
 
 export interface CaseClient {
   snapshot(): Promise<CaseSnapshot>;
+  applyResidenceAction(action: ResidenceAction): Promise<CaseSnapshot>;
   patchProfile(patch: unknown): Promise<Profile>;
   patchFacts(patch: unknown): Promise<Facts>;
   list<K extends Collection>(kind: K): Promise<CaseItemMap[K][]>;
@@ -56,6 +58,7 @@ export function caseClient(userId: string): CaseClient {
   };
   return {
     snapshot: () => call("snapshot"),
+    applyResidenceAction: (action) => call("residence", "POST", action),
     patchProfile: (p) => call("profile", "PATCH", p),
     patchFacts: (p) => call("facts", "PATCH", p),
     list: (k) => call(k),

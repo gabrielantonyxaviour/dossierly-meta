@@ -60,9 +60,9 @@ describe("Look commit chooses and persists the authority's calculation", () => {
   it("supports awizo and both unopened electronic channels via the commit contract", async () => {
     const a = await commit({ kind: "notice", firstNoticeDate: "2026-11-07" });
     expect(a.deadline).toMatchObject({ startDate: "2026-11-21", dueDate: "2026-12-07" });
-    const b = await commit({ kind: "electronic_unopened", sentDate: "2026-11-02" });
+    const b = await commit({ kind: "electronic_unopened", arrivalDate: "2026-11-02" });
     expect(b.deadline).toMatchObject({ startDate: "2026-11-16", dueDate: "2026-11-30" });
-    const c = await commit({ kind: "electronic_unopened", sentDate: "2026-11-02", channel: "e_doreczenia" });
+    const c = await commit({ kind: "electronic_unopened", arrivalDate: "2026-11-02", channel: "e_doreczenia" });
     expect(c.deadline).toMatchObject({ startDate: "2026-11-17", dueDate: "2026-12-01" });
     expect(state.items.size).toBe(4); // same document, deadline, task and event updated by each commit
   });

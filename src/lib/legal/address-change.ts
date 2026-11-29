@@ -5,6 +5,7 @@
  */
 import type { CaseSnapshot } from "../case/types";
 import { articleLabel, quote } from "./articles";
+import { VOIVODESHIP_INFO, voivodeshipOfCity } from "../residence/model";
 
 type Stub = { fetch(input: string | Request, init?: RequestInit): Promise<Response> };
 export type AddressChangeEnv = { CASE_DO?: { idFromName(name: string): unknown; get(id: unknown): Stub } } & Record<string, unknown>;
@@ -65,13 +66,15 @@ export function buildAddressChange(input: Omit<AddressChangeInput, "userId">): O
   const filedPl = filed && DATE.test(filed) ? ` (wniosek z dnia ${plDate(filed)})` : "";
   const purpose = PURPOSE[snapshot.profile.permitType ?? ""] ?? "o udzielenie zezwolenia na pobyt";
   const hasLease = snapshot.documents.some((d) => d.kind === "rental_agreement" && d.status === "have");
-  const city = snapshot.profile.city?.trim() || "Warszawa";
+  const region = snapshot.profile.voivodeship ?? voivodeshipOfCity(snapshot.profile.city);
+  const office = snapshot.facts.office?.value ?? (region ? VOIVODESHIP_INFO[region].office : "[nazwa urzędu]");
+  const city = snapshot.profile.city?.trim() || (region ? VOIVODESHIP_INFO[region].seat : "[miejscowość]");
   const cityPl = /^warsaw$/i.test(city) ? "Warszawa" : city;
 
   const textPl = [
     `${cityPl}, dnia ${plDate(today)}`,
     [name, newAddress].filter(Boolean).join("\n"),
-    "Wojewoda Mazowiecki\nMazowiecki Urząd Wojewódzki w Warszawie\nWydział Spraw Cudzoziemców",
+    office,
     `Znak sprawy: ${caseNumber.trim()}`,
     "ZAWIADOMIENIE O ZMIANIE ADRESU",
     `Na podstawie art. 41 § 1 Kodeksu postępowania administracyjnego zawiadamiam o zmianie mojego adresu w toku postępowania w sprawie ${purpose}${filedPl}.`,

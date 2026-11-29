@@ -40,10 +40,10 @@ describe("authority routing", () => {
     expect(authorityForLetter(undefined)).toBe("residence");
     expect(authorityForLetter("other", "Urząd Miasta")).toBe("other");
     expect(computeAuthorityDeadline("residence", { ...input,
-      start: { kind: "electronic_unopened", sentDate: "2026-11-02" } })).toBeNull();
+      start: { kind: "electronic_unopened", arrivalDate: "2026-11-02", channel: "e_urzad_skarbowy" } })).toBeNull();
   });
   it("normalises tax photo reads with a type, fixed date and family", () => {
-    const raw = RawRead.parse({ kind: "letter", authorityFamily: "tax", letterType: "tax_return_correction",
+    const raw = RawRead.parse({ kind: "letter", readable: true, authorityFamily: "tax", letterType: "tax_return_correction",
       facts: { office: "Urząd Skarbowy" }, letter: { deadlineRule: { fixedDate: "2026-12-05" } } });
     const r = toLookRead(raw, []);
     expect(r).toMatchObject({ authorityFamily: "tax", letterType: "tax_return_correction",
@@ -93,7 +93,7 @@ describe("forwarded tax mail (the inbound worker's actual finding builder)", () 
     expect(buildFindings(msg, extract("tax", null), "en").findings.some((f) => f.kind === "deadline")).toBe(false);
   });
   it("counts electronic presumptions, week/month periods and preserves fixed printed dates", () => {
-    const x = extract("tax", { kind: "electronic_unopened", sentDate: "2026-11-02", channel: "e_doreczenia" });
+    const x = extract("tax", { kind: "electronic_unopened", arrivalDate: "2026-11-02", channel: "e_doreczenia" });
     expect(buildFindings(msg, x, "en").findings.find((f) => f.kind === "deadline"))
       .toMatchObject({ dueDate: "2026-12-01" });
     for (const unit of ["weeks", "months"] as const) {

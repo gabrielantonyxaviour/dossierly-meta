@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TAX_SOURCE_URL } from "../legal/tax/articles";
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
+import { warsawDate } from "../case/warsaw";
 import { ApiError } from "../server/http";
 import { calendars, createEvent } from "../server/connections/calendar";
 import { importGmail } from "../server/connections/mail";
@@ -41,7 +42,9 @@ export async function calendarKey(userId: string, findingId: string): Promise<st
 const lines = (...xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join("\n");
 const dayBefore = (date: string) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 2); return d.toISOString().slice(0, 10); };
 
-export async function commitFindings(env: ConnectionsEnv, ids: { userId: string; accountId: string }, input: z.infer<typeof commitSchema>) {
+export async function commitFindings(
+  env: ConnectionsEnv, ids: Ids, input: z.infer<typeof commitSchema>, watcherLetterId?: string,
+) {
   const c = caseClient(ids.userId);
   if (input.calendarOnly) {
     const dated = input.findings.filter((f) => f.kind === "deadline" || f.kind === "appointment");
@@ -51,6 +54,7 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
   }
   const findings = isolateLetterFacts(input.findings);
   const snap = await c.snapshot();
+  const sourceId = (f: Finding) => watcherLetterId ?? letterIdFor(f.source.messageId);
   const profile = snap.profile;
   const held = new Set(snap.documents.filter((d) => d.status === "have").map((d) => d.id));
   const calls = profile.phone.callsEnabled && profile.phone.verified;
@@ -61,7 +65,7 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
   // Tasks first so appointments can point at them.
   for (const f of findings) {
     if (f.kind === "fact" && (f.source.authorityFamily ?? "residence") === "residence") facts[f.key] = { value: f.value, source: { type: "email", ref: f.source.messageId }, confirmedByUser: true };
-    if (f.kind === "task") await upsert(c, "tasks", { id: f.id, title: f.title, detail: f.detail, letterId: letterIdFor(f.source.messageId), origin: "email", dueDeadlineId: null, status: "open" });
+    if (f.kind === "task") await upsert(c, "tasks", { id: f.id, title: f.title, detail: f.detail, letterId: sourceId(f), origin: "email", dueDeadlineId: null, status: "open" });
     if (f.kind !== "document") note(f);
   }
   for (const merged of mergeDocuments(findings)) {
@@ -74,15 +78,16 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
     await upsert(c, "documents", { id: f.id, kind: f.docKind, title: f.title, status: f.status, source: "email", extractedFields, ...(f.taxEvidence ? { taxEvidence: f.taxEvidence } : {}), ...(fileKey ? { fileKey } : {}) });
     note(f);
     // Asked for and not found anywhere in the inbox: a task to get it, due with the summons.
-    if (f.status === "missing") await upsert(c, "tasks", { id: `get_${f.id.slice(4)}`.slice(0, 64), title: `Get: ${f.title}`.slice(0, 200), detail: `The office asked for this in “${f.source.subject.slice(0, 160)}” and I could not find it in your email.`, origin: "email", letterId: letterIdFor(f.source.messageId), dueDeadlineId: deadlineFor.get(f.source.messageId) ?? null, status: "open" });
+    if (f.status === "missing") await upsert(c, "tasks", { id: `get_${f.id.slice(4)}`.slice(0, 64), title: `Get: ${f.title}`.slice(0, 200), detail: `The office asked for this in “${f.source.subject.slice(0, 160)}” and I could not find it in your email.`, origin: "email", letterId: sourceId(f), dueDeadlineId: deadlineFor.get(f.source.messageId) ?? null, status: "open" });
   }
   for (const f of findings) {
     if (f.kind === "deadline") {
-      const asked = f.source.subject.slice(0, 160);
-      const asks = mergeDocuments(findings).filter((x) => x.fields?.requestedBy === asked || (x.source.messageId === f.source.messageId && x.status !== "have")).map((x) => x.title);
-      const id = letterIdFor(f.source.messageId);
-      const letterId = findings.some((item) => item.kind === "document" && item.id === id)
-        ? id : await saveLetter(env, ids, c, f, asks);
+      const letterId = sourceId(f);
+      if (!findings.some((item) => item.kind === "document" && item.id === letterId)) {
+        const asks = findings.flatMap((item) => item.kind === "document" && item.status !== "have"
+          && item.source.messageId === f.source.messageId ? [item.title] : []);
+        await saveLetter(env, ids, c, f, asks, letterId);
+      }
       note({ ...f, id: letterId });
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
       const legalRefUrl = f.source.authorityFamily === "tax" ? TAX_SOURCE_URL
@@ -94,7 +99,7 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
     if (f.kind === "appointment") {
       let prep: string[] = [];
       if (f.bring.length) {
-        const task = await upsert(c, "tasks", { id: `prp_${f.id.slice(4)}`.slice(0, 64), title: `Prepare for ${f.title}`.slice(0, 200), detail: `Bring: ${f.bring.join("; ")}`.slice(0, 2000), letterId: letterIdFor(f.source.messageId), origin: "email", dueDeadlineId: null, status: "open" });
+        const task = await upsert(c, "tasks", { id: `prp_${f.id.slice(4)}`.slice(0, 64), title: `Prepare for ${f.title}`.slice(0, 200), detail: `Bring: ${f.bring.join("; ")}`.slice(0, 2000), letterId: sourceId(f), origin: "email", dueDeadlineId: null, status: "open" });
         prep = [task.id];
       }
       await upsert(c, "appointments", { id: f.id, authorityFamily: f.source.authorityFamily, title: f.title, at: warsawIso(f.date, f.time ?? "09:00"), location: { name: f.place || "Office", address: f.address }, purpose: f.purpose, prepTaskIds: prep });
@@ -169,23 +174,23 @@ export function sourceFields(source: Finding["source"]): Record<string, string> 
   return { authorityFamily: source.authorityFamily ?? "residence", letterType: source.letterType ?? "other",
     ...(source.office ? { office: source.office } : {}), ...(source.caseNumber ? { caseNumber: source.caseNumber } : {}),
     ...(source.dateOnLetter ? { dateOnLetter: source.dateOnLetter } : {}), ...(source.summary ? { summary: source.summary } : {}),
-    received: source.receivedAt.slice(0, 10), sender: source.from,
+    received: warsawDate(source.receivedAt), sender: source.from,
   };
 }
 const SUMMONS = /wezwani|summons|braków|brakow|art\. ?64/i;
 
 /** The official letter behind a deadline, saved as a case document with its file; the deadline points at it. */
-async function saveLetter(env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[]): Promise<string> {
-  const id = letterIdFor(d.source.messageId);
+async function saveLetter(
+  env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[], id: string,
+) {
   const summons = d.source.authorityFamily !== "tax" && SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
   const fileKey = await storeFile(env, ids, d.source.messageId, id, letterFile);
   const extractedFields: Record<string, string> = {
-    fromEmail: d.source.subject.slice(0, 200),
+    fromEmail: d.source.subject.slice(0, 200), deadlineQuote: d.quote,
     ...(asks.length ? { asks: asks.join("; ").slice(0, 1000) } : {}),
     ...sourceFields(d.source),
   };
   await upsert(c, "documents", { id, kind: "letter", title: summons ? "Summons to complete the application" : `Letter: ${d.title}`.slice(0, 200), status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
-  return id;
 }
 
 async function addToCalendar(env: ConnectionsEnv, ids: { userId: string; accountId: string }, findings: Finding[]): Promise<CalendarResult[]> {
