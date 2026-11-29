@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/lib/i18n/client";
 import { useActivePerson } from "../people/usePeople";
-import { assistantApi, runTurn, type Final, type Message, type OriginPage } from "./api";
+import { assistantApi, runTurn, type Final, type Message, type OriginPage, type TurnInput } from "./api";
 import { mila, type PageContext } from "./store";
 
 export type Pending = { text: string; stage: { key: string; params?: Record<string, string> } | null };
 export type Failure = { code: string; text: string };
+export type TurnExtra = Pick<TurnInput, "route_choice" | "walkthrough">;
 
 /* A turn that outlived the section that sent it (the sheet closed mid-answer): the next open reads the chat after it saves. */
 let settling: Promise<unknown> | null = null;
@@ -70,7 +71,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
 
   const loading = !!threadId && shownId !== threadId && !missing && failure?.code !== "load";
 
-  const send = useCallback(async (text: string, page: PageContext | null) => {
+  const send = useCallback(async (text: string, page: PageContext | null, extra: TurnExtra = {}) => {
     const clean = text.trim();
     if (!clean || pending) return;
     const mine = gen.current;
@@ -80,7 +81,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
     setPending({ text: clean, stage: null });
     const run = runTurn({
       thread_id: missing ? undefined : threadId ?? undefined, text: clean, origin, mode: "chat", locale,
-      page_context: page ?? undefined,
+      page_context: page ?? undefined, ...extra,
     }, { stage: (k, params) => { if (gen.current === mine) setPending({ text: clean, stage: { key: k, params } }); } },
     ctl.signal);
     const done = run.then(() => null, () => null);

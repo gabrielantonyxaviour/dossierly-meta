@@ -202,3 +202,20 @@ button.sh-side-link { border: 0; background: transparent; font: inherit; width: 
   .as-sheet, .as-sheet--dock { animation: none; transition: none; }
   .as-working span { animation: none; }
 }
+
+/* S2 blocks: a counted-but-not-saved deadline, and a finished walkthrough */
+.as-preview { display: grid; gap: 6px; padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; }
+.as-preview-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.as-preview-tag { font-size: var(--t-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--warn);
+  padding: 2px 8px; border-radius: var(--pill); background: var(--warn-soft); }
+.as-preview-head small { font-size: var(--t-xs); color: var(--ink-3); }
+.as-preview-due { font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
+.as-preview-rule { font-size: var(--t-sm); color: var(--ink-2); }
+.as-preview-rule a { color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; }
+.as-preview-steps { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: var(--t-sm); color: var(--ink-2); }
+.as-preview-note { margin: 4px 0 0; font-size: var(--t-xs); color: var(--ink-3); }
+.as-walked { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; }
+.as-walked svg:first-child { color: var(--ok); }
+.as-walked span { flex: 1; }
+.as-walked svg:last-child { transform: rotate(-90deg); color: var(--ink-3); }
+.as-next button.is-route { background: var(--agent-soft); color: var(--agent-ink); font-weight: 600; }

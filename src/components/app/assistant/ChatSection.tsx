@@ -22,7 +22,12 @@ const FAILURE_KEY: Record<string, string> = {
 };
 const FINAL = new Set(["daily_limit", "not_in_case", "chat_full", "chat_limit"]);
 
-function Bot({ m, onAsk }: { m: Message; onAsk: (q: string) => void }) {
+type Chip = NonNullable<Message["suggestions"]>[number];
+/** A chip's action: a route chip sends its label with the choice; a walkthrough chip starts the run with no turn. */
+export const startWalk = (id: string, documentId?: string) =>
+  window.dispatchEvent(new CustomEvent("dossierly:mila-walk", { detail: { id, document_id: documentId } }));
+
+function Bot({ m, onAsk }: { m: Message; onAsk: (q: string, chip?: Chip) => void }) {
   const t = useT("assistant");
   return (
     <div className="as-bot">
@@ -38,7 +43,9 @@ function Bot({ m, onAsk }: { m: Message; onAsk: (q: string) => void }) {
         {m.suggestions?.length ? (
           <div className="as-next">{m.suggestions.map((s) => {
             const text = t(s.key.replace(/^assistant\./, ""));
-            return text.startsWith("suggest.") ? null : <button key={s.key} type="button" onClick={() => onAsk(text)}>{text}</button>;
+            if (text.startsWith("suggest.")) return null;
+            const route = s.action?.type === "route";
+            return <button key={s.key} type="button" className={route ? "is-route" : undefined} onClick={() => onAsk(text, s)}>{text}</button>;
           })}</div>
         ) : null}
       </div>
@@ -105,7 +112,12 @@ export function ChatSection({ origin, empty, booting = false }: {
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [chat.messages, chat.pending, chat.failure]);
 
   const context = eye && withPage && origin === "sheet" ? page : null;
-  const ask = (text: string) => { setDraft(""); void chat.send(text, context); };
+  const ask = (text: string, chip?: Chip) => {
+    const a = chip?.action;
+    if (a?.type === "walkthrough") { startWalk(a.id, a.document_id); return; }
+    setDraft("");
+    void chat.send(text, context, a?.type === "route" ? { route_choice: { walkthrough: a.walkthrough, route: a.route } } : {});
+  };
   const asked = new Set(chat.messages.filter((m) => m.role === "user").map((m) => m.text));
   const opening = booting || chat.loading || chat.failure?.code === "load";
   const fresh = !opening && !chat.missing && chat.messages.length === 0 && !chat.pending;

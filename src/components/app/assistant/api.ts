@@ -43,6 +43,8 @@ export const assistantApi = {
 export type TurnInput = {
   thread_id?: string; text: string; page_context?: PageContext & { targets?: string[]; rows?: string[] };
   origin: "page" | "sheet"; mode: "chat"; locale: string;
+  route_choice?: { walkthrough: string; route: "tell" | "fill" | "show" };
+  walkthrough?: { id: string; step: string };
 };
 
 /** One turn over SSE: stage keys while Mila works, then exactly one final or one error. */
