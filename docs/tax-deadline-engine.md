@@ -36,14 +36,21 @@ channel. Tax defaults to e-US. Older stored tax evidence with `sentDate` is read
 Forwarded mail goes through `onboarding/extract.ts` and `buildFindings`, the same path used by inbound mail.
 The forwarding timestamp is not treated as tax delivery. Without original delivery evidence, a period from
 delivery creates a task to confirm the deadline details rather than a guessed deadline. A printed fixed date
-or period from a known letter date can be calculated independently. Residence mail behavior is unchanged.
+or period from a known letter date can be calculated independently. Forwarded residence letters also retain their printed rule for later service confirmation.
 Existing `runModel` calls and the content-origin/provider gate remain the only model path.
 
 ## Case UI contract
 
-The endpoints use the authenticated case. Both accept the ID of an incoming letter. An unknown ID,
+The endpoints use the authenticated case. They accept the ID of an incoming letter. An unknown ID,
 a draft ID or another user's document returns HTTP 404 with `{ error, code: "letter_not_found" }`.
-Invalid input returns HTTP 400 with `{ error, code: "invalid_request" }`.
+The draft and adviser-pack routes return HTTP 400 with `{ error, code: "invalid_request" }` for invalid input.
+
+`POST /api/letters/delivery` accepts `{ documentId, delivery }`. Delivery uses the Look commit union, including
+`delivered` and `electronic` with `date`, `notice` with `firstNoticeDate`, and the five receipt variants below.
+The successful response is `{ deadline: { id, dueDate, startDate, steps, rule, citations } }`.
+The case writes the receipt, linked deadline and completion of that letter’s delivery-confirmation task together.
+Corrections reuse the deadline ID. Invalid input returns HTTP 400 with code `invalid_delivery`.
+An absent or unusable rule returns HTTP 400 with code `no_deadline_rule`.
 
 `POST /api/letters/draft` takes a JSON body `{ documentId: string }`. The tax success response is
 
@@ -56,8 +63,7 @@ type TaxDraft = {
 }
 ```
 
-The Polish reply uses the issuing office and reference on the letter. It lists requested enclosures
-confirmed as held and uses placeholders for missing facts. Sending instructions are in English.
+The Polish reply uses the issuing office and reference on the letter. It numbers the office’s requests using their stored Polish wording when available and uses placeholders for missing facts. Sending instructions are in English.
 Residence drafts retain their existing response and use the existing gated model call.
 
 `GET /api/letters/adviser-pack?documentId=...` returns HTTP 400 with `{ error, code: "not_tax_letter" }`
@@ -115,8 +121,9 @@ The selected letter comes first. Older letters without original inputs retain th
 
 Incoming snapshot letters expose `extractedFields.authorityFamily` (`"residence" | "tax" | "other"`),
 `extractedFields.letterType` (one of the seven tax kinds or `"other"`), and, when known, `office`,
-`caseNumber` and `dateOnLetter` in the same object. New tax documents also carry
-`taxEvidence: { deadline: DeadlineEvidence, asks: string[], requestedDocumentIds: string[] }`.
+`caseNumber` and `dateOnLetter` in the same object. The legal basis is saved in `extractedFields.legalBasis`.
+Residence letters store the original counting inputs in `deadlineEvidence`. New tax documents carry
+`taxEvidence: { deadline: DeadlineEvidence, asks: string[], asksLocal?: string[], requestedDocumentIds: string[] }`.
 Deadlines carry `engine?: "kpa" | "ordynacja"`. Older rows are enriched on snapshot reads when their
 source or rule identifies the engine. Manual dates can omit it. Tasks may carry `letterId`, and
 appointments may carry `authorityFamily`. All open deadlines participate in the home next step.

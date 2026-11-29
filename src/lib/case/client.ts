@@ -1,3 +1,5 @@
+import type { LetterDelivery } from "./source-letter";
+import type { CitedDeadline } from "../look/types";
 import { getEnv, type Env, type DOStubLike } from "@/lib/server/env";
 import { DELETE_ALL_PATH, deleteAllFromStub, handleDeleteAll } from "@/lib/server/do-delete";
 import { handleCaseRequest } from "./handler";
@@ -37,6 +39,7 @@ export async function deleteCaseData(env: Env, userId: string): Promise<void> {
 
 export interface CaseClient {
   snapshot(): Promise<CaseSnapshot>;
+  recordLetterDelivery(input: LetterDelivery): Promise<{ deadline: CitedDeadline & { id: string } }>;
   applyResidenceAction(action: ResidenceAction): Promise<CaseSnapshot>;
   patchProfile(patch: unknown): Promise<Profile>;
   patchFacts(patch: unknown): Promise<Facts>;
@@ -58,6 +61,7 @@ export function caseClient(userId: string): CaseClient {
   };
   return {
     snapshot: () => call("snapshot"),
+    recordLetterDelivery: (input) => call("letter-delivery", "POST", input),
     applyResidenceAction: (action) => call("residence", "POST", action),
     patchProfile: (p) => call("profile", "PATCH", p),
     patchFacts: (p) => call("facts", "PATCH", p),

@@ -100,7 +100,7 @@ describe("Look commit chooses and persists the authority's calculation", () => {
     await commitFindings({} as never, { userId: "tax_test_user", accountId: "tax_test_user" },
       { findings: r.findings, summaries: [], addToCalendar: false });
     expect(state.items.get(`documents:${letterIdFor(msg.id)}`)).toMatchObject({
-      title: "Letter: Reply to the tax office", extractedFields: { authorityFamily: "tax",
+      title: "Tax office: request for documents (wezwanie do przedłożenia dokumentów)", extractedFields: { authorityFamily: "tax",
         letterType: "tax_documents" },
     });
     const deadline = [...state.items.entries()].find(([key]) => key.startsWith("deadlines:"))?.[1];

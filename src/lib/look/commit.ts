@@ -1,3 +1,4 @@
+import { deadlineRecord, receipt } from "../legal/letter-confirmation";
 /*
  * Writes a confirmed look into the case. Every id derives from the lookId, so committing twice (a retry, or a
  * corrected delivery date) updates the same rows instead of duplicating them.
@@ -124,15 +125,12 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const title = clip(caseNumber ? `${read.title} (${caseNumber})` : read.title, 200);
     const id = `doc_${rec.lookId}`;
     const rule = letter?.deadlineRule;
-    const taxEvidence = family === "tax" ? { taxEvidence: {
-      asks: letter?.asks ?? [], requestedDocumentIds: [],
-      deadline: { period: rule?.amount && rule.unit ? { amount: rule.amount, unit: rule.unit } : null,
-        from: rule?.from ?? null, fixedDate: rule?.fixedDate ?? null, quote: rule?.quote ?? "",
-        delivery: delivery?.kind === "delivered" ? { kind: "signed", date: delivery.date }
-          : delivery?.kind === "notice" ? { kind: "not_collected", firstNoticeDate: delivery.firstNoticeDate }
-          : delivery?.kind === "electronic" ? { kind: "electronic_opened", date: delivery.date } : delivery ?? null },
-    } } : {};
-    await upsert(c, "documents", id, { ...taxEvidence, kind: docKind, title, status: "have", fileKey: imageKey, pages: 1, extractedFields, source: "scan" }, { ...taxEvidence, title, extractedFields, fileKey: imageKey });
+    const evidence = { period: rule?.amount && rule.unit ? { amount: rule.amount, unit: rule.unit } : null,
+      from: rule?.from ?? null, fixedDate: rule?.fixedDate ?? null, quote: rule?.quote ?? "", delivery: receipt(delivery) };
+    const stored = family === "tax" ? { taxEvidence: {
+      asks: letter?.asks ?? [], asksLocal: letter?.asksLocal ?? [], requestedDocumentIds: [], deadline: evidence,
+    } } : letter ? { deadlineEvidence: evidence } : {};
+    await upsert(c, "documents", id, { ...stored, kind: docKind, title, status: "have", fileKey: imageKey, pages: 1, extractedFields, source: "scan" }, { ...stored, title, extractedFields, fileKey: imageKey });
     result.documentId = id;
   }
 
@@ -140,12 +138,11 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const n = letter?.asks.length ?? 0;
     const what = n === 1 ? "Send the missing document" : n > 1 ? `Send the ${n} missing documents` : "Reply to the office";
     const title = clip(caseNumber ? `${what} (${caseNumber})` : what, 200);
-    const steps = [...computed.steps, ...computed.warnings.map((w) => `Check: ${w}`)].map((s) => clip(s, 400)).slice(0, 20);
-    const computation = { steps, rule: clip(computed.rule, 200), legalRefUrl: computed.citations[0]?.url ?? null };
     const id = `ddl_${rec.lookId}`;
+    const { deadline, computation } = deadlineRecord(id, computed);
     const engine = family === "tax" ? "ordynacja" : "kpa";
     await upsert(c, "deadlines", id, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId, status: "open" }, { engine, title, dueDate: computed.dueDate, computation, triggeredBy: result.documentId });
-    result.deadline = { id, dueDate: computed.dueDate, startDate: computed.startDate, steps, rule: computed.rule, citations: computed.citations };
+    result.deadline = deadline;
   }
 
   for (const [i, ask] of (letter?.asks ?? []).entries()) {

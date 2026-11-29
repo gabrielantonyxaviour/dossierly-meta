@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { authorityFamilySchema, TAX_LETTER_KINDS } from "../legal/authority";
-import { taxLetterEvidenceSchema } from "../legal/tax/evidence";
+import { taxDeadlineEvidenceSchema, taxLetterEvidenceSchema } from "../legal/tax/evidence";
 
 /* Entities of the server-side case. No zod defaults: patch schemas must not inject values. */
 
@@ -108,6 +108,7 @@ export const documentSchema = z.object({
     letterType: z.enum([...TAX_LETTER_KINDS, "other"]).optional(),
   })),
   taxEvidence: taxLetterEvidenceSchema.optional(),
+  deadlineEvidence: taxDeadlineEvidenceSchema.optional(),
   source: z.enum(["upload", "email", "scan", "user", "agent"]),
   createdAt: iso,
 });

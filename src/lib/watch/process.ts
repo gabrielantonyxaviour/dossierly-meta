@@ -1,3 +1,4 @@
+import { incomingTitle } from "../case/letter-title";
 import { caseClient, CaseClientError } from "../case/client";
 import type { DraftLetter } from "../legal/tax/evidence";
 import type { CaseSnapshot } from "../case/types";
@@ -6,7 +7,7 @@ import { isolateLetterFacts, type Finding } from "../onboarding/findings";
 import { ApiError } from "../server/http";
 import type { ConnectionsEnv } from "../server/connections/types";
 import { claimCall, claimMessage, finishMessage, recordCall } from "./state";
-import { asksOf, deadlineOf, deadlinePatch, requestedDoc, draftDoc, eventId, isActionable, letterDoc, stableDocId, urgency, type Draft } from "./letter";
+import { asksOf, deadlineOf, deadlinePatch, draftDoc, eventId, isActionable, letterDoc, stableDocId, urgency, type Draft } from "./letter";
 import { upsert } from "./write";
 import type { Deps, WatchItem } from "./types";
 import { reviewAfterNewLetter } from "@/lib/strategist";
@@ -52,17 +53,18 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
       ...(filed?.extractedFields ?? (ownSource ? sourceFields(ownSource) : {})),
       sender: reading.sender || msg.from,
     };
-    const requested = requestedDoc(findings);
-    const fallbackTitle = requested ? `Request for ${requested.title.toLowerCase()}` : msg.subject;
-    const letter = { ...filed, title: filed?.title ?? fallbackTitle, extractedFields: fields };
+    const title = ownSource ? incomingTitle(ownSource) : msg.subject;
+    const letter = { ...filed, title, extractedFields: { ...fields, asks } };
     const out = await draftsFor(env, deps, a, msg, snap, asks, isActionable(findings), letter);
     const now = new Date(deps.now());
-    const title = out.letterTitle || fallbackTitle;
     const dl = deadlineOf(findings);
-    await upsert(c, "documents", letterDoc({
+    const document = letterDoc({
       id: letterId, title, msg, sender: reading.sender, asks,
       fields: { ...fields, ...(dl?.quote ? { deadlineQuote: dl.quote } : {}) },
-    }));
+    });
+    await upsert(c, "documents", { ...document,
+      ...(ownSource?.deadlineEvidence && !filed?.taxEvidence && !filed?.deadlineEvidence
+        ? { deadlineEvidence: ownSource.deadlineEvidence } : {}) });
     if (dl) {
       await c.patch("deadlines", dl.id, deadlinePatch(letterId, now, a.demo));
       item.deadlineId = dl.id;
