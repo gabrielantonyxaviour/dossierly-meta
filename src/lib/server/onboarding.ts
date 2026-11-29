@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { splitCaseKey } from "../people/identity";
 import { ApiError } from "./http";
 
 /**
@@ -15,7 +16,10 @@ type Row = { step: number; revision: number; completed_at: number | null };
 const empty = (): OnboardingState => ({ status: "new", step: 1, revision: 0, completedAt: null });
 
 export async function getOnboarding(env: Env, accountId: string): Promise<OnboardingState> {
-  const row = await env.DB.prepare("SELECT step,revision,completed_at FROM onboarding_progress WHERE account_id = ?").bind(accountId).first<Row>();
+  const owner = splitCaseKey(accountId);
+  const row = await env.DB.prepare(
+    "SELECT step,revision,completed_at FROM onboarding_progress WHERE account_id = ? AND person_id = ?",
+  ).bind(owner.accountId, owner.personId).first<Row>();
   if (!row) return empty();
   return {
     status: row.completed_at !== null ? "completed" : "in_progress",
@@ -27,9 +31,11 @@ export async function getOnboarding(env: Env, accountId: string): Promise<Onboar
 
 async function write(env: Env, accountId: string, step: number, completedAt: number | null): Promise<OnboardingState> {
   const now = Date.now();
-  await env.DB.prepare("INSERT OR IGNORE INTO onboarding_progress (account_id,updated_at) VALUES (?,?)").bind(accountId, now).run();
-  await env.DB.prepare("UPDATE onboarding_progress SET step=?,revision=revision+1,completed_at=?,updated_at=? WHERE account_id=?")
-    .bind(step, completedAt, now, accountId).run();
+  const owner = splitCaseKey(accountId);
+  await env.DB.prepare(`INSERT INTO onboarding_progress (account_id, person_id, step, revision, completed_at, updated_at)
+    VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(account_id, person_id) DO UPDATE SET
+    step = excluded.step, revision = revision + 1, completed_at = excluded.completed_at, updated_at = excluded.updated_at`)
+    .bind(owner.accountId, owner.personId, step, completedAt, now).run();
   return getOnboarding(env, accountId);
 }
 

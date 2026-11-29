@@ -7,7 +7,7 @@ import { errorResponse, jsonError } from "@/lib/server/http";
 import { ModelError } from "@/lib/model/types";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { boundedJson, sameOrigin } from "@/lib/server/request";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,13 +16,13 @@ export async function POST(req: Request) {
   try {
     const env = getEnv();
     sameOrigin(req, env);
-    const { userId, accountId } = await requireUser(req);
+    const { userId, accountId } = await requirePerson(req);
     const rl = await rateLimit(env, accountId, "chat", 20, 60);
     if (!rl.ok) return jsonError(429, "Too many requests. Try again shortly.", "rate_limited", { "retry-after": String(rl.retryAfterSec) });
     const body = await boundedJson(req, ChatRequestSchema, 64_000);
     const snapshot = await caseClient(userId).snapshot();
     const { system, sources } = buildSystemPrompt(snapshot, body.attachments);
-    const stream = await openChatStream(env, buildMessages(system, body), sources, req.signal);
+    const stream = await openChatStream(env, buildMessages(system, body), sources, req.signal, userId);
     return new Response(stream, {
       headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
     });

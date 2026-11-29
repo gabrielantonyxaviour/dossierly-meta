@@ -1,6 +1,6 @@
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { CaseError, type CaseStore } from "./store";
-import { collectionSchema } from "./types";
+import { collectionSchema, profileSchema } from "./types";
 import { ResidenceActionError, residenceActionSchema } from "../residence/actions";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -23,6 +23,21 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
         throw new CaseError(400, "Request body must be JSON", "invalid_json");
       }
     };
+    if (m === "POST" && head === "internal" && id === "seed-profile") {
+      const seed = profileSchema.pick({ fullName: true, permitType: true }).strict().parse(await body());
+      store.seedProfile(seed);
+      return json({ ok: true });
+    }
+    if (m === "POST" && head === "internal" && id === "remove-member") {
+      const memberId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).parse(await body());
+      const p = store.getProfile();
+      const household = p.household?.filter(m => m.id !== memberId);
+      if (household && household.length !== p.household?.length) {
+        const fees = new Set([`fee_stamp_${memberId}`, `fee_card_${memberId}`]);
+        store.patchProfile({ household, checklistDone: p.checklistDone?.filter(i => !fees.has(i)) });
+      }
+      return json({ ok: true });
+    }
     if (m === "GET" && head === "snapshot") return json(store.snapshot());
     if (m === "POST" && head === "residence" && !id) {
       return json(store.applyResidenceAction(residenceActionSchema.parse(await body())));

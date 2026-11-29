@@ -42,7 +42,7 @@ export class RehearseMode implements ModeHandler {
     let said = "";
     const res = await streamLines(
       this.s.env,
-      { role: "interpret", effort: "minimal", system: this.system(), messages: [...this.history.slice(-14), { role: "user", content: input }], speak: ["SAY"], signal, maxTokens: 1500 },
+      { userId: this.s.ticket.u, role: "interpret", effort: "minimal", system: this.system(), messages: [...this.history.slice(-14), { role: "user", content: input }], speak: ["SAY"], signal, maxTokens: 1500 },
       {
         onSentence: (_k, sentence) => {
           if (!said) this.s.sentenceReady(id);
@@ -65,8 +65,7 @@ export class RehearseMode implements ModeHandler {
     if (this.done) return;
     this.done = true;
     const transcript = this.s.turns.map((t) => `${t.who === "official" ? "OFFICIAL" : "USER"}: ${t.text}`).join("\n");
-    const fb = await jsonCall<RehearseFeedback>(this.s.env, {
-      role: "agent",
+    const fb = await jsonCall<RehearseFeedback>(this.s.env, { userId: this.s.ticket.u, role: "agent",
       effort: "low",
       system: feedbackSystem(this.s.lang),
       user: `${this.s.caseText}\n\nTRANSCRIPT\n${transcript}`,

@@ -2,6 +2,8 @@ import "./tax-test-guard";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/letters/adviser-pack/route";
 import { POST } from "@/app/api/letters/draft/route";
+import { createAccountUser, sessionCookie } from "@/lib/server/session";
+import { getEnv } from "@/lib/server/env";
 import { caseClient } from "@/lib/case/client";
 import { nextStep } from "@/lib/case/next-step";
 import { currentStage } from "@/lib/residence/stage";
@@ -11,7 +13,6 @@ import type { LookRecord } from "@/lib/look/store";
 import { taxCitation } from "@/lib/legal/tax/articles";
 
 const mock = vi.hoisted(() => ({ userId: "", record: {} as LookRecord, model: vi.fn() }));
-vi.mock("@/lib/server/session", () => ({ requireUser: async () => ({ userId: mock.userId }) }));
 vi.mock("@/lib/look/store", () => ({ loadLook: async () => mock.record }));
 vi.mock("@/lib/model", async (original) => ({ ...await original<typeof import("@/lib/model")>(), runModel: mock.model }));
 
@@ -21,13 +22,18 @@ const taxRef = "US-KR.4210.305.2026";
 const lookId = "lk_taxphoto123";
 const photoId = `doc_${lookId}`;
 const fact = (value: string) => ({ value, source: { type: "user", ref: null }, confirmedByUser: true });
+let cookie: string;
 const post = (documentId: string) => POST(new Request("https://case.test/api/letters/draft", {
-  method: "POST", body: JSON.stringify({ documentId }),
+  method: "POST", headers: { cookie }, body: JSON.stringify({ documentId }),
 }));
-const pack = (id: string) => GET(new Request(`https://case.test/api/letters/adviser-pack?documentId=${id}`));
+const pack = (id: string) => GET(new Request(
+  `https://case.test/api/letters/adviser-pack?person=me&documentId=${id}`, { headers: { cookie } },
+));
 
 beforeEach(async () => {
   mock.userId = crypto.randomUUID();
+  await createAccountUser(getEnv(), mock.userId, "device");
+  cookie = (await sessionCookie(mock.userId, getEnv())).split(";")[0];
   mock.model.mockReset();
   const c = caseClient(mock.userId);
   await c.patchFacts({ office: fact(residence.office), caseNumber: fact(residence.caseNumber) });

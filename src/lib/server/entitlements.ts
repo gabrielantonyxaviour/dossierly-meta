@@ -1,8 +1,12 @@
 import { activeEntitlement, legacyPass, type Active } from "@/lib/billing/store";
-import { FREE_LETTERS, HOUSEHOLD_PEOPLE, type PlanKind } from "@/lib/billing/plans";
+import { FREE_LETTERS, type PlanKind } from "@/lib/billing/plans";
 import type { Env } from "./env";
 import { ApiError } from "./http";
-import { randomId } from "./util";
+import { removePerson } from "@/lib/account/remove-person";
+import { importHousehold } from "@/lib/people/backfill";
+import { HOLDER } from "@/lib/people/identity";
+import { addPerson } from "@/lib/people/store";
+import { displayName, householdCases } from "@/lib/people/summary";
 
 export const LETTER_LIMIT_MESSAGE = `You have used your ${FREE_LETTERS} free letters. Choose One case or Household year to read more.`;
 
@@ -27,23 +31,23 @@ export async function assertCanReadLetter(env: Env, accountId: string, lettersUs
 export type Member = { id: string; name: string };
 
 export async function listMembers(env: Env, holderId: string): Promise<Member[]> {
-  const { results } = await env.DB.prepare("SELECT id, name FROM household_members WHERE holder_id = ? ORDER BY created_at, id").bind(holderId).all<Member>();
-  return results;
+  const cases = await householdCases(env, holderId);
+  return cases.filter(({ row }) => row.id !== HOLDER)
+    .map(({ row, snapshot }) => ({ id: row.id, name: displayName(row, snapshot) }));
 }
 
-/** Adds a family member in one conditional insert: a live Household year and fewer than 3 members already. */
 export async function addMember(env: Env, holderId: string, name: string): Promise<Member> {
-  const plan = await resolvePlan(env, holderId);
-  if (plan.kind !== "household_year") throw new ApiError(402, "Family members need a Household year", "payment_required");
-  const id = randomId("hm", 9);
-  const res = await env.DB.prepare(
-    "INSERT INTO household_members (id, holder_id, name, created_at) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM household_members WHERE holder_id = ?) < ?",
-  ).bind(id, holderId, name, Date.now(), holderId, HOUSEHOLD_PEOPLE - 1).run();
-  if (!res.meta?.changes) throw new ApiError(409, "A Household year covers you and up to 3 family members", "household_full");
-  return { id, name };
+  const row = await addPerson(env, holderId, { name, relation: "friend" });
+  return { id: row.id, name };
 }
 
 export async function removeMember(env: Env, holderId: string, memberId: string): Promise<boolean> {
-  const r = await env.DB.prepare("DELETE FROM household_members WHERE id = ? AND holder_id = ?").bind(memberId, holderId).run();
-  return !!r.meta?.changes;
+  await importHousehold(env, holderId);
+  try {
+    await removePerson(env, holderId, memberId);
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "not_your_person") return false;
+    throw err;
+  }
 }

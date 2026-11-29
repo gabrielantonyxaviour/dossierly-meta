@@ -1,29 +1,27 @@
+import { requirePerson } from "@/lib/people/request";
 import { errorResponse } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
-import { ZodError } from "zod";
 import { caseClient, CaseClientError, type CaseClient } from "./client";
 
 const noStore = { "cache-control": "no-store" };
+type Context = Awaited<ReturnType<typeof requirePerson>> & { body: () => Promise<unknown> };
 
-/** Wraps an authenticated case route: auth, JSON body parse, `{ error, code? }` errors. */
+/** Authenticate the account and resolve membership before any callback can touch a case. */
 export async function withCase(
   req: Request,
-  fn: (c: CaseClient, ctx: { userId: string; body: () => Promise<unknown> }) => Promise<unknown>,
+  fn: (c: CaseClient, ctx: Context) => Promise<unknown>,
   status = 200,
 ): Promise<Response> {
   try {
-    const { userId } = await requireUser(req);
+    const person = await requirePerson(req);
     const body = async () => {
-      try {
-        return await req.json();
-      } catch {
-        throw new CaseClientError(400, "Request body must be JSON", "invalid_json");
-      }
+      try { return await req.json(); }
+      catch { throw new CaseClientError(400, "Request body must be JSON", "invalid_json"); }
     };
-    return Response.json(await fn(caseClient(userId), { userId, body }), { status, headers: noStore });
-  } catch (e) {
-    if (e instanceof CaseClientError) return Response.json(e.code ? { error: e.message, code: e.code } : { error: e.message }, { status: e.status, headers: noStore });
-    if (e instanceof ZodError) return Response.json({ error: "Invalid request", code: "invalid_request" }, { status: 400 });
-    return errorResponse(e);
+    const data = await fn(caseClient(person.userId, person.env), { ...person, body });
+    return Response.json(data, { status, headers: noStore });
+  } catch (error) {
+    const response = errorResponse(error);
+    response.headers.set("cache-control", "no-store");
+    return response;
   }
 }

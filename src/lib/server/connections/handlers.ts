@@ -1,3 +1,5 @@
+import { requirePerson } from "../../people/request";
+import { caseKey } from "../../people/identity";
 import { z } from "zod";
 import { getEnv } from "../env";
 import { requireUserState } from "../session";
@@ -20,7 +22,10 @@ export function handler(action: "status" | "connect" | "disconnect" | "callback"
   return async (req: Request): Promise<Response> => {
     try {
       const env = getEnv() as ConnectionsEnv;
-      const { accountId } = await requireUserState(req);
+      const { accountId, personId } = action === "event" || action === "deleteEvent"
+        ? await requirePerson(req)
+        : { ...await requireUserState(req), personId: "me" };
+      const receiptOwner = caseKey(accountId, personId);
       if (req.method !== "GET") checkEmailOrigin(req, env);
       switch (action) {
         case "status": return response(await status(env, accountId));
@@ -35,8 +40,8 @@ export function handler(action: "status" | "connect" | "disconnect" | "callback"
         case "mail": { const q = new URL(req.url).searchParams; return response(await searchMail(env, accountId, { q: q.get("q") ?? "", ...(q.has("cursor") ? { cursor: q.get("cursor") } : {}) })); }
         case "import": return response(await importMail(env, accountId, await input(req)));
         case "calendars": return response(await listCalendars(env, accountId));
-        case "event": return response(await createEvent(env, accountId, await input(req)));
-        case "deleteEvent": return response(await deleteOwnedEvent(env, accountId, await input(req)));
+        case "event": return response(await createEvent(env, accountId, await input(req), receiptOwner));
+        case "deleteEvent": return response(await deleteOwnedEvent(env, accountId, await input(req), receiptOwner));
       }
     } catch (e) {
       // Provider schemas must not leak third-party payloads in Zod issue details.

@@ -26,7 +26,7 @@ function mapStatus(status: number): ModelError {
 
 async function post(cfg: RoleConfig, path: string, body: BodyInit, o: MetaOpts, headers: Record<string, string> = {}): Promise<Response> {
   // Last line of defence: every Meta request passes the content-origin gate here, before any network I/O.
-  assertProviderAllowed(cfg.provider, cfg.origin, o.env);
+  assertProviderAllowed(cfg.provider, cfg.origin);
   if (!cfg.apiKey) throw new ModelError("The model service is not configured", "no_key", 503);
   const ctl = new AbortController();
   const timeoutMs = o.timeoutMs ?? 90_000;

@@ -100,7 +100,7 @@ export async function outlineItems(
   deps: { fetch?: FetchLike; origin?: ContentOrigin } = {},
 ): Promise<OutlineOutput> {
   // SAM is a Meta model: a real user's image never goes to it (model/gate.ts), so those items keep the vision model's own boxes.
-  if (!providerAllowed("meta", deps.origin, env)) return { outlines: items.map((it) => outlineFor(it, undefined, size)), ms: 0, source: "fallback" };
+  if (!providerAllowed("meta", deps.origin)) return { outlines: items.map((it) => outlineFor(it, undefined, size)), ms: 0, source: "fallback" };
   const t0 = Date.now();
   if (!items.length) return { outlines: [], ms: 0, source: "fallback" };
   let masks = new Map<string, SamRecord>();

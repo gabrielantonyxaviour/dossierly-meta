@@ -73,8 +73,20 @@ export class CaseStore {
     return row ? (JSON.parse(row.json) as T) : null;
   }
 
+  retire(): void {
+    this.sql.exec(Q.putSingle, "retired", "true");
+  }
+
+  private requireWritable() {
+    if (this.single<boolean>("retired")) throw new CaseError(410, "This case was removed", "person_removed");
+  }
+
   getProfile(): Profile {
     return this.single<Profile>("profile") ?? defaultProfile();
+  }
+
+  seedProfile(seed: Pick<Profile, "fullName" | "permitType">) {
+    if (!this.single<Profile>("profile")) this.patchProfile(seed);
   }
 
   getFacts(): Facts {
@@ -82,6 +94,7 @@ export class CaseStore {
   }
 
   patchProfile(input: unknown): Profile {
+    this.requireWritable();
     const patch = profilePatchSchema.parse(input);
     const cur = this.getProfile();
     const next = profileSchema.parse({ ...cur, ...patch, phone: patch.phone ? { ...cur.phone, ...patch.phone } : cur.phone });
@@ -90,6 +103,7 @@ export class CaseStore {
   }
 
   patchFacts(input: unknown): Facts {
+    this.requireWritable();
     const patch = factsPatchSchema.parse(input);
     const next: Record<string, unknown> = { ...this.getFacts() };
     for (const [k, v] of Object.entries(patch)) {
@@ -112,6 +126,7 @@ export class CaseStore {
   }
 
   create<K extends Collection>(kind: K, input: unknown): CaseItemMap[K] {
+    this.requireWritable();
     const parsed = createSchemas[kind].parse(input) as Record<string, unknown>;
     const id = (parsed.id as string | undefined) ?? newId(kind);
     if (this.get(kind, id)) throw new CaseError(409, "That item already exists", "exists");
@@ -128,6 +143,7 @@ export class CaseStore {
   }
 
   patch<K extends Collection>(kind: K, id: string, input: unknown): CaseItemMap[K] {
+    this.requireWritable();
     const patch = patchSchemas[kind].parse(input);
     const cur = this.get(kind, id);
     if (!cur) throw new CaseError(404, "Item not found", "not_found");
@@ -137,6 +153,7 @@ export class CaseStore {
   }
 
   remove(kind: Collection, id: string): void {
+    this.requireWritable();
     if (!this.get(kind, id)) throw new CaseError(404, "Item not found", "not_found");
     this.sql.exec(Q.delItem, kind, id);
   }

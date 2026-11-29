@@ -3,7 +3,7 @@ import { ModelError, meterFixed } from "@/lib/model";
 import { checkAndSpend } from "@/lib/server/budget";
 import { getEnv } from "@/lib/server/env";
 import { ApiError, errorResponse, readJson } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 import { buildVisitPlan } from "@/lib/visit/plan";
 import { visitRequestSchema, type VisitEvent } from "@/lib/visit/types";
 
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   let userId: string;
   let body;
   try {
-    ({ userId } = await requireUser(req));
+    ({ userId } = await requirePerson(req));
     body = await readJson(req, visitRequestSchema);
     if (!(await checkAndSpend(getEnv(), "search_calls", 1, { userId }))) {
       throw new ApiError(429, "Daily search limit reached. Try again tomorrow.", "search_limit");
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
       try {
         const env = getEnv();
         const plan = await meterFixed(env, RESERVE_USD, async () => {
-          const r = await buildVisitPlan(caseClient(userId), body, { env, emit });
+          const r = await buildVisitPlan(caseClient(userId), body, { emit, caseOwner: { env, userId } });
           return { value: r.plan, actualUsd: r.usd };
         });
         emit({ type: "plan", plan });

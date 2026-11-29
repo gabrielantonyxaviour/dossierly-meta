@@ -39,7 +39,7 @@ export async function exerciseHousehold(session: JourneySession) {
   const paid = await billing();
   expect(paid.household?.slotsLeft).toBe(1);
   expect(paid.household?.members.map((m) => m.name).sort()).toEqual(["Kavya Mehta", "Vihaan Mehta"]);
-  const rows = await env.DB.prepare("SELECT name FROM household_members WHERE holder_id=? ORDER BY name")
+  const rows = await env.DB.prepare("SELECT name FROM people WHERE user_id=? AND id<>'me' ORDER BY name")
     .bind(userId).all<{ name: string }>();
   expect(rows.results).toEqual([{ name: "Kavya Mehta" }, { name: "Vihaan Mehta" }]);
 }

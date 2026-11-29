@@ -53,19 +53,19 @@ function defaultsFor(role: Role | Service, origin: ContentOrigin): Route {
  * ANTHROPIC_API_KEY for Anthropic and MODEL_API_KEY for Meta.
  *
  * This is also the gate: a Meta route for "user" content (the default when origin is missing) throws
- * ModelError "provider_blocked" unless META_USER_CONTENT=allow. sam is a Meta-only service, search follows config (Claude for user content, Meta for demo/eval); asr is ElevenLabs only
+ * ModelError "provider_blocked" before dispatch. sam is a Meta-only service, search follows config (Claude for user content, Meta for demo/eval); asr is ElevenLabs only
  * (key ELEVENLABS_API_KEY, model MODEL_ASR_MODEL), so it is never gated.
  */
 export function resolveRole(role: Role | Service, env?: EnvLike, origin?: ContentOrigin, task?: ModelTask): RoleConfig {
   const cfg = peekRole(role, env, origin, task);
-  assertProviderAllowed(cfg.provider, cfg.origin, env);
+  assertProviderAllowed(cfg.provider, cfg.origin);
   return { ...cfg, apiKey: read(env, cfg.apiKey) };
 }
 
 /** The same resolution without the gate and with the key blanked: for status pages and "is a model configured" checks. Never use it to make a call. */
 export function describeRole(role: Role | Service, env?: EnvLike, origin?: ContentOrigin, task?: ModelTask): RoleConfig & { blocked: boolean; hasKey: boolean } {
   const cfg = peekRole(role, env, origin, task);
-  return { ...cfg, apiKey: "", blocked: !providerAllowed(cfg.provider, cfg.origin, env), hasKey: !!read(env, cfg.apiKey) };
+  return { ...cfg, apiKey: "", blocked: !providerAllowed(cfg.provider, cfg.origin), hasKey: !!read(env, cfg.apiKey) };
 }
 
 /** Internal: apiKey carries the NAME of the key variable until resolveRole reads it. */

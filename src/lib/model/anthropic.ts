@@ -95,7 +95,7 @@ export function fallbackKey(env: unknown): string {
 }
 
 export async function anthropicPost(cfg: RoleConfig, body: unknown, o: MetaOpts, path = "/v1/messages"): Promise<Response> {
-  assertProviderAllowed(cfg.provider, cfg.origin, o.env);
+  assertProviderAllowed(cfg.provider, cfg.origin);
   if (!cfg.apiKey) throw new ModelError("The model service is not configured", "no_key", 503);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? 90_000);

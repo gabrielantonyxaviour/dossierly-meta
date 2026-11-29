@@ -68,6 +68,22 @@ describe("Durable Object account erasure", () => {
     expect(erased).toBe(2);
   });
 
+  it("keeps an erased person's case closed to delayed writes after a cold start", async () => {
+    const credentials = { BRIDGE_SECRET: "test-internal" };
+    const instance = new CaseDO(context, credentials);
+    const close = wipe("case");
+    close.headers.set("x-retire-person-case", "1");
+    expect((await instance.fetch(close)).status).toBe(200);
+    const restarted = new CaseDO(context, credentials);
+    const res = await restarted.fetch(new Request("https://case.do/profile", {
+      method: "PATCH", body: JSON.stringify({ fullName: "Ada Nowak" }),
+    }));
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ code: "person_removed" });
+    const snapshot = await (await restarted.fetch(new Request("https://case.do/snapshot"))).json();
+    expect(snapshot.profile.fullName).toBeNull();
+  });
+
   it("clears UserDO deadlines, entitlement, rate limits and alarm", async () => {
     const instance = new UserDO(context, { BRIDGE_SECRET: "test-internal" });
     for (const [path, body] of [

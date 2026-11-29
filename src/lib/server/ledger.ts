@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { splitCaseKey } from "../people/identity";
 import { sha256Hex } from "./util";
 
 export type LedgerKind = "model" | "egress" | "job";
@@ -13,6 +14,7 @@ export type LedgerInput = {
   detail?: unknown;
 };
 export type LedgerEntry = {
+  personId: string | null;
   seq: number;
   ts: number;
   kind: LedgerKind;
@@ -52,7 +54,10 @@ const chainOf = (userId: string | null) => userId ?? "global";
 
 export async function recordLedger(env: Env, e: LedgerInput): Promise<void> {
   const chain = chainOf(e.userId);
-  const detail = e.detail === undefined ? null : JSON.stringify(e.detail);
+  const owner = e.userId === null ? null : splitCaseKey(e.userId);
+  const detail = owner && owner.personId !== "me"
+    ? JSON.stringify({ personId: owner.personId, detail: e.detail ?? null })
+    : e.detail === undefined ? null : JSON.stringify(e.detail);
   for (let attempt = 0; attempt < 16; attempt++) {
     const last = await env.DB.prepare("SELECT seq, hash FROM ledger WHERE chain_id = ? ORDER BY seq DESC LIMIT 1")
       .bind(chain).first<{ seq: number; hash: string }>();
@@ -64,8 +69,11 @@ export async function recordLedger(env: Env, e: LedgerInput): Promise<void> {
     const hash = await entryHash(prev, row);
     try {
       await env.DB.prepare(
-        "INSERT INTO ledger (chain_id, seq, user_id, ts, kind, what, region, action, bytes, masked, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      ).bind(chain, row.seq, e.userId, row.ts, row.kind, row.what, row.region, row.action, row.bytes, row.masked, row.detail, prev, hash).run();
+        `INSERT INTO ledger
+          (chain_id, seq, user_id, person_id, ts, kind, what, region, action, bytes, masked, detail, prev_hash, hash)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).bind(chain, row.seq, owner?.accountId ?? null, owner?.personId ?? null, row.ts, row.kind, row.what,
+        row.region, row.action, row.bytes, row.masked, row.detail, prev, hash).run();
       return;
     } catch (err) {
       // A concurrent writer took this seq (UNIQUE chain_id, seq): re-read and retry.
@@ -83,7 +91,7 @@ export async function listLedger(env: Env, userId: string, limit = 100) {
   const oldestFirst = [...results].reverse();
   const verified = await verifyChain(oldestFirst, oldestFirst[0]?.prev_hash ?? GENESIS);
   const entries: LedgerEntry[] = results.map((r) => ({
-    seq: r.seq, ts: r.ts, kind: r.kind, what: r.what,
+    personId: splitCaseKey(userId).personId, seq: r.seq, ts: r.ts, kind: r.kind, what: r.what,
     ...(r.region ? { region: r.region } : {}),
     ...(r.action ? { action: r.action as "allowed" | "denied" } : {}),
     ...(r.bytes !== null ? { bytes: r.bytes } : {}),

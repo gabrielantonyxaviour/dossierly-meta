@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getEnv } from "@/lib/server/env";
 import { errorResponse, readJson } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ function stub(userId: string) {
 /** The server keeps only {date, label}: no case content. */
 export async function GET(req: Request) {
   try {
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     return stub(userId).fetch("https://user.do/deadlines");
   } catch (e) {
     return errorResponse(e);
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     const d = await readJson(req, body);
     return stub(userId).fetch("https://user.do/deadlines", { method: "POST", body: JSON.stringify(d) });
   } catch (e) {

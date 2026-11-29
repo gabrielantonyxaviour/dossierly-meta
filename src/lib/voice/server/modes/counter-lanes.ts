@@ -4,6 +4,7 @@
  */
 import type { CaseDocument, CaseSnapshot } from "../../../case/types";
 import type { DocCard } from "../../protocol";
+import { splitCaseKey } from "../../../people/identity";
 import { streamLines } from "../llm";
 import { coachSystem } from "../prompts";
 import type { VoiceEnv } from "../session";
@@ -17,9 +18,11 @@ export const PL_DOC: Record<string, string> = {
 const FILE_TYPE: Record<string, "image" | "pdf"> = { png: "image", jpg: "image", jpeg: "image", webp: "image", pdf: "pdf" };
 
 /** The document's own stored file, when it has one the viewer can render. */
-export function storedFile(doc: CaseDocument): DocCard["file"] {
+export function storedFile(doc: CaseDocument, userId?: string): DocCard["file"] {
   const type = doc.fileKey ? FILE_TYPE[doc.fileKey.split(".").pop()?.toLowerCase() ?? ""] : undefined;
-  return type ? { url: `/api/case/documents/${encodeURIComponent(doc.id)}/file`, type } : null;
+  const person = userId ? splitCaseKey(userId).personId : "me";
+  const query = person === "me" ? "" : `?person=${encodeURIComponent(person)}`;
+  return type ? { url: `/api/case/documents/${encodeURIComponent(doc.id)}/file${query}`, type } : null;
 }
 
 /** How an official names each document kind (stems, so any case ending matches). */

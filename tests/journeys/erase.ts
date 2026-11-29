@@ -14,7 +14,7 @@ export async function eraseJourney(session: JourneySession) {
   expect((await getCase(req("/api/case"))).status).toBe(401);
   for (const [table, key, value] of [
     ["users", "id", userId], ["email_identities", "email", email], ["email_login_challenges", "email", email],
-    ["onboarding_progress", "account_id", userId], ["household_members", "holder_id", userId],
+    ["onboarding_progress", "account_id", userId], ["household_members", "holder_id", userId], ["people", "user_id", userId],
     ["letter_read_receipts", "account_id", userId],
     ["watch_messages", "account_id", userId], ["inbound_addresses", "account_id", userId],
     ["ledger", "user_id", userId], ["runs", "user_id", userId], ["tasks", "user_id", userId],

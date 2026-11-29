@@ -39,7 +39,7 @@ export function journeyEnvironment() {
   vi.setSystemTime(new Date(startTime));
   const inbox = new Map<string, string>();
   const env = Object.assign(freshLocalEnv({
-    APP_URL: origin, MODELS_DISABLED: "0", META_USER_CONTENT: "deny",
+    APP_URL: origin, MODELS_DISABLED: "0",
     ANTHROPIC_API_KEY: "fixture", MODEL_API_KEY: "fixture", SESSION_SECRET: "journey-test-session",
     BRIDGE_SECRET: "journey-test-bridge", COMPOSIO_API_KEY: "", COMPOSIO_PROJECT_ID: "",
   }), {

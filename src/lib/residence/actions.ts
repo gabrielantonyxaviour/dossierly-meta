@@ -1,5 +1,8 @@
+import { HOUSEHOLD_PEOPLE } from "@/lib/billing/plans";
 import { z } from "zod";
-import { PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type Deadline, type HouseholdMember } from "@/lib/case/types";
+import {
+  householdMemberSchema, PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type Deadline, type HouseholdMember,
+} from "@/lib/case/types";
 import { CHECK_ID } from "./checklist";
 import { APPEAL_DEADLINE_ID, appealDeadline } from "./dates";
 import { under16From } from "./model";
@@ -16,7 +19,7 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
 }, "Invalid date");
 
 const memberInput = z.object({
-  id: z.string().regex(/^m[a-z0-9]{4,20}$/).optional(),
+  id: householdMemberSchema.shape.id.optional(),
   name: z.string().trim().min(1).max(120),
   relation: z.enum(["spouse", "child"]),
   birthYear: z.number().int().min(1920).max(2100).nullable(),
@@ -27,7 +30,7 @@ const memberInput = z.object({
 
 export const residenceActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("stage"), stage: z.enum(RESIDENCE_STAGES) }).strict(),
-  z.object({ action: z.literal("household"), members: z.array(memberInput).max(3) }).strict(),
+  z.object({ action: z.literal("household"), members: z.array(memberInput).max(HOUSEHOLD_PEOPLE - 1) }).strict(),
   z.object({ action: z.literal("tick"), item: z.string().regex(CHECK_ID), done: z.boolean() }).strict(),
   z.object({ action: z.literal("filed"), filedOn: ymd, caseNumber: z.string().trim().min(3).max(80).nullable() }).strict(),
   z.object({ action: z.literal("decision"), outcome: z.enum(["approved", "refused"]), deliveredOn: ymd, validUntil: ymd.nullable() }).strict(),

@@ -25,7 +25,7 @@ describe("routing by role and origin", () => {
 
   it("is switchable by config alone: provider, model, key variable, per origin", () => {
     const env = { ...KEYS, META_USER_CONTENT: "allow", MODEL_VISION_USER_PROVIDER: "meta", MODEL_GUARD_PROVIDER: "anthropic", MODEL_GUARD_MODEL: "claude-opus-5-5", MODEL_GUARD_KEY_ENV: "OTHER_KEY", OTHER_KEY: "k2", MODEL_DRAFT_DEMO_MODEL: "claude-haiku-5-5" };
-    expect(resolveRole("vision", env)).toMatchObject({ provider: "meta", model: "muse-spark-1.3", apiKey: "meta-key" });
+    expect(() => resolveRole("vision", env)).toThrow();
     expect(resolveRole("vision", env, "demo").provider).toBe("meta");
     expect(resolveRole("guard", env)).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5", apiKey: "k2" });
     expect(resolveRole("guard", env, "demo")).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5" });
@@ -34,13 +34,13 @@ describe("routing by role and origin", () => {
 
   it("infers the provider from the model id when only a model is set", () => {
     expect(resolveRole("interpret", { ...KEYS, MODEL_INTERPRET_MODEL: "claude-sonnet-5-5" })).toMatchObject({ provider: "anthropic" });
-    expect(resolveRole("interpret", { ...KEYS, MODEL_INTERPRET_MODEL: "muse-spark-1.3", META_USER_CONTENT: "allow" })).toMatchObject({ provider: "meta", apiKey: "meta-key" });
+    expect(resolveRole("interpret", { ...KEYS, MODEL_INTERPRET_MODEL: "muse-spark-1.3" }, "eval")).toMatchObject({ provider: "meta", apiKey: "meta-key" });
   });
 
   it("describeRole reports a blocked route without throwing or exposing a key", () => {
     const d = describeRole("sam", KEYS);
     expect(d).toMatchObject({ provider: "meta", blocked: true, hasKey: true, apiKey: "" });
-    expect(describeRole("sam", { ...KEYS, META_USER_CONTENT: "allow" }).blocked).toBe(false);
+    expect(describeRole("sam", { ...KEYS, META_USER_CONTENT: "allow" }).blocked).toBe(true);
     expect(describeRole("interpret", KEYS)).toMatchObject({ blocked: false, hasKey: true });
     expect(describeRole("interpret", {}).hasKey).toBe(false);
   });

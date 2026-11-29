@@ -75,7 +75,7 @@ export class AgentMode implements ModeHandler {
     let said = "";
     const res = await streamLines(
       this.s.env,
-      { role: this.s.env.VOICE_AGENT_ROLE === "agent" ? "agent" : "interpret", effort: "minimal", system: this.system(), messages, speak: ["SAY"], signal, maxTokens: 1800 },
+      { userId: this.s.ticket.u, role: this.s.env.VOICE_AGENT_ROLE === "agent" ? "agent" : "interpret", effort: "minimal", system: this.system(), messages, speak: ["SAY"], signal, maxTokens: 1800 },
       {
         onSentence: (_k, sentence) => {
           if (signal.aborted) return;

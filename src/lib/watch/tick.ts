@@ -34,7 +34,9 @@ async function watchAccount(env: ConnectionsEnv, deps: Deps, accountId: string):
   const row = await rowFor(env, accountId, "mail");
   if (!row || !["gmail", "outlook"].includes(row.provider)) return out;
   // While setup runs (or a review run restarts it), the onboarding import owns the inbox: never write or call twice.
-  const setup = await env.DB.prepare("SELECT completed_at FROM onboarding_progress WHERE account_id = ?").bind(accountId).first<{ completed_at: number | null }>();
+  const setup = await env.DB.prepare(
+    "SELECT completed_at FROM onboarding_progress WHERE account_id = ? AND person_id = 'me'",
+  ).bind(accountId).first<{ completed_at: number | null }>();
   if (!setup?.completed_at) return out;
   const state = await ensureAccount(env, accountId, row.connected_at);
   // Reconnecting moves the baseline forward: what the onboarding import handled stays handled.

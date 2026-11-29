@@ -65,7 +65,7 @@ describe("account deletion review: retained rows", () => {
     const run = await env.DB.prepare("SELECT * FROM runs WHERE id='run'").first();
     const applied = await env.DB.prepare("SELECT * FROM account_discounts WHERE id='applied'").first();
     await env.DB.batch(personalDataStatements(env, ACCOUNT, 456));
-    expect(await env.DB.prepare("SELECT * FROM runs WHERE id='run'").first()).toEqual({ ...run, user_id: null });
+    expect(await env.DB.prepare("SELECT * FROM runs WHERE id='run'").first()).toEqual({ ...run, user_id: null, person_id: null });
     expect((await env.DB.prepare("SELECT * FROM account_discounts").all()).results)
       .toEqual([{ ...applied, account_id: "deleted" }]);
   });

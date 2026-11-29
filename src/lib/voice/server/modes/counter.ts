@@ -134,7 +134,7 @@ export class CounterMode implements ModeHandler {
     };
     const res = await streamLines(
       this.s.env,
-      { role: "interpret", effort: "minimal", system: officialAgentSystem(this.s.lang, this.person, this.prepared()), messages: [{ role: "user", content: input }], speak: ["PL", "EN"], signal, maxTokens: 1600 },
+      { userId: this.s.ticket.u, role: "interpret", effort: "minimal", system: officialAgentSystem(this.s.lang, this.person, this.prepared()), messages: [{ role: "user", content: input }], speak: ["PL", "EN"], signal, maxTokens: 1600 },
       {
         onField: (k, v) => {
           if (k === "MODE") relay = /relay/i.test(v);
@@ -178,7 +178,7 @@ export class CounterMode implements ModeHandler {
   }
 
   private async watch(u: Utterance, input: string, signal: AbortSignal): Promise<void> {
-    const w = await jsonCall<Watch>(this.s.env, { role: "interpret", effort: "minimal", system: watcherSystem(this.s.lang), user: input, maxTokens: 2000 });
+    const w = await jsonCall<Watch>(this.s.env, { userId: this.s.ticket.u, role: "interpret", effort: "minimal", system: watcherSystem(this.s.lang), user: input, maxTokens: 2000 });
     if (!w || signal.aborted) return;
     for (const id of (w.docs ?? []).slice(0, 2)) {
       const doc = this.docs.find((d) => d.id === id || id.endsWith(d.id));
@@ -189,7 +189,7 @@ export class CounterMode implements ModeHandler {
   }
 
   private showDoc(turnId: string, doc: CaseDocument): void {
-    const card: DocCard = { turnId, docId: doc.id, title: doc.title, kind: doc.kind, captionPl: PL_DOC[doc.kind] ?? "Dokument", fields: doc.extractedFields, file: storedFile(doc) };
+    const card: DocCard = { turnId, docId: doc.id, title: doc.title, kind: doc.kind, captionPl: PL_DOC[doc.kind] ?? "Dokument", fields: doc.extractedFields, file: storedFile(doc, this.s.ticket.u) };
     if (!this.notes.includes(doc.title)) this.notes.push(doc.title);
     this.shown.add(doc.id);
     this.s.emit({ t: "doc", doc: card });
@@ -263,8 +263,7 @@ export class CounterMode implements ModeHandler {
     let said = "";
     const res = await streamLines(
       this.s.env,
-      {
-        role: "interpret",
+      { userId: this.s.ticket.u, role: "interpret",
         effort: "minimal",
         system: userToOfficialSystem(this.s.lang, this.person, this.prepared()),
         messages: [{ role: "user", content: `${this.s.caseText}\n\nEXCHANGE\n${context}\n\nCLIENT SAID\n${u.text}` }],

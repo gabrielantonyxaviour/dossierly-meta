@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 export const GET = (req: Request) =>
   withCase(req, async (c, { userId }) => {
-    const { documentId } = letterRequest.parse(Object.fromEntries(new URL(req.url).searchParams));
+    const params = new URL(req.url).searchParams;
+    params.delete("person");
+    const { documentId } = letterRequest.parse(Object.fromEntries(params));
     const snap = await c.snapshot();
     const doc = sourceLetter(snap, documentId);
     if (doc.extractedFields.authorityFamily !== "tax") {

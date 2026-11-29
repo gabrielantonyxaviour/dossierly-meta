@@ -1,14 +1,14 @@
 import { loadLook, loadLookImage } from "@/lib/look/store";
 import { getEnv } from "@/lib/server/env";
 import { ApiError, errorResponse } from "@/lib/server/http";
-import { requireUser } from "@/lib/server/session";
+import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
 
 /** Streams a stored look image back to its owner (past looks). */
 export async function GET(req: Request, ctx: { params: Promise<{ lookId: string }> }) {
   try {
-    const { userId } = await requireUser(req);
+    const { userId } = await requirePerson(req);
     const { lookId } = await ctx.params;
     const env = getEnv();
     const rec = await loadLook(env, userId, lookId);
