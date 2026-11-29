@@ -1,4 +1,6 @@
 import { z, ZodError } from "zod";
+import { letterDeliverySchema } from "./source-letter";
+import { ApiError } from "../server/http";
 import { CaseError, type CaseStore } from "./store";
 import { collectionSchema, profileSchema } from "./types";
 import { ResidenceActionError, residenceActionSchema } from "../residence/actions";
@@ -39,6 +41,9 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
       return json({ ok: true });
     }
     if (m === "GET" && head === "snapshot") return json(store.snapshot());
+    if (m === "POST" && head === "letter-delivery" && !id) {
+      return json(store.recordLetterDelivery(letterDeliverySchema.parse(await body())));
+    }
     if (m === "POST" && head === "residence" && !id) {
       return json(store.applyResidenceAction(residenceActionSchema.parse(await body())));
     }
@@ -60,6 +65,7 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
     return err(405, "Method not allowed", "method_not_allowed");
   } catch (e) {
     if (e instanceof ResidenceActionError) return err(400, e.message, e.code);
+    if (e instanceof ApiError) return err(e.status, e.message, e.code ?? "invalid_request");
     if (e instanceof CaseError) return err(e.status, e.message, e.code);
     if (e instanceof ZodError) return err(400, "Invalid request", "invalid_request");
     return err(500, "Something went wrong on our side", "internal");

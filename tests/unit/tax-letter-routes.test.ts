@@ -40,7 +40,7 @@ beforeEach(async () => {
   await c.patchProfile({ residenceStage: "waiting" });
   const read = toLookRead({ kind: "letter", readable: true, title: "Request for supporting documents", authorityFamily: "tax",
     letterType: "tax_documents", facts: { office, caseNumber: taxRef, filedAt: "2026-11-03" },
-    letter: { dateOnLetter: "2026-11-10", asks: ["Certified translation"], legalBasis: null,
+    letter: { dateOnLetter: "2026-11-10", asks: ["Certified translation"], asksLocal: ["Tłumaczenie przysięgłe"], legalBasis: null,
       deadlineRule: { amount: 14, unit: "days", from: "delivery", quote: "w terminie 14 dni" },
       appointment: { date: "2026-12-10", purpose: "Tax office visit" } },
   }, []);
@@ -86,13 +86,13 @@ it("returns a Polish procedural tax reply and all three sending routes without i
   expect(body).toMatchObject({ authority: "tax", letterTitle: expect.any(String),
     drafts: [{ kind: "reply", language: "pl", to: office, subject: expect.stringContaining(taxRef) }] });
   expect(body.drafts[0].body).toContain(office);
-  expect(body.drafts[0].body).not.toContain("Certified translation"); // requested only
+  expect(body.drafts[0].body).toContain("1. Tłumaczenie przysięgłe");
   expect(body.drafts[0].body).not.toContain(residence.caseNumber);
   const c = caseClient(mock.userId);
   await c.create("documents", { title: "Certified translation", kind: "other", status: "have" });
   await c.create("documents", { title: "Unrelated document", kind: "other", status: "have" });
   const held = await (await post(photoId)).json();
-  expect(held.drafts[0].body).toContain("Certified translation");
+  expect(held.drafts[0].body).toContain("1. Tłumaczenie przysięgłe");
   expect(held.drafts[0].body).not.toContain("Unrelated document");
   for (const channel of ["Poczta Polska", "e-Urząd Skarbowy", "e-Doręczenia", "art. 12 §6"]) {
     expect(body.sendSteps.join(" ")).toContain(channel);

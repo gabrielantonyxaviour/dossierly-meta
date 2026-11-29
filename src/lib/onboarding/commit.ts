@@ -1,5 +1,7 @@
 import { caseKey, splitCaseKey } from "../people/identity";
 import { writeCaseBlob } from "@/lib/account/write-case-blob";
+import { incomingTitle } from "../case/letter-title";
+import { isDeliveryConfirmation } from "../legal/letter-confirmation";
 import { z } from "zod";
 import { TAX_SOURCE_URL } from "../legal/tax/articles";
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
@@ -76,20 +78,30 @@ export async function commitFindings(
     const sourceLetter = f.id === letterIdFor(f.source.messageId);
     const fileKey = sourceLetter ? await storeFile(env, ids, f.source.messageId, f.id, letterFile)
       : f.file && f.status === "have" ? await storeAttachment(env, ids, f) : null;
-    const extractedFields: Record<string, string> = { fromEmail: f.source.subject.slice(0, 200), ...f.fields, ...(sourceLetter ? sourceFields(f.source) : {}), ...(fileKey && f.file ? { file: f.file.name } : {}) };
-    await upsert(c, "documents", { id: f.id, kind: f.docKind, title: f.title, status: f.status, source: "email", extractedFields, ...(f.taxEvidence ? { taxEvidence: f.taxEvidence } : {}), ...(fileKey ? { fileKey } : {}) });
+    const evidence = f.taxEvidence;
+    const extractedFields = {
+      fromEmail: f.source.subject.slice(0, 200), ...f.fields, ...(sourceLetter ? sourceFields(f.source) : {}),
+      ...(evidence ? { asks: (evidence.asks.length ? evidence.asks : evidence.asksLocal ?? []).join("; ").slice(0, 1000) } : {}),
+      ...(fileKey && f.file ? { file: f.file.name } : {}),
+    };
+    await upsert(c, "documents", {
+      id: f.id, kind: f.docKind, title: f.title, status: f.status, source: "email", extractedFields,
+      ...(evidence ? { taxEvidence: evidence } : sourceLetter ? { deadlineEvidence: f.source.deadlineEvidence } : {}),
+      ...(fileKey ? { fileKey } : {}),
+    });
     note(f);
     // Asked for and not found anywhere in the inbox: a task to get it, due with the summons.
     if (f.status === "missing") await upsert(c, "tasks", { id: `get_${f.id.slice(4)}`.slice(0, 64), title: `Get: ${f.title}`.slice(0, 200), detail: `The office asked for this in “${f.source.subject.slice(0, 160)}” and I could not find it in your email.`, origin: "email", letterId: sourceId(f), dueDeadlineId: deadlineFor.get(f.source.messageId) ?? null, status: "open" });
   }
   for (const f of findings) {
+    const letterId = sourceId(f);
+    if ((f.kind === "deadline" || (f.kind === "task" && isDeliveryConfirmation(f.title)))
+      && !findings.some((item) => item.kind === "document" && item.id === letterId)) {
+      const asks = findings.flatMap((item) => item.kind === "document" && item.status !== "have"
+        && item.source.messageId === f.source.messageId ? [item.title] : []);
+      await saveLetter(env, ids, c, f, asks, letterId);
+    }
     if (f.kind === "deadline") {
-      const letterId = sourceId(f);
-      if (!findings.some((item) => item.kind === "document" && item.id === letterId)) {
-        const asks = findings.flatMap((item) => item.kind === "document" && item.status !== "have"
-          && item.source.messageId === f.source.messageId ? [item.title] : []);
-        await saveLetter(env, ids, c, f, asks, letterId);
-      }
       note({ ...f, id: letterId });
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
       const legalRefUrl = f.source.authorityFamily === "tax" ? TAX_SOURCE_URL
@@ -176,23 +188,23 @@ export function sourceFields(source: Finding["source"]): Record<string, string> 
   return { authorityFamily: source.authorityFamily ?? "residence", letterType: source.letterType ?? "other",
     ...(source.office ? { office: source.office } : {}), ...(source.caseNumber ? { caseNumber: source.caseNumber } : {}),
     ...(source.dateOnLetter ? { dateOnLetter: source.dateOnLetter } : {}), ...(source.summary ? { summary: source.summary } : {}),
+    ...(source.legalBasis ? { legalBasis: source.legalBasis } : {}),
     received: warsawDate(source.receivedAt), sender: source.from,
   };
 }
-const SUMMONS = /wezwani|summons|braków|brakow|art\. ?64/i;
 
 /** The official letter behind a deadline, saved as a case document with its file; the deadline points at it. */
 async function saveLetter(
-  env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[], id: string,
+  env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" | "task" }>, asks: string[], id: string,
 ) {
-  const summons = d.source.authorityFamily !== "tax" && SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
   const fileKey = await storeFile(env, ids, d.source.messageId, id, letterFile);
   const extractedFields: Record<string, string> = {
-    fromEmail: d.source.subject.slice(0, 200), deadlineQuote: d.quote,
+    fromEmail: d.source.subject.slice(0, 200), deadlineQuote: d.source.deadlineEvidence?.quote ?? (d.kind === "deadline" ? d.quote : ""),
     ...(asks.length ? { asks: asks.join("; ").slice(0, 1000) } : {}),
     ...sourceFields(d.source),
   };
-  await upsert(c, "documents", { id, kind: "letter", title: summons ? "Summons to complete the application" : `Letter: ${d.title}`.slice(0, 200), status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
+  await upsert(c, "documents", { id, kind: "letter", title: incomingTitle(d.source),
+    deadlineEvidence: d.source.deadlineEvidence, status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
 }
 
 async function addToCalendar(env: ConnectionsEnv, ids: { userId: string; accountId: string }, findings: Finding[]): Promise<CalendarResult[]> {

@@ -1,3 +1,4 @@
+import { isDeliveryConfirmation } from "../letter-confirmation";
 import { z } from "zod";
 import type { CaseDocument } from "../../case/types";
 import { taxDateSchema, taxDeliverySchema } from "./types";
@@ -19,15 +20,17 @@ export const taxDeadlineEvidenceSchema = z.object({
 export const taxLetterEvidenceSchema = z.object({
   deadline: taxDeadlineEvidenceSchema,
   asks: z.array(z.string().max(600)).max(100),
+  asksLocal: z.array(z.string().trim().max(300)).max(100).optional(),
   requestedDocumentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(100),
 });
 
 export type TaxDeadlineEvidence = z.infer<typeof taxDeadlineEvidenceSchema>;
-export type DraftLetter = Pick<CaseDocument, "title" | "extractedFields" | "taxEvidence">;
+export type DraftLetter = Pick<CaseDocument, "title" | "extractedFields" | "taxEvidence"> & { id?: string };
 
 export function requestsOf(doc: DraftLetter): string[] {
-  return doc.taxEvidence?.asks ?? (doc.extractedFields.requested || doc.extractedFields.asks || "")
-    .split("; ").map((s) => s.trim()).filter(Boolean);
+  const asks = doc.taxEvidence?.asks.length ? doc.taxEvidence.asks
+    : (doc.extractedFields.requested || doc.extractedFields.asks || "").split(/;\s*/);
+  return asks.map((s) => s.trim()).filter((s) => s && !isDeliveryConfirmation(s));
 }
 
 /** Photos can name a document without its ID. Only match an unambiguous, exact title in that case. */

@@ -71,8 +71,8 @@ describe("inbox watcher tick", () => {
     expect(log.callState).toEqual({ letter: true, draft: true, event: true, deadline: item.letterDocId });
     const s = await caseClient(id).snapshot();
     const letter = s.documents.find((d) => d.id === item.letterDocId)!;
-    expect(letter).toMatchObject({ kind: "letter", source: "email", status: "have", title: "Request for a certificate of enrolment" });
-    expect(letter.extractedFields).toMatchObject({ received: "2026-11-04", asks: "Send the certificate of enrolment; Certificate of enrolment" });
+    expect(letter).toMatchObject({ kind: "letter", source: "email", status: "have", title: "Summons to complete documents (wezwanie)" });
+    expect(letter.extractedFields).toMatchObject({ received: "2026-11-04", asks: "Certificate of enrolment" });
     expect(letter.extractedFields.subject).toContain("Wezwanie");
     const dl = s.deadlines.find((d) => d.id === item.deadlineId)!;
     expect(dl).toMatchObject({ title: "Send the certificate of enrolment", dueDate: "2026-11-25", triggeredBy: letter.id, status: "open" });
@@ -140,7 +140,7 @@ describe("inbox watcher tick", () => {
     const r = await runWatchTick(env, { accountId: id }, deps);
     expect(log.calls).toHaveLength(0);
     expect(r.processed[0]).toMatchObject({ called: false, emailed: true });
-    expect(log.emails).toEqual([{ to: expect.stringContaining("@example.pl"), title: "Request for a certificate of enrolment", dueDate: "2026-11-25" }]);
+    expect(log.emails).toEqual([{ to: expect.stringContaining("@example.pl"), title: "Summons to complete documents (wezwanie)", dueDate: "2026-11-25" }]);
     const dl = (await caseClient(id).snapshot()).deadlines[0];
     expect(dl.reminders[0].channel).toBe("in_app");
   });

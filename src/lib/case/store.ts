@@ -1,3 +1,5 @@
+import { recordDelivery } from "./letter-delivery";
+import type { LetterDelivery } from "./source-letter";
 import { storedDeliverySchema } from "../legal/tax/evidence";
 import { letterSnapshot } from "./letter-snapshot";
 import {
@@ -163,6 +165,10 @@ export class CaseStore {
       CaseSnapshot["documents"], CaseSnapshot["deadlines"], CaseSnapshot["tasks"], CaseSnapshot["events"], CaseSnapshot["appointments"],
     ];
     return { profile: this.getProfile(), facts: this.getFacts(), ...letterSnapshot(documents, deadlines), tasks, events, appointments };
+  }
+
+  recordLetterDelivery(input: LetterDelivery) {
+    return this.sql.transactionSync(() => recordDelivery(this, input));
   }
 
   /** Apply facts, progress and any appeal together, using the latest state of this one case. */

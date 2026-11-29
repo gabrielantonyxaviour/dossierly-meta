@@ -1,3 +1,4 @@
+import { isDeliveryConfirmation } from "../legal/letter-confirmation";
 import type { Draft } from "../case/letter-drafts";
 import type { CaseDocument } from "../case/types";
 import { daysBetween, warsawDate, warsawToday } from "../case/next-step";
@@ -16,7 +17,6 @@ export async function stableDocId(prefix: string, messageId: string, part = ""):
 }
 type Of<K extends Finding["kind"]> = Extract<Finding, { kind: K }>;
 export const deadlineOf = (fs: Finding[]) => fs.find((f): f is Of<"deadline"> => f.kind === "deadline");
-export const requestedDoc = (fs: Finding[]) => fs.find((f): f is Of<"document"> => f.kind === "document" && f.status === "requested");
 export const eventId = (messageId: string) => `evt_${messageId}`.slice(0, 64);
 
 export { DRAFT_TITLES, type Draft } from "../case/letter-drafts";
@@ -28,10 +28,22 @@ export function tomorrowNine(now: Date): string {
   return warsawIso(d.toISOString().slice(0, 10), "09:00");
 }
 
-export const asksOf = (findings: Finding[]): string => clip(findings.flatMap((f) => (f.kind === "deadline" ? [f.title] : f.kind === "document" && f.status === "requested" ? [f.title] : f.kind === "task" ? [f.title] : [])).join("; "), 1000);
+export function asksOf(findings: Finding[]): string {
+  const asks = findings.flatMap((f) => {
+    if (f.kind === "document" && f.status !== "have") return [f.title];
+    if (f.kind === "task" && !isDeliveryConfirmation(f.title)) return [f.title];
+    return [];
+  });
+  if (!asks.length) {
+    const source = findings.find((f) => f.kind === "document" && f.taxEvidence);
+    if (source?.kind === "document") asks.push(...(source.taxEvidence?.asksLocal ?? []));
+  }
+  return clip([...new Set(asks)].join("; "), 1000);
+}
 
 /** A letter is actionable when it asks the person to do or send something. */
-export const isActionable = (findings: Finding[]) => findings.some((f) => f.kind === "deadline" || f.kind === "task" || (f.kind === "document" && f.status === "requested"));
+export const isActionable = (findings: Finding[]) => findings.some((f) => f.kind === "deadline" || f.kind === "task"
+  || (f.kind === "document" && (f.status === "requested" || f.taxEvidence?.asksLocal?.length)));
 
 export function urgency(findings: Finding[], now: Date): { urgent: boolean; dueDate: string | null; deadlineId: string | null } {
   const today = warsawToday(now);

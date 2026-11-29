@@ -1,3 +1,4 @@
+import { parseIsoDate } from "./calendar";
 import type { AuthorityFamily } from "./authority";
 import { computeKpaDeadline, type ComputedDeadline, type DeadlineStart } from "./deadlines";
 import { computeTaxDeadline } from "./tax/deadlines";
@@ -25,6 +26,12 @@ export function computeAuthorityDeadline(
     return result.dueDate && result.startDate ? { ...result, dueDate: result.dueDate, startDate: result.startDate } : null;
   }
   // The unopened e-US presumption belongs only to tax. Do not apply it to residence cases.
+  if (input.fixedDate) {
+    parseIsoDate(input.fixedDate);
+    return { dueDate: input.fixedDate, startDate: input.fixedDate, rule: "Date stated in the letter",
+      steps: [`The letter sets the fixed date ${input.fixedDate}.`, ...(input.quote ? [input.quote] : [])],
+      warnings: [], citations: [] };
+  }
   if (!start || !input.period) return null;
   if (start.kind === "electronic_unopened" && "channel" in start && start.channel === "e_urzad_skarbowy") return null;
   const kpaStart: DeadlineStart = start.kind === "signed" || start.kind === "picked_up"
