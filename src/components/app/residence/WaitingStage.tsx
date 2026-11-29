@@ -11,6 +11,17 @@ import { shortDate } from "./format";
 
 /* Stage 3 · Waiting: flight-status line (day N against the regional average), what is allowed now, the case path. */
 
+/** Legal stay is not a right to work: the line depends on the ground and on whether this is a renewal. */
+function workFact(c: CaseSnapshot): "workKeep" | "workFirst" | "workStudy" | "workFamily" | "workOther" {
+  const p = c.profile.permitType;
+  if (p === "temporary_residence_study") return "workStudy";
+  if (p === "temporary_residence_family") return "workFamily";
+  if (p === "temporary_residence_work" || p === "temporary_residence_blue_card") {
+    return c.profile.situation === "renew" ? "workKeep" : "workFirst";
+  }
+  return "workOther";
+}
+
 export function WaitingStage({ c }: { c: CaseSnapshot }) {
   const t = useT("residence");
   const today = warsawToday();
@@ -19,6 +30,9 @@ export function WaitingStage({ c }: { c: CaseSnapshot }) {
   const n = filed ? daysSinceFiling(filed, today) : 0;
   const work = c.profile.permitType === "temporary_residence_work" || c.profile.permitType === "temporary_residence_blue_card";
   const suspended = decisionClockNotice(today).suspended;
+  const workKey = workFact(c);
+  const until = c.profile.legalStayUntil ?? null;
+  const cardUntil = until && until > today ? until : null;
   return (
     <>
       {filed ? (
@@ -34,7 +48,10 @@ export function WaitingStage({ c }: { c: CaseSnapshot }) {
       <Block title={t("canDoNow")}>
         <div className="rp-stack">
           <Fact icon="shield" tone="ok" title={t("canStay")} sub={t("canStaySub")} />
-          <Fact icon="alert" tone="deadline" title={t("noTravel")} sub={c.profile.legalStayUntil ? t("noTravelSubDate", { date: shortDate(c.profile.legalStayUntil) }) : t("noTravelSub")} />
+          <Fact icon="case" tone="warn" title={t(workKey)} sub={t(`${workKey}Sub`)} />
+          {cardUntil
+            ? <Fact icon="alert" tone="warn" title={t("travelCard", { date: shortDate(cardUntil) })} sub={t("travelCardSub", { date: shortDate(cardUntil) })} />
+            : <Fact icon="alert" tone="deadline" title={t("travelCheck")} sub={t("travelCheckSub")} />}
           {work ? <Fact icon="case" tone="warn" title={t("jobChange")} sub={t("jobChangeSub")} />
             : <Fact icon="case" tone="warn" title={t("purposeEnds")} sub={t("purposeEndsSub")} />}
           <Fact icon="pin" tone="warn" title={t("moveDuring")} sub={t("moveDuringSub")} />

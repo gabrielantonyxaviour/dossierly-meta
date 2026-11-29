@@ -1,12 +1,6 @@
-import type { Metadata } from "next";
-import { PrivacyScreen } from "@/components/app/privacy/PrivacyScreen";
-import { getT } from "@/lib/i18n/server";
+import { redirect } from "next/navigation";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("privacy");
-  return { title: t("metaTitle") };
-}
-
+/** The earlier on-device privacy screen described a storage model Dossierly no longer uses. Privacy lives in Settings. */
 export default function Page() {
-  return <PrivacyScreen />;
+  redirect("/app/settings");
 }
