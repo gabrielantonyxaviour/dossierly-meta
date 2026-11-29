@@ -1,12 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, InlineError } from "@/components/ui";
 import type { CitedDeadline as Deadline } from "@/lib/look/types";
 import { useT } from "@/lib/i18n/client";
 import { Block } from "@/components/residence/parts";
 import { CitedDeadline } from "../look/CitedDeadline";
 import { initialTaxDelivery, residenceDeliveryRequest, TaxDeliveryForm, taxDeliveryRequest, type TaxDeliveryState } from "../look/TaxDelivery";
-import { useCaseData } from "../shell/case-data";
 import "../look/look.css";
 
 /*
@@ -15,11 +14,12 @@ import "../look/look.css";
  */
 export function LetterDelivery({ documentId, tax }: { documentId: string; tax: boolean }) {
   const t = useT("case");
-  const { refresh } = useCaseData();
   const [value, setValue] = useState<TaxDeliveryState>(initialTaxDelivery);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deadline, setDeadline] = useState<(Deadline & { id: string }) | null>(null);
+  /* The rest of the app learns about the new deadline when the person leaves; refreshing now would hide this result. */
+  useEffect(() => () => { if (deadline) window.dispatchEvent(new Event("dossierly:case-changed")); }, [deadline]);
   const save = async () => {
     setBusy(true); setError(null);
     const delivery = tax ? taxDeliveryRequest(value) : residenceDeliveryRequest(value);
@@ -28,7 +28,7 @@ export function LetterDelivery({ documentId, tax }: { documentId: string; tax: b
     }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { deadline?: Deadline & { id: string }; code?: string } | null;
     setBusy(false);
-    if (res?.ok && body?.deadline) { setDeadline(body.deadline); void refresh(); return; }
+    if (res?.ok && body?.deadline) { setDeadline(body.deadline); return; }
     setError(body?.code === "no_deadline_rule" ? t("deliveryNoRule") : t("deliveryFailed"));
   };
   if (deadline) return <CitedDeadline deadline={deadline} />;
