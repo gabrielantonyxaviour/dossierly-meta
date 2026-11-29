@@ -5,7 +5,7 @@ import { Button, Segmented } from "@/components/ui";
 import { DatePicker } from "@/components/ui/DatePicker";
 import type { CaseSnapshot } from "@/lib/case/types";
 import { daysBetween, warsawDate, warsawToday } from "@/lib/case/next-step";
-import { appealDeadline } from "@/lib/residence/dates";
+import { appealPeriod } from "@/lib/residence/dates";
 import { nextAppointment } from "@/lib/residence/stage";
 import { useT } from "@/lib/i18n/client";
 import { Block, Fact, StatusLine } from "@/components/residence/parts";
@@ -89,8 +89,8 @@ export function DecisionStage({ c }: { c: CaseSnapshot }) {
     );
   }
   if (d.outcome === "refused") {
-    const appeal = appealDeadline(d.deliveredOn);
-    const left = daysBetween(warsawToday(), appeal.dueDate);
+    const appeal = appealPeriod(c, d.deliveredOn, warsawToday());
+    const left = appeal.daysLeft;
     return (
       <>
         <StatusLine word={t("refusedWord")} tone="deadline" sub={left >= 0 ? t("refusedSub", { date: shortDate(appeal.dueDate), n: left }) : t("refusedPassed", { date: shortDate(appeal.dueDate) })}

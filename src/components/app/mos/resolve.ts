@@ -1,5 +1,7 @@
 import type { CaseSnapshot, DOC_KINDS } from "@/lib/case/types";
 
+import type { MosAttachment } from "@/lib/legal/mos-types";
+
 /**
  * Resolves a MOS field's caseKey against the case snapshot.
  * Vocabulary: "profile.<field>", "facts.<key>", "documents.<kind>.<extractedField>".
@@ -42,3 +44,9 @@ export const trData = (t: (k: string) => string, key: string, fallback: string):
   const v = t(key);
   return v === key ? fallback : v;
 };
+
+/** Keep payment instructions tied to the recipients in the form data. */
+export function attachmentDetail(t: (key: string) => string, attachment: MosAttachment): string {
+  if (attachment.kind === "payment") return attachment.detail;
+  return trData(t, `a.${attachment.id}.detail`, attachment.detail);
+}

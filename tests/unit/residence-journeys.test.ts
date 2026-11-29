@@ -60,7 +60,7 @@ async function open(p: Person, locale: Locale = "en") {
   const snapshot = await session.snapshot();
   const names = [p.name, ...(p === arjun ? household.map(m => m.name) : [])];
   assertPlan(snapshot, { ...p, names });
-  if (p !== vihaan) checkPlanScreen(snapshot.profile, p, locale);
+  checkPlanScreen(snapshot.profile, p, locale);
   // A usable Meta key and a deployment misrouting a private vision request must still fail closed.
   expect(() => resolveRole("vision", { ...session.env, MODEL_VISION_USER_PROVIDER: "meta" }, "user"))
     .toThrow(expect.objectContaining({ code: "provider_blocked" }));

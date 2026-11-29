@@ -45,5 +45,7 @@
   "saved": "சேமிக்கப்பட்டது: சந்திப்பும் ஆவணங்களும் உங்கள் வழக்கில் சேர்க்கப்பட்டன.",
   "openCounter": "அந்த நாளுக்கான கவுண்டரைத் திறங்கள்",
   "saveHint": "இந்தச் சந்திப்பைச் சேமித்து, இல்லாதவற்றை உங்கள் ஆவணப் பட்டியலில் சேருங்கள்.",
-  "saveCta": "வழக்கில் சேமி"
+  "saveCta": "வழக்கில் சேமி",
+  "groundOther": "Other (business, research, other)",
+  "confirmFee": "Confirm the fee with your office."
 }

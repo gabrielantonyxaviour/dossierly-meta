@@ -6,7 +6,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { Combobox } from "@/components/ui/Combobox";
 import { VOIVODESHIPS, type PermitType, type Profile, type Situation, type Voivodeship } from "@/lib/case/types";
 import { daysToFile, fileByDate, startByDate } from "@/lib/residence/dates";
-import { CITIES, DEFAULT_VOIVODESHIP, GROUNDS, isGround, VOIVODESHIP_INFO, voivodeshipOfCity, type Ground } from "@/lib/residence/model";
+import { CITIES, DEFAULT_VOIVODESHIP, VOIVODESHIP_INFO, voivodeshipOfCity, type Ground } from "@/lib/residence/model";
 import { warsawToday } from "@/lib/case/next-step";
 import { useT } from "@/lib/i18n/client";
 import { longDate } from "../format";
@@ -74,15 +74,20 @@ const ORDER: Ground[] = ["temporary_residence_work", "temporary_residence_family
 
 export function GroundStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { permitType: PermitType; organisation: string | null }) => void }) {
   const t = useT("residence");
-  const [pick, setPick] = useState<Ground | null>(isGround(profile.permitType) ? profile.permitType : null);
+  const tp = useT("prepare");
+  const [pick, setPick] = useState<PermitType | null>(profile.permitType);
   const [org, setOrg] = useState(profile.organisation ?? "");
   const [tried, setTried] = useState(false);
   const study = pick === "temporary_residence_study";
-  const needsOrg = !!pick && pick !== "temporary_residence_family";
+  const needsOrg = !!pick && pick !== "temporary_residence_family" && pick !== "other";
   return (
     <form className="ob-answer" noValidate onSubmit={(e) => { e.preventDefault(); if (!pick) return setTried(true); onNext({ permitType: pick, organisation: needsOrg ? org.trim() || null : profile.organisation }); }}>
-      <OptionList<Ground> label={t("groundLabel")} value={pick} onChange={setPick}
-        options={ORDER.filter((g) => GROUNDS.includes(g)).map((g) => ({ value: g, icon: GROUND_ICON[g], label: t(`ground${GROUND_KEY[g]}`), sub: t(`ground${GROUND_KEY[g]}Sub`) }))} />
+      <OptionList<PermitType> label={t("groundLabel")} value={pick} onChange={setPick} options={[
+        ...ORDER.map(g => ({
+          value: g, icon: GROUND_ICON[g], label: t(`ground${GROUND_KEY[g]}`), sub: t(`ground${GROUND_KEY[g]}Sub`),
+        })),
+        { value: "other", icon: "case", label: tp("groundOther") },
+      ]} />
       <Err show={tried && !pick} text={t("pickOne")} />
       {needsOrg && (
         <label className="ob-field">

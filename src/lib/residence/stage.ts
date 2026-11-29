@@ -1,3 +1,4 @@
+import { openResidenceLetterDeadlines } from "./letters";
 import { warsawDate, warsawToday } from "@/lib/case/warsaw";
 import { RESIDENCE_STAGES, type CaseSnapshot, type Profile, type ResidenceStage } from "@/lib/case/types";
 
@@ -40,15 +41,7 @@ export function storedStage(p: Profile): ResidenceStage {
 
 /** An open deadline that came from a letter (triggered by a document) or a summons. */
 export function openLetterDeadline(c: CaseSnapshot) {
-  const documents = new Map(c.documents.map((doc) => [doc.id, doc]));
-  return c.deadlines
-    .filter((d) => {
-      if (d.status !== "open" || d.engine === "ordynacja" || !d.triggeredBy) return false;
-      const doc = documents.get(d.triggeredBy);
-      return doc?.kind === "letter" && !doc.extractedFields.draft
-        && (doc.extractedFields.authorityFamily ?? "residence") === "residence";
-    })
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
+  return openResidenceLetterDeadlines(c)[0] ?? null;
 }
 
 /** The nearest appointment today or later. */

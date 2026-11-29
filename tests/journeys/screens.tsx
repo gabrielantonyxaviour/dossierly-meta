@@ -30,8 +30,11 @@ export function checkPlanScreen(profile: Profile, p: Person, locale: Locale) {
     const date = longDate(p.fileBy);
     expect(plan).toContain(renderToStaticMarkup(<>{translator(locale, "residence")("fileByTitle", { date })}</>));
   }
-  if (p.total !== null) {
-    expect(plan).toContain(p.name);
+  expect(plan).toContain(p.name);
+  if (p.total === null) {
+    expect(plan).toContain(translator(locale, "prepare")("confirmFee"));
+    expect(plan).not.toContain("0 zł");
+  } else {
     expect(plan).toContain(translator(locale, "residence")("planFeesTotal", { total: zl(p.total), n: p.fees.length * 2 }));
   }
 }

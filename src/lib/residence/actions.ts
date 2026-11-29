@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PERMIT_TYPES, RESIDENCE_STAGES, type CaseSnapshot, type Deadline, type HouseholdMember } from "@/lib/case/types";
 import { CHECK_ID } from "./checklist";
-import { appealDeadline } from "./dates";
+import { APPEAL_DEADLINE_ID, appealDeadline } from "./dates";
 import { under16From } from "./model";
 import { stagePatch } from "./stage";
 
@@ -36,7 +36,7 @@ export const residenceActionSchema = z.discriminatedUnion("action", [
 ]);
 export type ResidenceAction = z.infer<typeof residenceActionSchema>;
 
-export const APPEAL_DEADLINE_ID = "ddl_appeal";
+export { APPEAL_DEADLINE_ID } from "./dates";
 
 export type ResidencePlan = {
   profile?: Record<string, unknown>;
@@ -63,6 +63,7 @@ export function planResidenceAction(c: CaseSnapshot, a: ResidenceAction, today: 
     case "household": {
       const onDate = p.legalStayUntil ?? today;
       const members: HouseholdMember[] = a.members.map((m) => ({
+        decision: p.household?.find((person) => person.id === m.id)?.decision,
         id: m.id ?? memberId(),
         name: m.name,
         relation: m.relation,

@@ -24,6 +24,14 @@ export const VOIVODESHIPS = [
   "podkarpackie", "podlaskie", "pomorskie", "slaskie", "swietokrzyskie", "warminsko_mazurskie", "wielkopolskie", "zachodniopomorskie",
 ] as const;
 
+export const decisionSchema = z.object({
+  outcome: z.enum(["approved", "refused"]),
+  deliveredOn: isoDate,
+  /** Approved: the last day of the new permit, when known. */
+  validUntil: isoDate.nullable(),
+  cardCollectedOn: isoDate.nullable(),
+}).strict();
+
 export const householdMemberSchema = z.object({
   id,
   name: text(120),
@@ -31,13 +39,8 @@ export const householdMemberSchema = z.object({
   birthYear: z.number().int().min(1920).max(2100).nullable(),
   under16: z.boolean(),
   permitType: z.enum(PERMIT_TYPES),
-}).strict();
-export const decisionSchema = z.object({
-  outcome: z.enum(["approved", "refused"]),
-  deliveredOn: isoDate,
-  /** Approved: the last day of the new permit, when known. */
-  validUntil: isoDate.nullable(),
-  cardCollectedOn: isoDate.nullable(),
+  /** A planning roster may have no decision for this person. */
+  decision: decisionSchema.nullable().optional(),
 }).strict();
 
 export const profileSchema = z.object({
@@ -58,6 +61,7 @@ export const profileSchema = z.object({
   legalStayUntil: isoDate.nullable().optional(),
   /** Primary applicant qualifies for the under-16 residence card fee. Older profiles lack this flag. */
   under16: z.boolean().optional(),
+  birthYear: householdMemberSchema.shape.birthYear.optional(),
   household: z.array(householdMemberSchema).max(3).optional(),
   /** Whether the employer pays the permit fees: "unsure" is a real answer. */
   employerPays: z.enum(["yes", "no", "unsure"]).nullable().optional(),

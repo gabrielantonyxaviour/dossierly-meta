@@ -1,17 +1,9 @@
 "use client";
-import type { NextStep } from "@/lib/case/next-step";
+import { nextStepHref, type NextStep } from "@/lib/case/next-step";
 import type { CaseSnapshot } from "@/lib/case/types";
 import { ButtonLink, Pill } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { longDay, timeLabel } from "../format";
-
-function href(n: NextStep): string {
-  if (n.kind === "deadline" && n.id) return `/app/case/deadlines/${n.id}`;
-  if (n.kind === "document" && n.id) return `/app/case/documents/${n.id}`;
-  if (n.kind === "appointment") return "/app/case?tab=dates";
-  if (n.kind === "task") return "/app/case?tab=tasks";
-  return "/app/case";
-}
 
 /** The single most urgent thing, with a countdown when it is dated. */
 export function NextStepCard({ next, snapshot }: { next: NextStep | null; snapshot: CaseSnapshot }) {
@@ -61,7 +53,9 @@ export function NextStepCard({ next, snapshot }: { next: NextStep | null; snapsh
         </div>
       </div>
       <div className="hm-next-actions">
-        <ButtonLink href={href(next)} variant="primary" iconEnd="forward">{next.kind === "deadline" ? t("howCounted") : t("open")}</ButtonLink>
+        <ButtonLink href={nextStepHref(next)} variant="primary" iconEnd="forward">
+          {next.kind === "deadline" ? t("howCounted") : t("open")}
+        </ButtonLink>
         <ButtonLink href={`/app/chat?q=${ask}${attach}`} variant="secondary" icon="sparkle">{t("ask")}</ButtonLink>
       </div>
     </section>

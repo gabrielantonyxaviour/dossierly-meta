@@ -15,6 +15,14 @@ export type NextStep = {
   reason: string;
 };
 
+export function nextStepHref(n: NextStep): string {
+  if (n.kind === "deadline" && n.id) return `/app/case/deadlines/${n.id}`;
+  if (n.kind === "document" && n.id) return `/app/case/documents/${n.id}`;
+  if (n.kind === "appointment") return "/app/case?tab=dates";
+  if (n.kind === "task") return "/app/case?tab=tasks";
+  return "/app/case";
+}
+
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

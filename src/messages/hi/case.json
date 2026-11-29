@@ -142,5 +142,7 @@
   "packSave": "टेक्स्ट फ़ाइल के रूप में सहेजें",
   "packNote": "इसे पत्रों की प्रतियों के साथ भेजें। पहले नाम और नंबर जाँच लें।",
   "markAnswered": "मैंने इसका जवाब दे दिया",
-  "reopenDeadline": "अभी जवाब नहीं दिया? फिर से खोलें"
+  "reopenDeadline": "अभी जवाब नहीं दिया? फिर से खोलें",
+  "dateUnknown": "Date unknown",
+  "householdExpirySource": "Each end date comes from that person’s decision."
 }

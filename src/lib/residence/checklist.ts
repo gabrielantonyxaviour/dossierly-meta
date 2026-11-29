@@ -1,5 +1,5 @@
 import type { CaseSnapshot, DOC_KINDS, PermitType } from "@/lib/case/types";
-import { feeLines, isGround } from "./model";
+import { caseFees, isGround } from "./model";
 
 /*
  * The Prepare checklist: what MOS needs for the person's ground, plus one pair of fee transfers per person.
@@ -48,7 +48,7 @@ function groundItems(ground: PermitType | null): Base[] {
 }
 
 /** All items for this case, with their done state. */
-export function checklist(c: CaseSnapshot): CheckItem[] {
+export function checklist(c: CaseSnapshot, fees = caseFees(c.profile)): CheckItem[] {
   const p = c.profile;
   const household = p.household ?? [];
   const items: Base[] = [
@@ -61,7 +61,7 @@ export function checklist(c: CaseSnapshot): CheckItem[] {
     items.push({ id: "fam_civil", group: "family", key: "famCivil" }, { id: "fam_translate", group: "family", key: "famTranslate" });
     items.push({ id: "fam_income", group: "family", key: "famIncome", vars: { n: household.length + 1 } });
   }
-  for (const f of feeLines({ name: p.fullName ?? "", permitType: p.permitType, under16: p.under16 }, household)) {
+  for (const f of fees.lines) {
     const who = f.memberId === "me" ? "" : f.who;
     items.push({ id: `fee_stamp_${f.memberId}`, group: "fees", key: who ? "feeStampFor" : "feeStamp", vars: { amount: f.stamp, name: who } });
     items.push({ id: `fee_card_${f.memberId}`, group: "fees", key: who ? "feeCardFor" : "feeCard", vars: { amount: f.card, name: who } });

@@ -5,7 +5,7 @@ import type { CaseSnapshot } from "@/lib/case/types";
 import { warsawToday } from "@/lib/case/next-step";
 import { checklist, GROUP_ORDER, type CheckItem } from "@/lib/residence/checklist";
 import { daysToFile, fileByDate, startByDate } from "@/lib/residence/dates";
-import { FEE_ACCOUNTS, VOIVODESHIP_INFO } from "@/lib/residence/model";
+import { caseFees, FEE_ACCOUNTS, VOIVODESHIP_INFO } from "@/lib/residence/model";
 import { useT } from "@/lib/i18n/client";
 import { Block, StatusLine } from "@/components/residence/parts";
 import { shortDate } from "./format";
@@ -53,7 +53,10 @@ export function PrepareStage({ c }: { c: CaseSnapshot }) {
   const t = useT("residence");
   const { act, busy } = useResidence();
   const router = useRouter();
-  const items = checklist(c);
+  const tp = useT("prepare");
+  const fees = caseFees(c.profile);
+  const unquoted = fees.people.filter(person => !person.fee);
+  const items = checklist(c, fees);
   const done = items.filter((i) => i.done).length;
   const until = c.profile.legalStayUntil;
   const today = warsawToday();
@@ -71,13 +74,20 @@ export function PrepareStage({ c }: { c: CaseSnapshot }) {
       {!until && <ButtonLink href="/app/residence/start" variant="secondary" icon="calendar">{t("addEndDate")}</ButtonLink>}
       {GROUP_ORDER.map((g) => {
         const rows = items.filter((i) => i.group === g);
+        if (g === "fees" && !rows.length) {
+          return <Block key={g} title={t("fileEmployer")}><p className="rp-note">{tp("confirmFee")}</p></Block>;
+        }
         if (!rows.length) return null;
         return (
-          <Block key={g} title={t(`group_${g}`)} aside={<span className="ui-meta ui-num">{rows.filter((r) => r.done).length}/{rows.length}</span>}>
+          <Block key={g} title={g === "fees" && unquoted.length ? t("fileEmployer") : t(`group_${g}`)}
+            aside={<span className="ui-meta ui-num">{rows.filter((r) => r.done).length}/{rows.length}</span>}>
             <ul className="rp-check">
               {rows.map((it) => <Row key={it.id} c={c} item={it} busy={busy} onTick={(v) => void act({ action: "tick", item: it.id, done: v })} />)}
             </ul>
-            {g === "fees" && <p className="rp-note">{t("feesNote")}</p>}
+            {g === "fees" && unquoted.map(person => (
+              <p className="rp-note" key={person.id}>{person.name || t("you")} · {tp("confirmFee")}</p>
+            ))}
+            {g === "fees" && !unquoted.length && <p className="rp-note">{t("feesNote")}</p>}
           </Block>
         );
       })}

@@ -45,5 +45,7 @@
   "saved": "Збережено: візит і документи додано до вашої справи.",
   "openCounter": "Відкрити віконце на цей день",
   "saveHint": "Збережіть цей візит і додайте відсутнє до списку документів.",
-  "saveCta": "Зберегти у справі"
+  "saveCta": "Зберегти у справі",
+  "groundOther": "Other (business, research, other)",
+  "confirmFee": "Confirm the fee with your office."
 }

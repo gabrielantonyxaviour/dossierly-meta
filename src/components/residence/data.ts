@@ -42,21 +42,42 @@ export const HOUSEHOLD = [
 export type Step = { state: "done" | "now" | "next" | "you"; title: string; sub?: string; tag?: { tone: "ok" | "warn" | "deadline" | "official" | "info"; text: string }; icon?: IconName };
 
 /** The case path shown on Waiting and After: where the whole case stands. */
-export const PATH: { id: StageId; title: string; date: string; detail?: string }[] = [
-  { id: "prepare", title: "Documents ready", date: "4 Dec 2026", detail: "11 of 11 items, both fees paid" },
-  { id: "file", title: "Filed in MOS", date: "8 Dec 2026", detail: "UPO receipt saved · case " + PERSON.caseNo },
-  { id: "waiting", title: "Certificate of legal stay", date: "21 Dec 2026", detail: "You may stay and work while the case runs" },
-  { id: "letter", title: "Wezwanie answered", date: "22 Feb 2027", detail: "Employer certificate and lease sent by e-Doręczenia" },
-  { id: "visit", title: "Fingerprints given", date: "18 Mar 2027", detail: "Passport shown, signature taken" },
+export const PATH: { id: StageId; title: string; date: string; detail?: string; complete?: boolean }[] = [
+  {
+    id: "prepare", complete: true, title: "Documents ready", date: "4 Dec 2026",
+    detail: "11 of 11 items, both fees paid",
+  },
+  {
+    id: "file", complete: true, title: "Filed in MOS", date: "8 Dec 2026",
+    detail: "UPO receipt saved · case " + PERSON.caseNo,
+  },
+  {
+    id: "waiting", complete: true, title: "Certificate of legal stay", date: "21 Dec 2026",
+    detail: "You may stay and work while the case runs",
+  },
+  {
+    id: "letter", complete: true, title: "Wezwanie answered", date: "22 Feb 2027",
+    detail: "Employer certificate and lease sent by e-Doręczenia",
+  },
+  {
+    id: "visit", complete: true, title: "Fingerprints given", date: "18 Mar 2027",
+    detail: "Passport shown, signature taken",
+  },
   { id: "decision", title: "Decision", date: "expected Jun 2027 – Jun 2028", detail: "Mazowieckie average in 2026: 394 days" },
   { id: "after", title: "Card collected", date: "after the decision", detail: "One visit, about 3–4 weeks after the decision" },
 ];
 
 /** The same path as seen while waiting (1 Feb 2027): what is done, and what usually comes next. */
-export const WAIT_PATH: { id: string; title: string; date: string; detail?: string }[] = [
-  { id: "prepare", title: "Documents ready", date: "4 Dec 2026", detail: "11 of 11 items, both fees paid" },
-  { id: "file", title: "Filed in MOS", date: "8 Dec 2026", detail: "UPO receipt saved" },
-  { id: "cert", title: "Certificate of legal stay", date: "21 Dec 2026", detail: "You may stay and work while the case runs" },
+export const WAIT_PATH: { id: string; title: string; date: string; detail?: string; complete?: boolean }[] = [
+  {
+    id: "prepare", complete: true, title: "Documents ready", date: "4 Dec 2026",
+    detail: "11 of 11 items, both fees paid",
+  },
+  { id: "file", complete: true, title: "Filed in MOS", date: "8 Dec 2026", detail: "UPO receipt saved" },
+  {
+    id: "cert", complete: true, title: "Certificate of legal stay", date: "21 Dec 2026",
+    detail: "You may stay and work while the case runs",
+  },
   { id: "review", title: "Office reviews your file", date: "now", detail: "It may send a letter asking for documents (wezwanie). Dossierly reads it the day it arrives." },
   { id: "visit", title: "Fingerprint visit", date: "the office sets the date", detail: "At least 7 days' notice" },
   { id: "decision", title: "Decision", date: "expected Jun 2027 – Jun 2028", detail: "Mazowieckie average in 2026: 394 days" },

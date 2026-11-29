@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { CommitRequest, CommitResult, LookRead } from "@/lib/look/types";
+import { residenceDelivery, type ElectronicStatus, type ResidenceVia } from "@/lib/look/residence-delivery";
 import { Button, InlineError, Segmented, Sheet } from "@/components/ui";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Icon } from "@/components/Icon";
@@ -14,8 +15,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
-type Via = "delivered" | "notice" | "electronic";
-const VIA_IDS: Via[] = ["delivered", "notice", "electronic"];
+const VIA_IDS: ResidenceVia[] = ["delivered", "notice", "electronic"];
 const viaOptions = (t: T) => VIA_IDS.map((value) => ({ value, label: t(`via_${value}`), help: t(`via_${value}Help`) }));
 const FACTS = ["caseNumber", "office", "filedAt", "upoReceivedAt", "mosStatus", "inpolStatus"];
 const factLabel = (t: T, k: string) => (FACTS.includes(k) ? t(`fact_${k}`) : k);
@@ -40,7 +40,8 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
   const needsDelivery = isLetter && !!rule?.amount && rule.from === "delivery";
   const tax = read.authorityFamily === "tax";
   const [taxVia, setTaxVia] = useState<TaxDeliveryState>(initialTaxDelivery);
-  const [via, setVia] = useState<Via>("delivered");
+  const [via, setVia] = useState<ResidenceVia>("delivered");
+  const [opened, setOpened] = useState<ElectronicStatus | null>(null);
   const [date, setDate] = useState(warsawToday());
   const [facts, setFacts] = useState<Record<string, string>>(() => ({ ...read.facts }) as Record<string, string>);
   const [editing, setEditing] = useState<string | null>(null);
@@ -48,11 +49,16 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
   const [error, setError] = useState<string | null>(null);
   if (!canSave(read)) return null;
 
+  const delivery: CommitRequest["delivery"] | null = !needsDelivery ? undefined
+    : tax ? taxDeliveryRequest(taxVia) : residenceDelivery(via, opened, date);
+  const electronic = via === "electronic";
+  const dateLabel = electronic ? t(opened === "opened" ? "taxDateOpened" : "taxDateArrived")
+    : t(via === "notice" ? "dateNotice" : "dateReached");
   const save = async () => {
+    if (delivery === null) return;
     setBusy(true);
     setError(null);
     const corrections = Object.fromEntries(Object.entries(facts).filter(([k, v]) => v.trim() && v !== (read.facts as Record<string, string>)[k]));
-    const delivery: CommitRequest["delivery"] = !needsDelivery ? undefined : tax ? taxDeliveryRequest(taxVia) : (via === "notice" ? { kind: "notice", firstNoticeDate: date } : { kind: via, date });
     try {
       const result = await commitLook({ lookId: read.lookId, delivery, corrections: Object.keys(corrections).length ? corrections : undefined });
       announceCaseChange();
@@ -100,15 +106,29 @@ export function LookConfirm({ read, onDone, sheet }: Props) {
         <div className="lk-via">
           <p className="label" style={{ margin: "0 0 10px" }}>{t("viaQuestion")}</p>
           <Segmented value={via} onChange={setVia} options={VIA} label={t("viaLabel")} />
-          <p className="small muted" style={{ margin: "10px 0" }}>{VIA.find((v) => v.value === via)?.help}</p>
-          <DatePicker value={date} onChange={setDate} max={warsawToday()} ariaLabel={via === "notice" ? t("dateNotice") : t("dateReached")} />
+          {electronic && <>
+            <p className="label" style={{ margin: "10px 0" }}>{t("taxOpenedLabel")}</p>
+            <Segmented value={opened ?? ""} label={t("taxOpenedLabel")} onChange={(v) => v && setOpened(v)}
+              options={[
+                { value: "opened", label: t("taxOpenedYes") },
+                { value: "unopened", label: t("taxOpenedNo") },
+              ]} />
+          </>}
+          {(!electronic || opened) && <>
+            <p className="small muted" style={{ margin: "10px 0" }}>
+              {electronic ? t(opened === "opened" ? "taxHelpOpened" : "taxHelpUnopenedEd")
+                : VIA.find((v) => v.value === via)?.help}
+            </p>
+            <DatePicker value={date} onChange={setDate} max={warsawToday()} ariaLabel={dateLabel} />
+          </>}
         </div>
       )}
       {error && <InlineError message={error} />}
     </div>
   );
   const action = (
-    <Button variant="primary" size="lg" block loading={busy} disabled={busy} onClick={() => void save()}>
+    <Button variant="primary" size="lg" block loading={busy}
+      disabled={busy || delivery === null} onClick={() => void save()}>
       {busy ? t("working") : needsDelivery ? t("workOut") : t("saveCase")}
     </Button>
   );

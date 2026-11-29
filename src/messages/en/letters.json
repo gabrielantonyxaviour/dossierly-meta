@@ -80,5 +80,7 @@
   "backToCase": "Back to case",
   "readAnother": "Read another letter",
   "addReminder": "Add to case and set a reminder",
-  "calendarFile": "Calendar file"
+  "calendarFile": "Calendar file",
+  "receivedOn": "Received {date}",
+  "deadlineNeedsDelivery": "The deadline needs the delivery date."
 }

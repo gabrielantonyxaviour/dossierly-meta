@@ -17,7 +17,7 @@ export function CaseFile({ profile, step }: { profile: Profile; step: number }) 
   const household = profile.household ?? [];
   const rows: [string, string | null][] = [
     [tr("fileSituation"), profile.situation ? tr(`sit${profile.situation[0]!.toUpperCase()}${profile.situation.slice(1)}Short`) : null],
-    [t("filePermit"), profile.permitType && profile.permitType !== "other" ? permitShort(tr, profile.permitType) : null],
+    [t("filePermit"), profile.permitType ? permitShort(tr, profile.permitType) : null],
     [tr("fileRegion"), profile.voivodeship ? [profile.city, VOIVODESHIP_INFO[profile.voivodeship].name].filter(Boolean).join(", ") : null],
     [tr("fileFileBy"), profile.legalStayUntil ? day(fileByDate(profile.legalStayUntil)) : null],
     [tr("fileEmployer"), profile.employerPays ? tr(`pays_${profile.employerPays}`) : null],

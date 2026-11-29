@@ -142,5 +142,7 @@
   "packSave": "உரைக் கோப்பாகச் சேமி",
   "packNote": "கடிதங்களின் நகல்களுடன் அனுப்புங்கள். முதலில் பெயர்களையும் எண்களையும் சரிபாருங்கள்.",
   "markAnswered": "இதற்குப் பதில் அனுப்பிவிட்டேன்",
-  "reopenDeadline": "இன்னும் பதில் அனுப்பவில்லையா? மீண்டும் திற"
+  "reopenDeadline": "இன்னும் பதில் அனுப்பவில்லையா? மீண்டும் திற",
+  "dateUnknown": "Date unknown",
+  "householdExpirySource": "Each end date comes from that person’s decision."
 }

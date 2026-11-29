@@ -5,6 +5,7 @@ import { dayLabel } from "../format";
 import { useCaseData } from "../shell/case-data";
 import "./case.css";
 import { isMissingPhoto, openPhotoTask, photoCheckHref } from "../photo-link";
+import { isIncomingLetter } from "@/lib/residence/letters";
 import { DraftReply } from "../residence/DraftReply";
 import { AdviserPack } from "./AdviserPack";
 
@@ -62,7 +63,8 @@ export function DocumentDetail({ id }: { id: string }) {
         </Section>
       )}
 
-      {d.kind === "letter" && d.status === "have" && <DraftReply documentId={d.id} />}
+      {isIncomingLetter(d) && <DraftReply key={d.id} documentId={d.id}
+        documents={tax ? undefined : snapshot.documents} />}
       {tax && <AdviserPack documentId={d.id} />}
 
       {events.length > 0 && (

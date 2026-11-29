@@ -142,5 +142,7 @@
   "packSave": "Зберегти як текстовий файл",
   "packNote": "Надішліть його разом із копіями листів. Спершу перевірте імена й номери.",
   "markAnswered": "Я вже відповів(-ла)",
-  "reopenDeadline": "Ще не відповіли? Відкрити знову"
+  "reopenDeadline": "Ще не відповіли? Відкрити знову",
+  "dateUnknown": "Date unknown",
+  "householdExpirySource": "Each end date comes from that person’s decision."
 }

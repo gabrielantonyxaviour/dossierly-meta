@@ -1,4 +1,6 @@
-import type { HouseholdMember, PermitType, Voivodeship } from "@/lib/case/types";
+import type { HouseholdMember, PermitType, Profile, Voivodeship } from "@/lib/case/types";
+
+import { warsawToday } from "@/lib/case/warsaw";
 
 /*
  * Residence-case reference data. Sources (research of 13 Nov 2026, ~/Documents/poland/dossierly/research):
@@ -60,7 +62,7 @@ export const voivodeshipOfCity = (city: string | null | undefined): Voivodeship 
 
 export const DEFAULT_VOIVODESHIP: Voivodeship = "mazowieckie";
 
-/** The four grounds the residence flow covers, as stored permit types. */
+/** The four permit grounds with known fee amounts. */
 export const GROUNDS = ["temporary_residence_work", "temporary_residence_blue_card", "temporary_residence_family", "temporary_residence_study"] as const satisfies readonly PermitType[];
 export type Ground = (typeof GROUNDS)[number];
 export const isGround = (p: string | null | undefined): p is Ground => !!p && (GROUNDS as readonly string[]).includes(p);
@@ -83,20 +85,39 @@ export const familyIncomeNeeded = (members: number): number => FAMILY_INCOME_PER
 /** Under 16 on `onDate` from a birth year alone: true only when certainly under 16 (born after onDate's year minus 16). */
 export function under16From(birthYear: number | null, onDate: string): boolean {
   if (!birthYear) return false;
-  return Number(onDate.slice(0, 4)) - birthYear < 16;
+  const ageThisYear = Number(onDate.slice(0, 4)) - birthYear;
+  return ageThisYear >= 0 && ageThisYear < 16;
 }
 
 export type FeeLine = { who: string; memberId: string; stamp: number; card: number };
 
-/** Return a pair of transfers for each known ground. An unspecified ground has no quote. */
-type Applicant = { name: string; permitType: PermitType | null; under16?: boolean };
+type Applicant = { name: string; permitType: PermitType | null; under16?: boolean; birthYear?: number | null };
 
-export function feeLines(own: Applicant, household: HouseholdMember[]): FeeLine[] {
-  const people = [{ ...own, id: "me", under16: own.under16 ?? false }, ...household];
+/** Return a pair of transfers for each known ground. An unspecified ground has no quote. */
+export function feeLines(own: Applicant, household: HouseholdMember[], today = warsawToday()): FeeLine[] {
+  const under16 = own.under16 || under16From(own.birthYear ?? null, today);
+  const people = [{ ...own, id: "me", under16 }, ...household];
   return people.flatMap(({ name, id, permitType, under16 }) => {
     const stamp = stampDuty(permitType);
     return stamp === null ? [] : [{ who: name, memberId: id, stamp, card: cardFee(under16, permitType) }];
   });
+}
+
+/** Include every applicant, even when the office needs to confirm an unquoted fee. */
+export function caseFees(profile: Profile, today = warsawToday()) {
+  const household = profile.household ?? [];
+  const own = {
+    name: profile.fullName ?? "",
+    permitType: profile.permitType,
+    under16: profile.under16,
+    birthYear: profile.birthYear,
+  };
+  const lines = feeLines(own, household, today);
+  const people = [
+    { id: "me", name: own.name, member: null },
+    ...household.map(member => ({ id: member.id, name: member.name, member })),
+  ].map(person => ({ ...person, fee: lines.find(line => line.memberId === person.id) }));
+  return { lines, people };
 }
 
 export const feeTotal = (lines: FeeLine[]): number => lines.reduce((n, l) => n + l.stamp + l.card, 0);

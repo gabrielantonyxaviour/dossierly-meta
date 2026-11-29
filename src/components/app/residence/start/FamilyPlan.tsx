@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { Button, IconButton, OptionGrid, Pill } from "@/components/ui";
 import { Checkbox } from "@/components/ui/Checkbox";
-import type { HouseholdMember, PermitType, Profile } from "@/lib/case/types";
-import { feeLines, feeTotal, familyIncomeNeeded } from "@/lib/residence/model";
+import type { PermitType, Profile } from "@/lib/case/types";
+import { caseFees, feeTotal, familyIncomeNeeded } from "@/lib/residence/model";
 import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
 import { Fact } from "@/components/residence/parts";
@@ -72,21 +72,23 @@ export function FamilyStep({ profile, busy, onNext }: { profile: Profile; busy: 
 /** The summary: everyone's case, their fees, the file-by date and the first thing to do. */
 export function PlanSummary({ profile }: { profile: Profile }) {
   const t = useT("residence");
-  const household: HouseholdMember[] = profile.household ?? [];
-  const lines = feeLines({ name: profile.fullName ?? t("you"), permitType: profile.permitType }, household);
+  const tp = useT("prepare");
+  const { lines, people } = caseFees(profile);
   const letter = profile.situation === "letter";
   const stagePill = <Pill tone="warn">{letter ? t("stage_waiting") : t("stage_prepare")}</Pill>;
   return (
     <div className="rp-stack rs-plan">
-      <p className="rp-lead">{household.length ? t("planSubMany", { n: household.length + 1 }) : t("planSubOne")}</p>
+      <p className="rp-lead">{people.length > 1 ? t("planSubMany", { n: people.length }) : t("planSubOne")}</p>
       <div className="rp-stack">
-        {lines.map((l, i) => {
-          const m = household[i - 1];
-          const role = m ? memberRole(t, m) : t("roleYou", { permit: permitShort(t, profile.permitType) });
-          return <Fact key={l.memberId} icon="case" title={l.who || t("you")} sub={`${role} · ${t("feePair", { stamp: l.stamp, card: l.card })}`} end={stagePill} />;
+        {people.map(({ id, name, member, fee }) => {
+          const role = member ? memberRole(t, member) : t("roleYou", { permit: permitShort(t, profile.permitType) });
+          const amount = fee ? t("feePair", { stamp: fee.stamp, card: fee.card }) : tp("confirmFee");
+          return <Fact key={id} icon="case" title={name || t("you")} sub={`${role} · ${amount}`} end={stagePill} />;
         })}
       </div>
-      <p className="rp-note">{t("planFeesTotal", { total: zl(feeTotal(lines)), n: lines.length * 2 })}</p>
+      {lines.length === people.length && (
+        <p className="rp-note">{t("planFeesTotal", { total: zl(feeTotal(lines)), n: lines.length * 2 })}</p>
+      )}
       {profile.legalStayUntil && !letter && <FileByCallout until={profile.legalStayUntil} />}
       <div className="rp-callout tone-user">
         <b>{letter ? t("planNextLetter") : t("planNextEdelivery")}</b>

@@ -1,3 +1,4 @@
+import type { Draft } from "../case/letter-drafts";
 import type { CaseDocument } from "../case/types";
 import { daysBetween, warsawDate, warsawToday } from "../case/next-step";
 import type { Finding } from "../onboarding/findings";
@@ -18,8 +19,7 @@ export const deadlineOf = (fs: Finding[]) => fs.find((f): f is Of<"deadline"> =>
 export const requestedDoc = (fs: Finding[]) => fs.find((f): f is Of<"document"> => f.kind === "document" && f.status === "requested");
 export const eventId = (messageId: string) => `evt_${messageId}`.slice(0, 64);
 
-export type Draft = { kind: "reply" | "institution"; title: string; to: string; subject: string; body: string; language: "pl" | "en" };
-export const DRAFT_TITLES = { reply: "Reply to the office", institution: "Request to the dean’s office" } as const;
+export { DRAFT_TITLES, type Draft } from "../case/letter-drafts";
 
 /** Tomorrow 09:00 Warsaw wall-clock, as an ISO timestamp with the right offset. */
 export function tomorrowNine(now: Date): string {

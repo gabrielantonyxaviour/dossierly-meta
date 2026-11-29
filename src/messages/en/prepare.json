@@ -45,5 +45,7 @@
   "saved": "Saved: appointment and documents added to your case.",
   "openCounter": "Open the Counter for the day",
   "saveHint": "Save this appointment and add the missing items to your documents list.",
-  "saveCta": "Save to case"
+  "saveCta": "Save to case",
+  "groundOther": "Other (business, research, other)",
+  "confirmFee": "Confirm the fee with your office."
 }

@@ -9,11 +9,10 @@ import { memberRole, permitShort } from "./start/FamilyPlan";
 import { casePath } from "./path";
 import { shortDate } from "./format";
 
-/* Stage 7 · Card and after: duties while the card is valid and the next renewal date for everyone in the household
-   (a new application, prepared 3 months before the permit ends; family permits end with the sponsor's, art. 162). */
-
 export function AfterStage({ c }: { c: CaseSnapshot }) {
   const t = useT("residence");
+  const tc = useT("case");
+  const expiry = (date?: string | null) => date ? t("cardEnds", { date: shortDate(date) }) : tc("dateUnknown");
   const d = c.profile.decision;
   const today = warsawToday();
   const until = d?.validUntil ?? null;
@@ -41,12 +40,13 @@ export function AfterStage({ c }: { c: CaseSnapshot }) {
       <Block title={t("household")}>
         <div className="rp-stack">
           <Fact icon="user" title={c.profile.fullName ?? t("you")} sub={t("roleYou", { permit: permitShort(t, c.profile.permitType) })}
-            end={<Pill tone="ok">{prep ? t("prepFrom", { date: shortDate(prep) }) : t("cardCollectedPill")}</Pill>} />
+            end={<Pill tone="ok">{expiry(until)}</Pill>} />
           {household.map((m) => (
-            <Fact key={m.id} icon="user" title={m.name} sub={memberRole(t, m)} end={<Pill tone="warn">{prep && m.permitType === "temporary_residence_family" ? t("prepFrom", { date: shortDate(prep) }) : t("ownDates")}</Pill>} />
+            <Fact key={m.id} icon="user" title={m.name} sub={memberRole(t, m)}
+              end={<Pill tone="warn">{expiry(m.decision?.validUntil)}</Pill>} />
           ))}
         </div>
-        {household.length > 0 && <p className="rp-note">{t("familyEndsWithYours")}</p>}
+        {household.length > 0 && <p className="rp-note">{tc("householdExpirySource")}</p>}
       </Block>
       <Block title={t("wholeCase")}><CasePath items={casePath(c, t)} current="after" label={t("pathAria")} /></Block>
     </>

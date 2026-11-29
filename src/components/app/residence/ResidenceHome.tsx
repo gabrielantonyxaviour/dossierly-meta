@@ -2,10 +2,12 @@
 import { ButtonLink, Section } from "@/components/ui";
 import type { NextStep } from "@/lib/case/next-step";
 import type { CaseSnapshot } from "@/lib/case/types";
-import { warsawToday } from "@/lib/case/next-step";
+import { nextStepHref, warsawToday } from "@/lib/case/next-step";
 import { checklist } from "@/lib/residence/checklist";
-import { appealDeadline, daysSinceFiling, daysToFile, fileByDate, renewalPrepDate, startByDate, waitShare } from "@/lib/residence/dates";
-import { currentStage } from "@/lib/residence/stage";
+import {
+  appealPeriod, daysSinceFiling, daysToFile, fileByDate, renewalPrepDate, startByDate, waitShare,
+} from "@/lib/residence/dates";
+import { currentStage, openLetterDeadline } from "@/lib/residence/stage";
 import { useT } from "@/lib/i18n/client";
 import { CasePath, StatusLine } from "@/components/residence/parts";
 import { NextStepCard } from "../home/NextStepCard";
@@ -19,15 +21,22 @@ import "./residence-app.css";
 
 function Hero({ c, next }: { c: CaseSnapshot; next: NextStep | null }) {
   const t = useT("residence");
+  const home = useT("home");
   const p = c.profile;
   const stage = currentStage(c);
   const today = warsawToday();
   const urgent = next && (next.kind === "deadline" || next.kind === "appointment") && next.daysLeft !== null && next.daysLeft <= 14;
   if (stage === "letter" || stage === "visit" || (urgent && stage !== "decision")) {
+    const visit = next ? next.kind === "appointment" : stage === "visit";
+    const letter = next ? next.kind === "deadline" && openLetterDeadline(c)?.id === next.id : stage === "letter";
+    const href = visit ? "/app/residence/visit" : letter ? "/app/residence/letter"
+      : next ? nextStepHref(next) : "/app/case";
     return (
       <div className="rs-hero">
         <NextStepCard next={next} snapshot={c} />
-        <ButtonLink href={`/app/residence/${stage === "visit" ? "visit" : "letter"}`} variant="secondary" iconEnd="forward">{stage === "visit" ? t("openVisit") : t("openLetter")}</ButtonLink>
+        <ButtonLink href={href} variant="secondary" iconEnd="forward">
+          {visit ? t("openVisit") : letter ? t("openLetter") : home("open")}
+        </ButtonLink>
       </div>
     );
   }
@@ -70,10 +79,12 @@ function Hero({ c, next }: { c: CaseSnapshot; next: NextStep | null }) {
   }
   const d = p.decision;
   if (stage === "decision" && d?.outcome === "refused") {
-    const appeal = appealDeadline(d.deliveredOn);
+    const appeal = appealPeriod(c, d.deliveredOn, today);
+    const date = shortDate(appeal.dueDate);
+    const sub = appeal.daysLeft < 0 ? t("refusedPassed", { date }) : t("refusedSub", { date, n: appeal.daysLeft });
     return (
       <div className="rs-hero">
-        <StatusLine word={t("refusedWord")} tone="deadline" sub={t("refusedSub", { date: shortDate(appeal.dueDate), n: Math.max(0, daysToFile(appeal.dueDate, today)) })} pct={100}
+        <StatusLine word={t("refusedWord")} tone="deadline" sub={sub} pct={100}
           left={t("deliveredShort", { date: shortDate(d.deliveredOn) })} right={t("appealBy", { date: shortDate(appeal.dueDate) })} />
         <ButtonLink href="/app/residence/decision" variant="primary" icon="help">{t("getHelp")}</ButtonLink>
       </div>

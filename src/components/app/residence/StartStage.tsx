@@ -16,7 +16,9 @@ export function StartStage({ c }: { c: CaseSnapshot }) {
   const [profile, setProfile] = useState<Profile>(c.profile);
   const [error, setError] = useState<string | null>(null);
   const p = c.profile;
-  const gap = [!p.situation, !p.permitType || p.permitType === "other", !p.voivodeship, !p.legalStayUntil && p.situation !== "letter", !p.employerPays].findIndex(Boolean);
+  const gap = [
+    !p.situation, !p.permitType, !p.voivodeship, !p.legalStayUntil && p.situation !== "letter", !p.employerPays,
+  ].findIndex(Boolean);
   const [at, setAt] = useState(gap < 0 ? 0 : gap);
   const [title, sub] = stepTitle(t, CASE_FLOW[at]!, profile);
   return (

@@ -80,5 +80,7 @@
   "backToCase": "Назад до справи",
   "readAnother": "Прочитати інший лист",
   "addReminder": "Додати до справи й поставити нагадування",
-  "calendarFile": "Файл календаря"
+  "calendarFile": "Файл календаря",
+  "receivedOn": "Received {date}",
+  "deadlineNeedsDelivery": "The deadline needs the delivery date."
 }

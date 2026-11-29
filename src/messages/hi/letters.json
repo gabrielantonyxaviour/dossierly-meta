@@ -80,5 +80,7 @@
   "backToCase": "मामले पर वापस",
   "readAnother": "दूसरा पत्र पढ़ें",
   "addReminder": "मामले में जोड़ें और रिमाइंडर लगाएँ",
-  "calendarFile": "कैलेंडर फ़ाइल"
+  "calendarFile": "कैलेंडर फ़ाइल",
+  "receivedOn": "Received {date}",
+  "deadlineNeedsDelivery": "The deadline needs the delivery date."
 }

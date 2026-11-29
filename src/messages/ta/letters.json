@@ -80,5 +80,7 @@
   "backToCase": "வழக்குக்குத் திரும்பு",
   "readAnother": "இன்னொரு கடிதத்தைப் படி",
   "addReminder": "வழக்கில் சேர்த்து நினைவூட்டலை அமை",
-  "calendarFile": "காலண்டர் கோப்பு"
+  "calendarFile": "காலண்டர் கோப்பு",
+  "receivedOn": "Received {date}",
+  "deadlineNeedsDelivery": "The deadline needs the delivery date."
 }

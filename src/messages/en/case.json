@@ -142,5 +142,7 @@
   "packSave": "Save as a text file",
   "packNote": "Send it with copies of the letters. Check names and numbers first.",
   "markAnswered": "I've answered this",
-  "reopenDeadline": "Not answered yet? Reopen"
+  "reopenDeadline": "Not answered yet? Reopen",
+  "dateUnknown": "Date unknown",
+  "householdExpirySource": "Each end date comes from that person’s decision."
 }
