@@ -44,13 +44,13 @@ describe("residence permit and fee screens", () => {
     const { profile } = snapshot({ permitType: "other" });
     const form = render(h(GroundStep, { profile, onNext: vi.fn(), busy: false }));
     const selected = form.match(/<button[^>]*aria-checked="true"[^>]*>.*?<\/button>/)?.[0];
-    expect(selected).toContain("Other (business, research, other)");
+    expect(selected).toContain("Something else (business, research, other)");
   });
 
   it("shows a confirmation instruction on both screens when there is no fee quote", () => {
     const c = snapshot({ permitType: "other" });
     for (const html of [render(h(PlanSummary, { profile: c.profile })), prepare(c)]) {
-      expect(html).toContain("Confirm the fee with your office.");
+      expect(html).toContain("The fee depends on your ground. Check it on the fee page of your office.");
       expect(html).not.toContain("0 zł");
       expect(html).not.toContain("0 separate transfers");
     }
@@ -62,9 +62,9 @@ describe("residence permit and fee screens", () => {
       permitType: "temporary_residence_family",
     }] });
     const html = render(h(PlanSummary, { profile: c.profile }));
-    expect(html).toMatch(/Vihaan Mehta.*?Confirm the fee.*?Kavya Mehta.*?340 \+ 100 zł/);
+    expect(html).toMatch(/Vihaan Mehta.*?The fee depends.*?Kavya Mehta.*?340 \+ 100 zł/);
     expect(html).not.toContain("Fees for everyone");
-    expect(prepare(c)).toContain("Vihaan Mehta · Confirm the fee");
+    expect(prepare(c)).toContain("Vihaan Mehta · The fee depends");
   });
 
   it.each([

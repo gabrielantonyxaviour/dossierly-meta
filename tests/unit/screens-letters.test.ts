@@ -58,7 +58,7 @@ describe("residence letter screens", () => {
     expect(html).toContain(`Received ${shortDate("2026-12-08")}`);
     expect(html).toContain("Send a stamped insurance certificate");
     expect(html).toContain("Confirm the insurer");
-    expect(html).toContain("The deadline needs the delivery date.");
+    expect(html).toContain("Add the day this letter reached you and Dossierly counts the deadline.");
     expect(html).not.toContain(">Done<");
   });
 
