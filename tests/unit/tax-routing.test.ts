@@ -105,3 +105,10 @@ describe("forwarded tax mail (the inbound worker's actual finding builder)", () 
       .findings.find((f) => f.kind === "deadline")).toMatchObject({ dueDate: "2026-12-05" });
   });
 });
+
+describe("unplaced authority citing the KPA", () => {
+  it("still gets the KPA deadline engine", () => {
+    expect(authorityForLetter("other", "Zakład Ubezpieczeń Społecznych", "art. 50 § 1 KPA")).toBe("residence");
+    expect(authorityForLetter("other", "Sąd Rejonowy", null)).toBe("other");
+  });
+});

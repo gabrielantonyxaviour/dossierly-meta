@@ -33,6 +33,7 @@ export function authorityForLetter(
   const header = (office ?? "").normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
   if (/skarbow|\bKAS\b|krajow\w* administracj/i.test(header)) return "tax";
   if (/wojewod|\bUdSC\b|cudzoziemc/i.test(header)) return "residence";
+  if (declared === "other" && /\bKPA\b|k\.p\.a|postępowania administracyjnego/i.test(legalBasis ?? "")) return "residence";
   if (declared) return declared;
   if (/ordynacj\w* podatkow/i.test(legalBasis ?? "")) return "tax";
   // Only old records omit the field. New readers explicitly emit "other" for unidentified authorities.
