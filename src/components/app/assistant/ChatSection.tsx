@@ -4,6 +4,7 @@ import { AgentAvatar, Markdown, Pill, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
 import { Blocks } from "./Blocks";
+import { parseBlocks } from "@/lib/assistant/schema";
 import type { Message } from "./api";
 import { MilaComposer } from "./MilaComposer";
 import { mila, useMila } from "./store";
@@ -18,20 +19,23 @@ const FAILURE_KEY: Record<string, string> = {
 };
 
 function Bot({ m, onAsk }: { m: Message; onAsk: (q: string) => void }) {
+  const t = useT("assistant");
   return (
     <div className="as-bot">
       <AgentAvatar size={28} state="still" />
       <div className="as-bot-body">
         {m.text && <Markdown text={m.text} />}
-        <Blocks blocks={m.blocks} />
+        <Blocks blocks={parseBlocks(m.blocks)} />
         {m.refs?.length ? (
           <div className="as-refs">{m.refs.map((r, i) => r.url
-            ? <a key={i} href={r.url} target="_blank" rel="noreferrer"><Pill icon="external" tone="info">{r.title}</Pill></a>
-            : <Pill key={i} icon="case">{r.title}</Pill>)}</div>
+            ? <a key={i} href={r.url} target="_blank" rel="noreferrer"><Pill icon="external" tone="info">{r.label}</Pill></a>
+            : <Pill key={i} icon={r.kind === "law" ? "scale" : "case"}>{r.label}</Pill>)}</div>
         ) : null}
         {m.suggestions?.length ? (
-          <div className="as-next">{m.suggestions.map((s) => (
-            <button key={s} type="button" onClick={() => onAsk(s)}>{s}</button>))}</div>
+          <div className="as-next">{m.suggestions.map((s) => {
+            const text = t(s.key.replace(/^assistant\./, ""));
+            return text.startsWith("suggest.") ? null : <button key={s.key} type="button" onClick={() => onAsk(text)}>{text}</button>;
+          })}</div>
         ) : null}
       </div>
     </div>
@@ -80,6 +84,12 @@ export function ChatSection({ origin, empty }: { origin: "page" | "sheet"; empty
 
   const [seenNonce, setSeenNonce] = useState(nonce);
   if (seenNonce !== nonce) { setSeenNonce(nonce); setDraft(seed); }
+  // A failed send puts the words back in the composer, so nothing typed is lost.
+  const [seenFailure, setSeenFailure] = useState(chat.failure);
+  if (seenFailure !== chat.failure) {
+    setSeenFailure(chat.failure);
+    if (chat.failure?.text && chat.failure.code !== "stopped" && !draft) setDraft(chat.failure.text);
+  }
   const pageKey = `${page.page}|${page.entity?.id ?? ""}`;
   const [seenPage, setSeenPage] = useState(pageKey);
   if (seenPage !== pageKey) { setSeenPage(pageKey); setWithPage(true); }

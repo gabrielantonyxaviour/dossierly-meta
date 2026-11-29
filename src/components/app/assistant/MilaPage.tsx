@@ -55,7 +55,7 @@ export function MilaPage() {
         <IconLink href="/app" icon="back" label={t("backHome")} />
         <div className="as-page-title">
           <AgentAvatar size={26} state="still" />
-          <span><b>{t("name")}</b><small>{t("fine")}</small></span>
+          <span><b>{t("name")}</b><small>{t("pageBarSub")}</small></span>
         </div>
         <div className="as-page-actions">
           <IconButton className="as-page-menu" icon="chat" label={t("chatsMenu")} onClick={() => setRail(true)} />

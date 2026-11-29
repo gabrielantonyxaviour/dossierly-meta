@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useAnyImmersiveFlow } from "@/lib/client/immersive";
 import { useActivePerson } from "../people/usePeople";
-import { MilaSheet, useDesk } from "./MilaSheet";
+import { MilaSheet, useRoomy } from "./MilaSheet";
 import { noSheet } from "./pages";
 import { mila, useMila } from "./store";
 import "./assistant.css";
@@ -16,7 +16,7 @@ export const useMilaEnabled = () => useContext(Enabled);
 export function useMilaDocked() {
   const on = useMilaEnabled();
   const open = useMila((s) => s.open);
-  const desk = useDesk();
+  const desk = useRoomy();
   const path = usePathname();
   const flow = useAnyImmersiveFlow();
   return on && open && desk && !noSheet(path) && !flow;

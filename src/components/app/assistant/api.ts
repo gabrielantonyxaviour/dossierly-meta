@@ -2,24 +2,12 @@
 import type { PageContext } from "./store";
 
 /* The client half of /api/assistant/*. Every call carries the active person through the shell's fetch wrapper. */
-export type Block =
-  | { type: "countdown"; deadlineId: string; title: string; dueDate: string; daysLeft: number; article?: string }
-  | { type: "law_quote"; act: string; article: string; paragraph?: string; text: string; sourceUrl: string }
-  | { type: "case_items"; items: { collection: string; id: string; title: string; date?: string }[] }
-  | { type: "letter"; documentId: string; from?: string; dated?: string; reference?: string };
-export type Ref = { title: string; url?: string };
-export type Message = {
-  id: string; role: "user" | "assistant"; text: string; blocks?: Block[]; refs?: Ref[]; suggestions?: string[];
-  page?: string | null; createdAt: number;
-};
-export type Thread = {
-  id: string; title: string; pinned: boolean; origin: "page" | "sheet" | "call";
-  originPage: { page: string; entity?: { kind: string; id: string }; label?: string } | null; updatedAt: number;
-};
-export type Final = {
-  text: string; blocks?: Block[]; refs?: Ref[]; suggestions?: string[]; thread_id: string; message_ids: string[];
-  left_today?: number | null;
-};
+import type { Block, FinalEvent, MessageDto, Ref, Suggestion, ThreadDto } from "@/lib/assistant/schema";
+
+export type { Block, Ref, Suggestion };
+export type Message = MessageDto;
+export type Thread = ThreadDto;
+export type Final = FinalEvent;
 export type TurnError = { error: string; code?: string };
 
 async function json<T>(res: Response | null): Promise<T> {

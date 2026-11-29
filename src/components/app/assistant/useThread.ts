@@ -69,12 +69,12 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       }, { stage: (key, params) => { if (gen.current === mine) setPending({ text: clean, stage: { key, params } }); } },
       ctl.signal);
       if (gen.current !== mine) return;
-      const now = Date.now();
+      const now = new Date().toISOString();
       const [userId, botId] = final.message_ids;
       setMessages((m) => [...m,
-        { id: userId ?? `u${now}`, role: "user", text: clean, page: page?.page ?? null, createdAt: now },
-        { id: botId ?? `a${now}`, role: "assistant", text: final.text, blocks: final.blocks, refs: final.refs,
-          suggestions: final.suggestions, createdAt: now + 1 }]);
+        { id: userId ?? `u${Date.now()}`, role: "user", text: clean, page: page?.page, createdAt: now },
+        { id: botId ?? `a${Date.now()}`, role: "assistant", text: final.text, blocks: final.blocks, refs: final.refs,
+          suggestions: final.suggestions, createdAt: now }]);
       shown.current = final.thread_id;
       setShownId(final.thread_id);
       if (final.thread_id !== threadId) mila.setThread(final.thread_id);

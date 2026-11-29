@@ -21,6 +21,6 @@ export function usePageLabel() {
     if (!page) return "";
     const key = `page.${page.page}`;
     const name = t(key) === key ? t("page.other") : t(key);
-    return page.label ? `${name} · ${page.label}` : name;
+    return page.label && page.label !== name ? `${name} · ${page.label}` : name;
   };
 }

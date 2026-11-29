@@ -83,7 +83,7 @@ export function ThreadList({ compact, onPick, page }: { compact?: boolean; onPic
   );
   return (
     <div className={`as-list${compact ? " as-list--compact" : ""}`}>
-      <label className="as-search"><Icon name="look" size={16} />
+      <label className="as-search">
         <input type="text" enterKeyHint="search" value={q} placeholder={t("searchChats")} aria-label={t("searchChats")} onChange={(e) => setQ(e.target.value)} />
       </label>
       {failed && <p className="as-note">{t("chatsFailed")} <button type="button" onClick={reload}>{t("retry")}</button></p>}

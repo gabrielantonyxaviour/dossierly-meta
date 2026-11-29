@@ -8,12 +8,16 @@ import { ThreadList } from "./ThreadList";
 import { useCurrentPage } from "./useAssistPage";
 import { usePrompts } from "./usePrompts";
 
-const DESK = "(min-width: 1024px)";
-const desk = {
-  subscribe: (l: () => void) => { const m = window.matchMedia(DESK); m.addEventListener("change", l); return () => m.removeEventListener("change", l); },
-  get: () => window.matchMedia(DESK).matches,
-};
+const media = (q: string) => ({
+  subscribe: (l: () => void) => { const m = window.matchMedia(q); m.addEventListener("change", l); return () => m.removeEventListener("change", l); },
+  get: () => window.matchMedia(q).matches,
+});
+const desk = media("(min-width: 1024px)");
+const roomy = media("(min-width: 1280px)");
+/** Desktop layout (sidebar, no tab bar). */
 export const useDesk = () => useSyncExternalStore(desk.subscribe, desk.get, () => false);
+/** Wide enough to dock Mila beside the page; between 1024 and 1279 she floats over it instead. */
+export const useRoomy = () => useSyncExternalStore(roomy.subscribe, roomy.get, () => false);
 
 function SheetEmpty() {
   const t = useT("assistant");
@@ -62,6 +66,7 @@ export function MilaSheet() {
   const width = useMila((s) => s.width);
   const threadId = useMila((s) => s.threadId);
   const isDesk = useDesk();
+  const isRoomy = useRoomy();
   const [view, setView] = useState<"chat" | "chats">("chat");
   const box = useRef<HTMLElement>(null);
   const grip = useGrip(() => box.current?.offsetHeight ?? 400);
@@ -76,7 +81,7 @@ export function MilaSheet() {
 
   return (
     <aside
-      ref={box} className={`as-sheet as-sheet--${isDesk ? "dock" : snap}`} data-assist-sheet=""
+      ref={box} className={`as-sheet as-sheet--${isDesk ? (isRoomy ? "dock" : "float") : snap}`} data-assist-sheet=""
       aria-label={t("sheetAria")} style={isDesk ? { width: clampWidth(width) } : grip.dy ? { transform: `translateY(${Math.max(-80, grip.dy)}px)`, transition: "none" } : undefined}
     >
       {isDesk

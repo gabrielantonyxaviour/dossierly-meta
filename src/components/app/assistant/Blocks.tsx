@@ -22,7 +22,7 @@ function Countdown({ b }: { b: Extract<Block, { type: "countdown" }> }) {
       <span className="as-count-body">
         <small>{b.daysLeft < 0 ? t("daysAgo") : b.daysLeft === 0 ? t("dueToday") : t("daysLeft")}</small>
         <b>{b.title}</b>
-        <span>{dayLabel(b.dueDate, { year: true })}{b.article ? ` · ${b.article}` : ""}</span>
+        <span>{dayLabel(b.dueDate, { year: true })}{b.article ? ` · ${b.article.label}` : ""}</span>
       </span>
       <Icon name="chevron" size={18} />
     </Link>
