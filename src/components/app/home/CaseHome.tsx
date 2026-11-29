@@ -32,7 +32,7 @@ function HomeSkeleton() {
 export function CaseHome() {
   const t = useT("home");
   const tag = LOCALE_TAGS[useLocale()];
-  const { status, snapshot, next, error, refresh } = useCaseData();
+  const { status, snapshot, next, error, refresh, holder } = useCaseData();
   const unread = useUnread();
   const person = useActivePerson();
   const now = useNow();
@@ -47,7 +47,7 @@ export function CaseHome() {
         eyebrow={today}
         actions={<>
           <IconLink href="/app/notifications" icon="bell" label={unread ? t("notificationsUnread", { n: unread }) : t("notifications")} dot={unread > 0} />
-          <Link href="/app/settings" className="hm-me" aria-label={t("settingsProfile")}><Avatar name={snapshot.profile.fullName} size={34} /></Link>
+          <Link href="/app/settings" className="hm-me" aria-label={t("settingsProfile")}><Avatar name={holder?.name} size={34} /></Link>
         </>}
       />
       <PeopleStrip />

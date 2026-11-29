@@ -1,4 +1,5 @@
 "use client";
+import { useSetupT } from "./SetupCopy";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { Button, OptionList, StickyActionBar } from "@/components/ui";
@@ -8,7 +9,6 @@ import { VOIVODESHIPS, type PermitType, type Profile, type Situation, type Voivo
 import { daysToFile, fileByDate, startByDate } from "@/lib/residence/dates";
 import { CITIES, DEFAULT_VOIVODESHIP, VOIVODESHIP_INFO, voivodeshipOfCity, type Ground } from "@/lib/residence/model";
 import { warsawToday } from "@/lib/case/next-step";
-import { useT } from "@/lib/i18n/client";
 import { longDate } from "../format";
 
 /* The setup questions (reference: ReUI Wizard-1: numbered stepper, thin progress, one question group per step,
@@ -19,7 +19,7 @@ import { longDate } from "../format";
 export const StartNav = createContext<{ back?: () => void }>({});
 
 export function StartStepper({ at, labels }: { at: number; labels: string[] }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   return (
     <div className="rs-stepper-wrap">
       <ol className="rp-stepper rs-stepper-dense" aria-label={t("stepperAria")}>
@@ -36,7 +36,7 @@ export function StartStepper({ at, labels }: { at: number; labels: string[] }) {
 }
 
 export function Continue({ busy, disabled, onClick, label, secondary }: { busy: boolean; disabled?: boolean; onClick?: () => void; label?: string; secondary?: ReactNode }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const { back } = useContext(StartNav);
   const second = secondary ?? (back ? <Button variant="ghost" icon="back" disabled={busy} onClick={back}>{t("back")}</Button> : undefined);
   return (
@@ -55,7 +55,7 @@ const SITUATIONS: { value: Situation; icon: "refresh" | "user" | "letter" | "cas
 const Err = ({ show, text }: { show: boolean; text: string }) => (show ? <p className="ob-field-err" role="alert">{text}</p> : null);
 
 export function SituationStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (s: Situation) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const [pick, setPick] = useState<Situation | null>(profile.situation ?? null);
   const [tried, setTried] = useState(false);
   return (
@@ -73,8 +73,8 @@ const GROUND_ICON: Record<Ground, "case" | "card" | "user" | "book"> = { tempora
 const ORDER: Ground[] = ["temporary_residence_work", "temporary_residence_family", "temporary_residence_study", "temporary_residence_blue_card"];
 
 export function GroundStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { permitType: PermitType; organisation: string | null }) => void }) {
-  const t = useT("residence");
-  const tp = useT("prepare");
+  const t = useSetupT("residence");
+  const tp = useSetupT("prepare");
   const [pick, setPick] = useState<PermitType | null>(profile.permitType);
   const [org, setOrg] = useState(profile.organisation ?? "");
   const [tried, setTried] = useState(false);
@@ -101,7 +101,7 @@ export function GroundStep({ profile, busy, onNext }: { profile: Profile; busy: 
 }
 
 export function RegionStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { voivodeship: Voivodeship; city: string }) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const [region, setRegion] = useState<Voivodeship>(profile.voivodeship ?? voivodeshipOfCity(profile.city) ?? DEFAULT_VOIVODESHIP);
   const [city, setCity] = useState(profile.city === "Warsaw" ? "Warszawa" : profile.city ?? CITIES[region][0]!);
   const [tried, setTried] = useState(false);
@@ -128,7 +128,7 @@ export function RegionStep({ profile, busy, onNext }: { profile: Profile; busy: 
 
 /** The file-by / start-by callout for a legal-stay end date. */
 export function FileByCallout({ until, work = true }: { until: string; work?: boolean }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const today = warsawToday();
   const left = daysToFile(until, today);
   const start = startByDate(until);
@@ -143,7 +143,7 @@ export function FileByCallout({ until, work = true }: { until: string; work?: bo
 }
 
 export function ExpiryStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { legalStayUntil: string | null }) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const [until, setUntil] = useState(profile.legalStayUntil ?? "");
   const [tried, setTried] = useState(false);
   const optional = profile.situation === "letter";
@@ -166,7 +166,7 @@ export function ExpiryStep({ profile, busy, onNext }: { profile: Profile; busy: 
 type Pays = "yes" | "no" | "unsure";
 
 export function EmployerStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { employerPays: Pays }) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const work = isWorkGround(profile.permitType);
   const [pick, setPick] = useState<Pays | null>(profile.employerPays ?? null);
   const [tried, setTried] = useState(false);

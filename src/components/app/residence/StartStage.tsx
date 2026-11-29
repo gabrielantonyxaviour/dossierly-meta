@@ -1,8 +1,8 @@
 "use client";
+import { useSetupT } from "./start/SetupCopy";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CaseSnapshot, Profile } from "@/lib/case/types";
-import { useT } from "@/lib/i18n/client";
 import { useCaseData } from "../shell/case-data";
 import { CASE_FLOW, SetupWizard, stepTitle } from "./start/SetupWizard";
 
@@ -10,7 +10,7 @@ import { CASE_FLOW, SetupWizard, stepTitle } from "./start/SetupWizard";
    change an answer. It opens on the first unanswered question; each answer is saved before moving on. */
 
 export function StartStage({ c }: { c: CaseSnapshot }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const router = useRouter();
   const { patchProfile, refresh } = useCaseData();
   const [profile, setProfile] = useState<Profile>(c.profile);

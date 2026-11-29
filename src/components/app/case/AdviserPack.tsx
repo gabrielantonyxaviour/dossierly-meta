@@ -20,7 +20,8 @@ export function AdviserPack({ documentId }: { documentId: string }) {
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
     setBusy(true); setError(null);
-    const r = await call<{ summary: string }>(`/api/letters/adviser-pack?documentId=${encodeURIComponent(documentId)}`);
+    const params = new URLSearchParams({ documentId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const r = await call<{ summary: string }>(`/api/letters/adviser-pack?${params}`);
     setBusy(false);
     if (r.ok) setSummary(r.data.summary);
     else setError(friendlyError(r));

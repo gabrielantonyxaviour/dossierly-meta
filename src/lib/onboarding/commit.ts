@@ -1,6 +1,6 @@
 import { caseKey, splitCaseKey } from "../people/identity";
 import { writeCaseBlob } from "@/lib/account/write-case-blob";
-import { incomingTitle } from "../case/letter-title";
+import { incomingTitle, letterDeadlineTitle } from "../case/letter-title";
 import { isDeliveryConfirmation } from "../legal/letter-confirmation";
 import { z } from "zod";
 import { TAX_SOURCE_URL } from "../legal/tax/articles";
@@ -33,6 +33,7 @@ async function upsert(c: CaseClient, kind: "documents" | "deadlines" | "tasks" |
   } catch (e) {
     if (!(e instanceof CaseClientError) || e.status !== 409) throw e;
     const { id, ...patch } = item;
+    if (kind === "deadlines") delete patch.title;
     return c.patch(kind, String(id), patch);
   }
 }
@@ -106,7 +107,12 @@ export async function commitFindings(
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
       const legalRefUrl = f.source.authorityFamily === "tax" ? TAX_SOURCE_URL
         : f.rule.includes("KPA") ? KPA_URL : null;
-      await upsert(c, "deadlines", { id: f.id, engine: f.source.authorityFamily === "tax" ? "ordynacja" : "kpa", title: f.title, dueDate: f.dueDate,
+      const request = findings.find((item) => item.source.messageId === f.source.messageId &&
+        ((item.kind === "document" && item.status !== "have") || (item.kind === "task" && !isDeliveryConfirmation(item.title))));
+      const title = letterDeadlineTitle({ subject: f.title, ask: request && "title" in request ? request.title : undefined,
+        sender: f.source.office || f.source.from });
+      await upsert(c, "deadlines", { id: f.id, engine: f.source.authorityFamily === "tax" ? "ordynacja" : "kpa",
+        title, dueDate: f.dueDate,
         computation: { steps: f.steps.length ? f.steps : ["Date read from the email."], rule: f.rule || null,
           legalRefUrl }, triggeredBy: letterId, status: "open", reminders: [remind] });
     }

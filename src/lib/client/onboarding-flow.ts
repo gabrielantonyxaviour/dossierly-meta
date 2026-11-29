@@ -12,6 +12,7 @@ export type ConnectionStatus = { capabilities: { provider: string; category: str
 
 export const flowApi = {
   state: () => call<{ onboarding: OnboardingState; profile: Profile; email: string | null; demoPhone: string | null }>("/api/onboarding"),
+  restart: () => call<{ onboarding: OnboardingState }>("/api/onboarding", json("POST", { action: "restart" })),
   demoPhone: () => call<{ profile: Profile; callsAvailable: boolean }>("/api/onboarding", json("POST", { action: "demo_phone" })),
   step: (step: number) => call<{ onboarding: OnboardingState }>("/api/onboarding", json("POST", { action: "step", step })),
   phone: (number: string) => call<{ profile: Profile; callsAvailable: boolean }>("/api/onboarding", json("POST", { action: "phone", number })),

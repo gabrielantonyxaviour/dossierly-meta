@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n/client";
 import { CasePath, StatusLine } from "@/components/residence/parts";
 import { NextStepCard } from "../home/NextStepCard";
 import { casePath, filedOn, regionOf } from "./path";
+import { SetupCopy, useSetupT } from "./start/SetupCopy";
 import { shortDate } from "./format";
 import "@/components/residence/residence.css";
 import "./residence-app.css";
@@ -41,13 +42,7 @@ function Hero({ c, next }: { c: CaseSnapshot; next: NextStep | null }) {
     );
   }
   if (stage === "start" || (!p.legalStayUntil && (stage === "prepare" || stage === "file"))) {
-    return (
-      <div className="rp-callout tone-user rs-hero">
-        <b>{t("setupTitle")}</b>
-        <span>{t("setupBody")}</span>
-        <span className="rp-callout-hint"><ButtonLink href="/app/residence/start" variant="primary" iconEnd="forward">{t("setupCta")}</ButtonLink></span>
-      </div>
-    );
+    return <SetupCopy fullName={p.fullName}><SetupEntry /></SetupCopy>;
   }
   if (stage === "prepare" || stage === "file") {
     const items = checklist(c);
@@ -103,6 +98,17 @@ function Hero({ c, next }: { c: CaseSnapshot; next: NextStep | null }) {
     <div className="rs-hero">
       <StatusLine word={t("validWord")} tone="ok" sub={prep ? t("renewSub", { date: shortDate(prep) }) : t("renewNoDate")} pct={4} left={t("today")} right={d?.validUntil ? t("cardEnds", { date: shortDate(d.validUntil) }) : "—"} />
       <ButtonLink href="/app/residence/after" variant="secondary" iconEnd="forward">{t("dutiesLink")}</ButtonLink>
+    </div>
+  );
+}
+
+function SetupEntry() {
+  const t = useSetupT("residence");
+  return (
+    <div className="rp-callout tone-user rs-hero">
+      <b>{t("setupTitle")}</b>
+      <span>{t("setupBody")}</span>
+      <span className="rp-callout-hint"><ButtonLink href="/app/residence/start" variant="primary" iconEnd="forward">{t("setupCta")}</ButtonLink></span>
     </div>
   );
 }

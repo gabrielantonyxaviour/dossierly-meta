@@ -75,6 +75,35 @@ const pack: AdviserPackInput = {
 };
 
 describe("pure adviser summary", () => {
+  const date = "2026-11-27";
+  it.each([
+    [{ kind: "signed", date }, "Signed for on 27 Nov 2026"],
+    [{ kind: "delivered", date }, "Delivered on 27 Nov 2026"],
+    [{ kind: "picked_up", date }, "Collected from the post office on 27 Nov 2026"],
+    [{ kind: "notice", firstNoticeDate: date }, "Uncollected post, first collection notice left on 27 Nov 2026"],
+    [{ kind: "not_collected", firstNoticeDate: date }, "Uncollected post, first collection notice left on 27 Nov 2026"],
+    [{ kind: "electronic", date }, "Received electronically on 27 Nov 2026"],
+    [{ kind: "electronic", date, channel: "e_doreczenia" }, "Received in e-Doręczenia on 27 Nov 2026"],
+    [{ kind: "electronic_opened", date, channel: "e_urzad_skarbowy" }, "Opened in e-Urząd Skarbowy on 27 Nov 2026"],
+    [{ kind: "electronic_opened", date }, "Opened electronically on 27 Nov 2026"],
+    [{ kind: "electronic_unopened", arrivalDate: date, channel: "e_doreczenia" },
+      "Arrived in e-Doręczenia on 27 Nov 2026 and remained unopened"],
+  ] as const)("describes a %j receipt without internal names or IDs", (delivery, description) => {
+    const letter = pack.letters[0];
+    const { summary } = buildAdviserPack({
+      ...pack,
+      letters: [{ ...letter, deadline: { ...letter.deadline, delivery } }],
+      case: { ...pack.case, openTasks: [{ id: "task_confirm", letterId: letter.id,
+        title: "Confirm the translation", detail: "Contact the translator" }] },
+    });
+    expect(summary).toContain(`Delivery: ${description}`);
+    expect(summary).toContain(`Confirm the translation (${letter.title})`);
+    expect(summary).not.toMatch(/\b\w+_\w+\b|firstNoticeDate|arrivalDate|letterId|ltr1|file1|spouse1/);
+  });
+  it("formats the generation instant using the viewer's local date and clock", () => {
+    const { summary } = buildAdviserPack({ ...pack, generatedAt: "2026-11-27T04:15:00Z" }, "America/Los_Angeles");
+    expect(summary).toContain("Generated: 26 Nov 2026, 20:15 (America/Los_Angeles)");
+  });
   it("includes source letters, delivery, counted dates, maths, documents and questions", () => {
     const before = JSON.stringify(pack);
     const r = buildAdviserPack(pack);

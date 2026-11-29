@@ -53,7 +53,7 @@ describe("people directory and case routing", () => {
     const c = caseClient(holder);
     const member = { id: "mfilip", name: "Filip Novak", relation: "child", birthYear: 2012,
       under16: true, permitType: "temporary_residence_family" };
-    await c.patchProfile({ fullName: "Eva Novak", household: [member] });
+    await c.patchProfile({ fullName: "Eva Novak", city: "Kraków", household: [member] });
     await c.patchFacts({ office: { value: "Warszawa", source: { type: "user", ref: null }, confirmedByUser: true } });
     await c.create("tasks", { title: "Confirm receipt" });
     await c.create("deadlines", { title: "Reply", dueDate: "2027-05-06" });
@@ -65,8 +65,11 @@ describe("people directory and case routing", () => {
       .bind(holder, holder).run();
     const snapshots = await Promise.all(["", "?person=me"].map(path => snapshot(request("/api/case" + path))));
     for (const r of snapshots) expect(await r.json()).toEqual(before);
-    expect(await getPeople()).toMatchObject([
-      { id: "me", name: "Eva Novak" }, { id: "hm_filip", relation: "child" }, { id: "hm_rada", relation: "friend" },
+    const directory = await list(request("/api/people", "GET", undefined, "hm_filip"));
+    expect((await directory.json()).people).toMatchObject([
+      { id: "me", name: "Eva Novak", city: "Kraków" },
+      { id: "hm_filip", name: "Filip Novak", relation: "child", city: null },
+      { id: "hm_rada", relation: "friend" },
     ]);
     const own = await snapshot(request("/api/case", "GET", undefined, "hm_filip"));
     expect(await own.json()).toMatchObject({

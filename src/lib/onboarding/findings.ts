@@ -1,3 +1,4 @@
+import { deadlineEvidenceFrom } from "../legal/letter-evidence";
 import { incomingTitle } from "../case/letter-title";
 import { taxConfirmation, residenceConfirmation } from "../legal/letter-confirmation";
 import { authorityFamilySchema, authorityForLetter, issuingFamily, TAX_LETTER_KINDS, type AuthorityFamily } from "../legal/authority";
@@ -108,14 +109,6 @@ function deadlineFrom(
 }
 
 
-function deadlineEvidenceFrom(x: Extraction): TaxDeadlineEvidence {
-  const d = x.deadline;
-  const amount = d?.amount ?? d?.days;
-  const unit = d?.unit ?? (d?.days ? "days" : null);
-  return { period: amount && unit ? { amount, unit } : null, from: d?.from ?? null, quote: d?.quote ?? "",
-    fixedDate: d?.statedDate ?? null, delivery: x.delivery ?? null };
-}
-
 /** Forwarded tax email timestamps are not proof of delivery. Only extracted delivery evidence is counted. */
 function taxDeadlineFrom(x: Extraction, evidence: TaxDeadlineEvidence) {
   const e = x.deadline;
@@ -140,7 +133,7 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
   const senderFamily = issuingFamily("other", x.sender);
   const office = x.facts.office || (senderFamily !== "other" && senderFamily === x.authorityFamily ? x.sender : undefined);
   const family = issuingFamily(x.authorityFamily, office, x.deadline?.legalBasis);
-  const evidence = deadlineEvidenceFrom(x);
+  const evidence = deadlineEvidenceFrom(x.deadline, x.delivery);
   const source = {
     messageId: msg.id.slice(0, 64), subject: msg.subject.slice(0, 300), from: msg.from.slice(0, 300),
     receivedAt: msg.receivedAt, category: x.category,

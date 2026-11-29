@@ -52,9 +52,9 @@ function SideLink({ item, path, badge }: { item: NavItem; path: string; badge?: 
 
 function Sidebar({ path }: { path: string }) {
   const t = useT("shell");
-  const { snapshot } = useCaseData();
+  const { holder } = useCaseData();
   const unread = useUnread();
-  const name = snapshot?.profile.fullName;
+  const name = holder?.name;
   return (
     <aside className="sh-side" aria-label={t("mainNav")}>
       <Link href="/app" className="sh-logo" aria-label={t("logoHome")}><Logo size={22} /></Link>
@@ -69,7 +69,7 @@ function Sidebar({ path }: { path: string }) {
       </Link>
       <Link href="/app/settings" className="sh-me">
         <Avatar name={name} size={34} />
-        <span><b>{name ?? t("yourProfile")}</b><small>{t("sideSub", { city: snapshot?.profile.city ?? t("poland") })}</small></span>
+        <span><b>{name ?? t("yourProfile")}</b><small>{t("sideSub", { city: holder?.city ?? t("poland") })}</small></span>
       </Link>
     </aside>
   );

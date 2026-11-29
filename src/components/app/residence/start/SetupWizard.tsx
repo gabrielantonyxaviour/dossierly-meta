@@ -1,9 +1,10 @@
 "use client";
+import { useSetupT } from "./SetupCopy";
 import { useEffect, useState } from "react";
 import type { Profile } from "@/lib/case/types";
 import { residenceAction } from "@/lib/client/residence";
 import { call } from "@/lib/client/api";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useLocale } from "@/lib/i18n/client";
 import { LOCALE_COOKIE } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { EmployerStep, ExpiryStep, GroundStep, RegionStep, SituationStep, StartNav, StartStepper, Continue, isWorkGround } from "./StartSteps";
@@ -57,7 +58,7 @@ type Props = {
 };
 
 export function SetupWizard({ flow, profile, setProfile, start, onStep, saveProfile, onIndex, onFinish, finishLabel, fail }: Props) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const ui = useLocale();
   const [at, setAt] = useState(Math.min(Math.max(0, start), flow.length - 1));
   const [busy, setBusy] = useState(false);

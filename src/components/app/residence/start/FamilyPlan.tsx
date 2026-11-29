@@ -1,10 +1,10 @@
 "use client";
+import { useSetupT } from "./SetupCopy";
 import { useState } from "react";
 import { Button, IconButton, OptionGrid, Pill } from "@/components/ui";
 import { Checkbox } from "@/components/ui/Checkbox";
 import type { PermitType, Profile } from "@/lib/case/types";
 import { caseFees, feeTotal, familyIncomeNeeded } from "@/lib/residence/model";
-import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
 import { Fact } from "@/components/residence/parts";
 import { Continue, FileByCallout, isWorkGround } from "./StartSteps";
@@ -22,7 +22,7 @@ export function memberRole(t: T, m: { relation: "spouse" | "child"; permitType: 
 }
 
 function FamilyCheck({ profile, count }: { profile: Profile; count: number }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const vars = { total: zl(familyIncomeNeeded(count)), n: count + 1 };
   const key = profile.permitType === "temporary_residence_work" ? "famCheckWork" : profile.permitType === "temporary_residence_blue_card" ? "famCheckBlue" : "famCheckOther";
   return <div className="rp-callout"><b>{t("famCheckTitle")}</b><span>{t(key, vars)}</span></div>;
@@ -32,7 +32,7 @@ type Row = { id?: string; name: string; relation: "spouse" | "child"; under16: b
 
 /** One editable row per family member: name, relation, under 16. Up to three. */
 export function FamilyStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (m: MemberDraft[]) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const [rows, setRows] = useState<Row[]>(() => (profile.household ?? []).map(({ id, name, relation, birthYear, under16, permitType }) => ({ id, name, relation, birthYear, under16, permitType })));
   const [tried, setTried] = useState(false);
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -71,8 +71,8 @@ export function FamilyStep({ profile, busy, onNext }: { profile: Profile; busy: 
 
 /** The summary: everyone's case, their fees, the file-by date and the first thing to do. */
 export function PlanSummary({ profile }: { profile: Profile }) {
-  const t = useT("residence");
-  const tp = useT("prepare");
+  const t = useSetupT("residence");
+  const tp = useSetupT("prepare");
   const { lines, people } = caseFees(profile);
   const letter = profile.situation === "letter";
   const stagePill = <Pill tone="warn">{letter ? t("stage_waiting") : t("stage_prepare")}</Pill>;

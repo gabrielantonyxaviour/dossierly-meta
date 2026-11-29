@@ -68,13 +68,14 @@ it.each(["tax", "residence"])("confirms electronic service after forwarding a %s
   const saved = await session.snapshot();
   expect(saved.facts).toEqual(first.facts);
   expect(saved.deadlines).toEqual([expect.objectContaining({ id: deadline.id, dueDate: deadline.dueDate,
-    triggeredBy: letter.id, engine: tax ? "ordynacja" : "kpa" })]);
+    triggeredBy: letter.id, title: `Send certificate copy to ${office}`, engine: tax ? "ordynacja" : "kpa" })]);
   expect(saved.tasks.find((t) => t.id === task?.id)?.status).toBe("done");
   expect(saved.tasks.filter((t) => t.id !== task?.id).every((t) => t.status === "open")).toBe(true);
   const savedDraft = saved.documents.find((d) => d.extractedFields.triggeredBy === letter.id);
-  expect(savedDraft?.title).toBe("Reply to the office");
+  expect(savedDraft?.title).toBe(tax ? `Send certificate copy to ${office}` : "Reply to the office");
   if (tax) {
-    const list = "1. Pisemne wyjaśnienia\n2. Kopia zaświadczenia";
+    const list = "Załączniki:\n1. Kopia zaświadczenia";
+    expect(savedDraft?.extractedFields.draft.split("Załączniki:")[0]).toContain("Pisemne wyjaśnienia");
     expect(savedDraft?.extractedFields.draft).toContain(list);
     const result = await json(await draft(req("/api/letters/draft", "POST", { documentId: letter.id })));
     expect(result).toMatchObject({ drafts: [{ body: expect.stringContaining(list), language: "pl" }] });

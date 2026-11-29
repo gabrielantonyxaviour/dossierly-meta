@@ -1,5 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePeople } from "../people/usePeople";
+import { HOLDER } from "@/lib/people/identity";
 import { nextStep, type NextStep } from "@/lib/case/next-step";
 import type { CaseItemMap, CaseSnapshot, Collection, Profile } from "@/lib/case/types";
 import { tNow } from "@/lib/i18n/current";
@@ -13,6 +15,8 @@ if (typeof window !== "undefined") { installPersonFetch(); restoreActivePerson()
 
 type Status = "loading" | "ready" | "error";
 type CaseData = {
+  directory: ReturnType<typeof usePeople>;
+  holder: { name: string | null; city: string | null } | null;
   status: Status;
   error: string | null;
   snapshot: CaseSnapshot | null;
@@ -35,6 +39,10 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function CaseDataProvider({ children }: { children: ReactNode }) {
+  const { people, error: peopleError, refresh: refreshPeople } = usePeople();
+  const directory = useMemo(() => ({ people, error: peopleError, refresh: refreshPeople }),
+    [people, peopleError, refreshPeople]);
+  const holder = directory.people?.find((person) => person.id === HOLDER) ?? null;
   const [snapshot, setSnapshot] = useState<CaseSnapshot | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -80,13 +88,15 @@ export function CaseDataProvider({ children }: { children: ReactNode }) {
     try {
       const profile = await json<Profile>("/api/case/profile", { method: "PATCH", body: JSON.stringify(patch) });
       setSnapshot((s) => (s ? { ...s, profile } : s));
+      if ("fullName" in patch || "city" in patch) window.dispatchEvent(new Event("dossierly:people-changed"));
       return profile;
     } catch { return null; }
   }, []);
 
   const replace = useCallback((s: CaseSnapshot) => { setSnapshot(s); setStatus("ready"); setError(null); }, []);
   const next = useMemo(() => (snapshot ? nextStep(snapshot) : null), [snapshot]);
-  const value = useMemo(() => ({ status, error, snapshot, next, refresh, patchItem, patchProfile, replace }), [status, error, snapshot, next, refresh, patchItem, patchProfile, replace]);
+  const value = useMemo(() => ({ status, error, snapshot, next, refresh, patchItem, patchProfile, replace, directory, holder }),
+    [status, error, snapshot, next, refresh, patchItem, patchProfile, replace, directory, holder]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -102,6 +112,8 @@ export const announceCaseChange = () => window.dispatchEvent(new Event("dossierl
 /** Read-only provider over a fixed snapshot: the preview-only /kit layout checks render real screens with it. */
 export function StaticCaseData({ snapshot, children }: { snapshot: CaseSnapshot; children: ReactNode }) {
   const value = useMemo<CaseData>(() => ({
+    directory: { people: null, error: false, refresh: async () => {} },
+    holder: { name: snapshot.profile.fullName, city: snapshot.profile.city },
     status: "ready", error: null, snapshot, next: nextStep(snapshot),
     refresh: async () => {}, patchItem: async () => false, patchProfile: async () => null, replace: () => {},
   }), [snapshot]);

@@ -1,16 +1,17 @@
 "use client";
+import { useSetupT } from "./SetupCopy";
 import { useState } from "react";
 import { OptionGrid } from "@/components/ui";
 import { Checkbox } from "@/components/ui/Checkbox";
 import type { Profile } from "@/lib/case/types";
 import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, type Locale } from "@/lib/i18n/locales";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useLocale } from "@/lib/i18n/client";
 import { Continue } from "./StartSteps";
 
 /* Onboarding steps 7 (name and language) and 8 (anything else, or a letter to read). */
 
 export function YouStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { fullName: string; preferredLanguage: Locale }) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const ui = useLocale();
   const [name, setName] = useState(profile.fullName ?? "");
   const [lang, setLang] = useState<Locale>((LOCALES as readonly string[]).includes(profile.preferredLanguage) ? (profile.preferredLanguage as Locale) : ui);
@@ -39,7 +40,7 @@ export function wantsLetter(fallback: boolean): boolean {
 }
 
 export function ExtraStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { note: string }) => void }) {
-  const t = useT("residence");
+  const t = useSetupT("residence");
   const [note, setNote] = useState("");
   const [letter, setLetter] = useState(() => wantsLetter(profile.situation === "letter"));
   const toggle = (v: boolean) => { setLetter(v); try { sessionStorage.setItem(LETTER_KEY, v ? "1" : "0"); } catch { /* private mode: default stays */ } };

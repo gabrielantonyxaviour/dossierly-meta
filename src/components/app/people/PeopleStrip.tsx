@@ -1,10 +1,11 @@
 "use client";
+import { useCaseData } from "../shell/case-data";
 import Link from "next/link";
 import { Avatar } from "@/components/ui";
 import { setActivePerson } from "@/lib/client/person";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
-import { firstNameOf, useActivePerson, usePeople } from "./usePeople";
+import { firstNameOf, useActivePerson } from "./usePeople";
 import "./people.css";
 
 const short = (iso: string, tag: string) =>
@@ -15,7 +16,7 @@ export function PeopleStrip() {
   const t = useT("people");
   const tag = LOCALE_TAGS[useLocale()];
   const active = useActivePerson();
-  const { people } = usePeople();
+  const { people } = useCaseData().directory;
   if (!people || people.length < 2) return null;
   return (
     <nav className="pp-strip" aria-label={t("stripAria")}>
