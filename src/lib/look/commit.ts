@@ -4,7 +4,10 @@
  */
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
 import { FACT_KEYS } from "../case/types";
-import { computeKpaDeadline, DeadlineInputError, type DeadlineInput, type DeadlineStart } from "../legal/deadlines";
+import { warsawToday } from "../case/next-step";
+import { DeadlineInputError } from "../legal/deadlines";
+import { authorityForLetter } from "../legal/authority";
+import { computeAuthorityDeadline, type LetterDeadlineInput } from "../legal/letter-deadline";
 import type { Env } from "../server/env";
 import { ApiError } from "../server/http";
 import { loadLook, type LookRecord } from "./store";
@@ -49,12 +52,16 @@ export function warsawToUtc(date: string, time: string): string {
   return new Date(guess.getTime() - (diff > 720 ? diff - 1440 : diff) * 60_000).toISOString();
 }
 
-function startFor(rec: LookRecord, delivery: CommitRequest["delivery"], dateOnLetter: string | null): DeadlineStart | null {
+function startFor(rec: LookRecord, delivery: CommitRequest["delivery"], dateOnLetter: string | null)
+  : LetterDeadlineInput["start"] {
   const rule = rec.read.letter?.deadlineRule;
   if (rule?.from === "letter_date") return dateOnLetter ? { kind: "letter_date", date: dateOnLetter } : null;
   if (!delivery) return null;
   if (delivery.kind === "notice") return { kind: "notice", firstNoticeDate: delivery.firstNoticeDate };
-  return { kind: delivery.kind === "delivered" ? "delivery" : "electronic", date: delivery.date };
+  if (delivery.kind === "delivered" || delivery.kind === "electronic") {
+    return { kind: delivery.kind === "delivered" ? "delivery" : "electronic", date: delivery.date };
+  }
+  return delivery;
 }
 
 export async function commitLook(env: Env, userId: string, req: CommitRequest): Promise<CommitResult> {
@@ -69,16 +76,22 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
 
   // Computing first: a bad delivery date must fail before anything is written.
   let computed: (CitedDeadline & { warnings: string[] }) | null = null;
-  const start = letter ? startFor(rec, req.delivery, dateOnLetter) : null;
-  if (letter && start && letter.deadlineRule.amount && letter.deadlineRule.unit) {
-    const input: DeadlineInput = {
+  const family = authorityForLetter(read.authorityFamily, facts.office, letter?.legalBasis);
+  const start = letter && (family !== "tax" || letter.deadlineRule.from)
+    ? startFor(rec, req.delivery, dateOnLetter) : null;
+  if (letter && (start || letter.deadlineRule.fixedDate)) {
+    const input: LetterDeadlineInput = {
       start,
-      period: { amount: letter.deadlineRule.amount, unit: letter.deadlineRule.unit },
+      period: letter.deadlineRule.amount && letter.deadlineRule.unit
+        ? { amount: letter.deadlineRule.amount, unit: letter.deadlineRule.unit } : null,
+      fixedDate: letter.deadlineRule.fixedDate,
+      letterDate: dateOnLetter,
       quote: letter.deadlineRule.quote || undefined,
       legalBasis: letter.legalBasis,
+      ...(family === "tax" ? { today: warsawToday() } : {}),
     };
     try {
-      computed = computeKpaDeadline(input);
+      computed = computeAuthorityDeadline(family, input);
     } catch (e) {
       if (e instanceof DeadlineInputError) throw new ApiError(400, e.message, "invalid_delivery");
       throw e;
@@ -98,6 +111,7 @@ export async function commitLook(env: Env, userId: string, req: CommitRequest): 
     const fields: Record<string, string | null | undefined> = {
       caseNumber, dateOnLetter, office: facts.office, legalBasis: letter?.legalBasis,
       deadlineQuote: letter?.deadlineRule.quote, requested: letter?.asks.join("; "), filedAt: facts.filedAt,
+      authorityFamily: family, letterType: read.letterType,
     };
     const extractedFields = Object.fromEntries(Object.entries(fields).flatMap(([k, v]) => (v ? [[k, clip(v, 1000)]] : [])));
     const title = clip(caseNumber ? `${read.title} (${caseNumber})` : read.title, 200);

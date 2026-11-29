@@ -1,3 +1,5 @@
+import { authorityFamilySchema, authorityForLetter, type AuthorityFamily } from "../legal/authority";
+import { computeAuthorityDeadline } from "../legal/letter-deadline";
 import { z } from "zod";
 import { DOC_KINDS, FACT_KEYS } from "../case/types";
 import { warsawDate } from "../case/next-step";
@@ -14,7 +16,11 @@ const o = (max: number) => z.string().trim().max(max);
 const fid = z.string().regex(/^[a-z]{1,4}_[A-Za-z0-9_-]{4,60}$/);
 
 export const DOC_FIELDS = ["address", "startDate", "applicationAddress", "requestedBy"] as const;
-export const sourceSchema = z.object({ messageId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), subject: o(300), from: o(300), receivedAt: z.string().datetime({ offset: true }) });
+export const sourceSchema = z.object({
+  messageId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), subject: o(300), from: o(300),
+  receivedAt: z.string().datetime({ offset: true }),
+  authorityFamily: authorityFamilySchema.optional(), letterType: o(80).optional(),
+});
 export const findingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fact"), id: fid, key: z.enum(FACT_KEYS), label: t(60), value: t(300), source: sourceSchema }),
   z.object({ kind: z.literal("appointment"), id: fid, title: t(200), date: day, time: z.string().regex(/^\d{2}:\d{2}$/).nullable(), place: o(160), address: o(300), purpose: o(500), bring: z.array(t(160)).max(12), source: sourceSchema }),
@@ -30,7 +36,10 @@ export const findingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("task"), id: fid, title: t(200), detail: o(2000), source: sourceSchema }),
 ]);
 export type Finding = z.infer<typeof findingSchema>;
-export type MailReading = { messageId: string; relevant: boolean; category: string; sender: string; summary: string; findings: Finding[] };
+export type MailReading = {
+  messageId: string; relevant: boolean; category: string; sender: string; summary: string;
+  authorityFamily?: AuthorityFamily; letterType?: string; findings: Finding[];
+};
 
 /** Kinds the case holds once (one lease, one insurance…), whichever email mentioned them. */
 const SINGLE_KINDS = new Set<string>(["passport", "rental_agreement", "health_insurance", "university_certificate", "photo", "upo"]);
@@ -80,6 +89,24 @@ function deadlineFrom(e: NonNullable<Extraction["deadline"]>, received: string, 
   return null;
 }
 
+
+/** Forwarded tax email timestamps are not proof of delivery. Only extracted delivery evidence is counted. */
+function taxDeadlineFrom(x: Extraction, family: AuthorityFamily) {
+  const e = x.deadline;
+  if (family !== "tax" || !e) return null;
+  const start = e.from === "letter_date"
+    ? e.letterDate ? { kind: "letter_date" as const, date: e.letterDate } : null
+    : e.from === "delivery" ? x.delivery : null;
+  const amount = e.amount ?? e.days;
+  const unit = e.unit ?? (e.days ? "days" : null);
+  const r = computeAuthorityDeadline("tax", {
+    start, period: amount && unit ? { amount, unit } : null, fixedDate: e.statedDate,
+    quote: e.quote, letterDate: e.letterDate,
+  });
+  return r ? { dueDate: r.dueDate, steps: [...r.steps, ...r.warnings].map((s) => s.slice(0, 400)).slice(0, 20),
+    rule: r.rule, ...(e.days ? { days: e.days } : {}) } : null;
+}
+
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 /** The attachment the model named, or the only document-like attachment when it named none. */
 function attachmentFor(msg: MessageBody, name: string | null) {
@@ -89,7 +116,13 @@ function attachmentFor(msg: MessageBody, name: string | null) {
 }
 
 export function buildFindings(msg: MessageBody, x: Extraction, language: string): MailReading {
-  const source = { messageId: msg.id.slice(0, 64), subject: msg.subject.slice(0, 300), from: msg.from.slice(0, 300), receivedAt: msg.receivedAt };
+  const family = authorityForLetter(x.authorityFamily, x.facts.office, x.deadline?.legalBasis);
+  const source = {
+    messageId: msg.id.slice(0, 64), subject: msg.subject.slice(0, 300), from: msg.from.slice(0, 300),
+    receivedAt: msg.receivedAt,
+    ...(x.authorityFamily || family === "tax" ? { authorityFamily: family } : {}),
+    ...(x.letterType ? { letterType: x.letterType } : {}),
+  };
   const out: Finding[] = [];
   if (x.relevant) {
     for (const key of FACT_KEYS) {
@@ -99,8 +132,15 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
     const a = x.appointment;
     if (a?.title && a.date) out.push({ kind: "appointment", id: stableId("apt", msg.id, "appointment"), title: a.title, date: a.date, time: a.time, place: a.place, address: a.address, purpose: a.purpose, bring: a.bring.filter(Boolean), source });
     const d = x.deadline;
-    const computed = d?.title ? deadlineFrom(d, msg.receivedAt, language, x.category) : null;
+    const computed = d?.title ? (family === "residence" ? deadlineFrom(d, msg.receivedAt, language, x.category)
+      : taxDeadlineFrom(x, family)) : null;
     if (d && computed) out.push({ kind: "deadline", id: stableId("ddl", msg.id, "deadline"), title: d.title, ...computed, quote: d.quote, consequence: d.consequence, source });
+    if (family === "tax" && d && !computed) {
+      out.push({ kind: "task", id: stableId("tsk", msg.id, "tax_delivery"),
+        title: "Confirm the tax letter's deadline details",
+        detail: "The reply date was not calculated: the original delivery date, start rule or period is unknown. " +
+          "The forwarding timestamp is not used as delivery. Check the letter and delivery receipt.", source });
+    }
     const docs = x.documents.filter((doc) => doc.title);
     const ad = x.addresses;
     // Docs the model named come first; a filing confirmation added only because the address is mentioned (e.g. in a
@@ -120,5 +160,7 @@ export function buildFindings(msg: MessageBody, x: Extraction, language: string)
     x.tasks.filter((task) => task.title).slice(0, 5).forEach((task, i) => out.push({ kind: "task", id: stableId("tsk", msg.id, `task${i}`), title: task.title, detail: task.detail, source }));
   }
   const parsed = out.flatMap((f) => { const r = findingSchema.safeParse(f); return r.success ? [r.data] : []; });
-  return { messageId: msg.id, relevant: x.relevant && parsed.length > 0, category: x.category, sender: x.sender || msg.from, summary: x.summary, findings: parsed };
+  return { messageId: msg.id, relevant: x.relevant && parsed.length > 0, category: x.category,
+    sender: x.sender || msg.from, summary: x.summary, authorityFamily: family,
+    letterType: x.letterType, findings: parsed };
 }

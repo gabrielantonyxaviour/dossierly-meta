@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { AuthorityFamily } from "../legal/authority";
+import { electronicChannelSchema, taxDateSchema } from "../legal/tax/types";
 
 /*
  * Contract between the Look UI and /api/look. One look = one image the user showed us.
@@ -45,6 +47,9 @@ export interface LookItem {
 export interface LookRead {
   lookId: string;
   kind: LookKind;
+  /** Optional only for pre-tax stored reads; new reads always include this classification. */
+  authorityFamily?: AuthorityFamily;
+  letterType?: string;
   /** "Summons to complete missing documents" */
   title: string;
   /** 2-3 sentences in plain language: what this is and why it matters. */
@@ -59,7 +64,10 @@ export interface LookRead {
     dateOnLetter: string | null; // YYYY-MM-DD
     asks: string[]; // in user's language
     asksLocal: string[]; // verbatim Polish
-    deadlineRule: { amount: number | null; unit: "days" | "weeks" | "months" | null; from: "delivery" | "letter_date" | null; quote: string };
+    deadlineRule: {
+      amount: number | null; unit: "days" | "weeks" | "months" | null;
+      from: "delivery" | "letter_date" | null; quote: string; fixedDate?: string | null;
+    };
     /** Legal basis printed on the letter, e.g. "art. 64 § 2 KPA". */
     legalBasis: string | null;
     /** An in-person appointment the letter sets (fingerprints, card pick-up), as printed. */
@@ -103,6 +111,13 @@ export const commitRequestSchema = z.object({
       z.object({ kind: z.literal("delivered"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("notice"), firstNoticeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
       z.object({ kind: z.literal("electronic"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+      z.object({ kind: z.literal("signed"), date: taxDateSchema }),
+      z.object({ kind: z.literal("picked_up"), date: taxDateSchema }),
+      z.object({ kind: z.literal("not_collected"), firstNoticeDate: taxDateSchema }),
+      z.object({ kind: z.literal("electronic_opened"), date: taxDateSchema,
+        channel: electronicChannelSchema.optional() }),
+      z.object({ kind: z.literal("electronic_unopened"), sentDate: taxDateSchema,
+        channel: electronicChannelSchema.optional() }),
     ])
     .optional(),
   /** User corrections to facts we read (fact key -> corrected value). */

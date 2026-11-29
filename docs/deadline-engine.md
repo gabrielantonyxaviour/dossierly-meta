@@ -61,3 +61,7 @@ Mail reading in onboarding and the inbox watcher still goes through an older, sm
 | `tests/unit/deadline.test.ts` (8) | The older mail-reading helper |
 
 The result is a calculation, not legal advice.
+
+Tax-office letters use a separate Ordynacja podatkowa engine and authority routing, described in
+[tax-deadline-engine.md](tax-deadline-engine.md). The residence engine and its holiday calendar stay shared
+and unchanged; tax letter periods never use the KPA engine.

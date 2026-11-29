@@ -48,7 +48,8 @@ export async function processMessage(env: ConnectionsEnv, deps: Deps, a: Account
     const requested = requestedDoc(findings);
     const title = out.letterTitle || (requested ? `Request for ${requested.title.toLowerCase()}` : msg.subject);
     // (a) letter, (b) deadline, (c) drafts, (d) event: all before any call or email.
-    await upsert(c, "documents", letterDoc({ id: letterId, title, msg, sender: reading.sender, asks }));
+    await upsert(c, "documents", letterDoc({ id: letterId, title, msg, sender: reading.sender, asks,
+      authorityFamily: reading.authorityFamily, letterType: reading.letterType }));
     const dl = deadlineOf(findings);
     if (dl) {
       await c.patch("deadlines", dl.id, deadlinePatch(letterId, now, a.demo));

@@ -1,3 +1,4 @@
+import { AUTHORITY_FAMILIES, AUTHORITY_READING_RULE, TAX_LETTER_KINDS } from "../legal/authority";
 import { FACT_KEYS } from "../case/types";
 import { ITEM_ROLES, LOOK_KINDS } from "./types";
 
@@ -9,6 +10,8 @@ export const READ_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
     kind: { type: "string", enum: [...LOOK_KINDS] },
+    authorityFamily: { type: "string", enum: [...AUTHORITY_FAMILIES] },
+    letterType: { type: "string", enum: [...TAX_LETTER_KINDS, "other"] },
     readable: { type: "boolean" },
     title: str,
     summary: str,
@@ -45,8 +48,9 @@ export const READ_JSON_SCHEMA: Record<string, unknown> = {
             unit: { type: ["string", "null"], enum: ["days", "weeks", "months", null] },
             from: { type: ["string", "null"], enum: ["delivery", "letter_date", null] },
             quote: str,
+            fixedDate: nullableStr,
           },
-          required: ["amount", "unit", "from", "quote"],
+          required: ["amount", "unit", "from", "quote", "fixedDate"],
         },
         legalBasis: nullableStr,
         appointment: {
@@ -59,16 +63,31 @@ export const READ_JSON_SCHEMA: Record<string, unknown> = {
     },
     uncertain: { type: "array", items: str },
   },
-  required: ["kind", "readable", "title", "summary", "actions", "items", "facts", "letter", "uncertain"],
+  required: ["kind", "authorityFamily", "letterType", "readable", "title", "summary", "actions",
+    "items", "facts", "letter", "uncertain"],
 };
 
-const SCHEMA_TEXT = `{"kind": "letter"|"decision"|"mos_screen"|"upo"|"inpol_status"|"kiosk"|"other", "readable": boolean, "title": string, "summary": string, "actions": string[], "items": [{"id": "i1", "role": ${ITEM_ROLES.map((r) => `"${r}"`).join("|")}, "label": string, "text": string, "meaning": string, "value": string|null}], "facts": {${FACT_KEYS.map((k) => `"${k}": string|null`).join(", ")}}, "letter": null | {"dateOnLetter": "YYYY-MM-DD"|null, "asks": string[], "asksLocal": string[], "deadlineRule": {"amount": int|null, "unit": "days"|"weeks"|"months"|null, "from": "delivery"|"letter_date"|null, "quote": string}, "legalBasis": string|null, "appointment": null | {"date": "YYYY-MM-DD", "time": "HH:MM"|null, "place": string|null, "purpose": string|null}}, "uncertain": string[]}`;
+const SCHEMA_TEXT = `{
+"authorityFamily": "residence"|"tax"|"other", "letterType": "${[...TAX_LETTER_KINDS, "other"].join('"|"')}",
+"kind": "letter"|"decision"|"mos_screen"|"upo"|"inpol_status"|"kiosk"|"other",
+"readable": boolean, "title": string, "summary": string, "actions": string[],
+"items": [{"id": "i1", "role": ${ITEM_ROLES.map((r) => `"${r}"`).join("|")},
+"label": string, "text": string, "meaning": string, "value": string|null}],
+"facts": {${FACT_KEYS.map((k) => `"${k}": string|null`).join(", ")}},
+"letter": null | {"dateOnLetter": "YYYY-MM-DD"|null, "asks": string[], "asksLocal": string[],
+"deadlineRule": {"amount": int|null, "unit": "days"|"weeks"|"months"|null,
+"from": "delivery"|"letter_date"|null, "quote": string, "fixedDate": "YYYY-MM-DD"|null},
+"legalBasis": string|null,
+"appointment": null | {"date": "YYYY-MM-DD", "time": "HH:MM"|null, "place": string|null, "purpose": string|null}},
+"uncertain": string[]}`;
 
 /** Call 1 (grounding): where every line of text is. Kept separate and minimal: boxes get worse when it shares a call with reading. */
 export const LINES_SYSTEM = `You are an object grounding expert. Transcribe the document line by line, top to bottom. Every physical line of printed text is one entry, in reading order, numbered from 1, with a tight bounding box around exactly that line in normalized 0-1000 coordinates relative to the whole image (0,0 is the top-left corner; x is the fraction of the image width, y the fraction of the image height, 1000 is the far edge). A paragraph that wraps over three lines is three entries. On a screen, every label, form field (also an empty one: text ""), button, status line and heading is one entry. The page may be a tilted, shadowed phone photo: lines then slope slightly, still give the axis-aligned box covering the whole line from its first to its last character, never cutting a word. Copy the text verbatim, Polish diacritics kept; do not do anything else. At most 70 entries. Do not miss any objects; if you cannot find one, omit it. JSON only: {"lines":[{"n":int,"text":string,"bbox":{"x_min":int,"y_min":int,"x_max":int,"y_max":int}}]}`;
 
 /** Call 2 (reading): meaning and structure, no coordinates. Items are matched to the grounded lines by their verbatim text. */
 export const READ_SYSTEM = `You read one photo or screenshot that a newcomer to Poland (non-EU, temporary residence permit) shows their caseworker, and pick out the important items. Never invent text that is not on the image.
+
+${AUTHORITY_READING_RULE}
 
 READING RULES. Copy numbers, dates, case numbers, amounts and names exactly as printed, character for character, Polish diacritics kept, never normalised or guessed. Each item's "text" is the verbatim printed text of that item (the whole sentence or line, as printed, wraps joined with a space). If a character or number is not clearly legible, still give your best reading but add that item id or fact key to "uncertain". If the image is not an official document or screen, or is unreadable, set readable=false, kind="other", put a short plain explanation in "title" and "summary", and return no items.
 
@@ -80,6 +99,6 @@ WHAT TO PICK, by kind (max 8 items in total; up to 12 on a MOS form):
 - kiosk (a queue-ticket machine): the single button the user should press for their purpose or question (role "button"), then 1-2 alternatives (role "button"), with "meaning" saying when each fits. "text" is the button label as printed. State the chosen one first in "actions".
 For anything else, pick at most 3 clearly important items with role "other".
 
-OTHER FIELDS. "label": a 2-4 word name in plain English ("Your deadline", "Case number"). "meaning": one plain-English sentence for a non-native reader, explaining only what the text says. "title": what the document is, e.g. "Summons to complete missing documents". "summary": 2-3 plain-English sentences: what this is and why it matters. "actions": the ordered things the user should do next, imperative, plain English, max 5, based only on what is printed or visible. "facts": only the keys you actually read from the image (${FACT_KEYS.join(", ")}); null for the rest; Polish diacritics kept; dates (filedAt, upoReceivedAt) as YYYY-MM-DD without a time. "letter": for letter/decision kinds only (null otherwise): dateOnLetter as YYYY-MM-DD; "asks" the requested documents or actions in plain English and "asksLocal" the same in the verbatim Polish, same order; deadlineRule.amount/unit give the period exactly as printed (e.g. "14 dni": amount 14, unit "days"), "from" is "delivery" when counted from receipt/delivery of the letter and "letter_date" when counted from the date of the letter, "quote" the verbatim Polish sentence; legalBasis the legal provision printed on the letter, abbreviating the Code of Administrative Procedure as KPA, e.g. "art. 64 § 2 KPA", else null. "appointment": only when the letter summons the person to appear somewhere on a set date (fingerprints, collecting a card, an interview): the date as YYYY-MM-DD, the time as HH:MM (24 h) or null, "place" the address exactly as printed, "purpose" a short plain-English reason; null when there is no such appointment. Item ids are "i1", "i2", ... in the order you list the items; "uncertain" holds item ids and fact keys.
+OTHER FIELDS. "label": a 2-4 word name in plain English ("Your deadline", "Case number"). "meaning": one plain-English sentence for a non-native reader, explaining only what the text says. "title": what the document is, e.g. "Summons to complete missing documents". "summary": 2-3 plain-English sentences: what this is and why it matters. "actions": the ordered things the user should do next, imperative, plain English, max 5, based only on what is printed or visible. "facts": only the keys you actually read from the image (${FACT_KEYS.join(", ")}); null for the rest; Polish diacritics kept; dates (filedAt, upoReceivedAt) as YYYY-MM-DD without a time. "letter": for letter/decision kinds only (null otherwise): dateOnLetter as YYYY-MM-DD; "asks" the requested documents or actions in plain English and "asksLocal" the same in the verbatim Polish, same order; deadlineRule.amount/unit give the period exactly as printed (e.g. "14 dni": amount 14, unit "days"), "from" is "delivery" when counted from receipt/delivery of the letter and "letter_date" when counted from the date of the letter, "quote" the verbatim Polish sentence; fixedDate is only an explicit printed deadline, never a computed date; legalBasis the legal provision printed on the letter, keeping Ordynacja podatkowa separate from KPA; abbreviate the Code of Administrative Procedure as KPA, e.g. "art. 64 § 2 KPA", else null. "appointment": only when the letter summons the person to appear somewhere on a set date (fingerprints, collecting a card, an interview): the date as YYYY-MM-DD, the time as HH:MM (24 h) or null, "place" the address exactly as printed, "purpose" a short plain-English reason; null when there is no such appointment. Item ids are "i1", "i2", ... in the order you list the items; "uncertain" holds item ids and fact keys.
 
 Reply with one JSON object only, matching this schema: ${SCHEMA_TEXT}`;

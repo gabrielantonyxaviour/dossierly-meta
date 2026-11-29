@@ -11,6 +11,7 @@ import type { ConnectionsEnv } from "../server/connections/types";
  */
 export const MAX_MESSAGES = 12;
 export const OFFICIAL_QUERY = [
+  '"urząd skarbowy"', '"izba administracji skarbowej"', '"e-Urząd Skarbowy"', "KAS", "PIT",
   "wezwanie", '"karta pobytu"', '"pobyt czasowy"', '"zezwolenie na pobyt"', '"urząd wojewódzki"', "UdSC", "MOS",
   '"e-Doręczenia"', "cudzoziemców", "cudzoziemcow", '"residence permit"', '"residence card"', "immigration", "wiza",
   "uczelnia", "university", '"health insurance"', "ubezpieczenie", "PESEL", "zameldowanie", "inPOL", "wizyta",

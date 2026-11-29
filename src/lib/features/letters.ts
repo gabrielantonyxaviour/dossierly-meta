@@ -1,3 +1,4 @@
+import { AUTHORITY_READING_RULE, authorityForLetter, TAX_LETTER_KINDS, TAX_NO_ADVICE } from "../legal/authority";
 import { maskerFor } from "../mask";
 import { runModel, sumRuns, type Ctx, type Run } from "../model";
 import { ModelError } from "../model/types";
@@ -9,7 +10,22 @@ import { letterFixture, linkFixture } from "./fixtures";
 import { LinkOut } from "./outputs";
 import { DATA_RULE, JSON_ONLY, NO_ADVICE, langName } from "./prompts";
 
-export const LETTER_SCHEMA_TEXT = `{"transcript": string (the page text transcribed verbatim in Polish, line breaks as spaces; write this FIRST and base every other field on it), "readable": boolean, "title": string (the letter's subject in the reader's language), "kind": "wezwanie_braki_formalne"|"decision"|"card_collection"|"fingerprint_appointment"|"proceedings_extension"|"other", "office": string|null (as printed), "caseNumber": string|null (exactly as printed), "dateOnLetter": "YYYY-MM-DD"|null, "asks": string[] (what the letter asks the person to do or provide, in the reader's language), "asksLocal": string[] (the same asks quoted in the letter's own Polish words, same order), "deadlineRule": {"days": integer|null, "from": "delivery"|"letter_date"|null, "quote": string (the exact Polish sentence that sets the deadline, "" if none)}, "fields": [{"label": string (Polish label exactly as printed), "meaning": string, "howToFill": string}], "uncertain": string[] (names of the fields above you are not sure you read correctly, for example "dateOnLetter", "deadlineRule.days", "caseNumber"; [] when you are sure of all)}`;
+export const LETTER_SCHEMA_TEXT = `{
+"transcript": string (the Polish page text, verbatim, wraps as spaces; write FIRST and base other fields on it),
+"authorityFamily": "residence"|"tax"|"other", "readable": boolean,
+"title": string (subject in the reader's language),
+"kind": "${TAX_LETTER_KINDS.join('"|"')}"|"wezwanie_braki_formalne"|"decision"|"card_collection"|
+"fingerprint_appointment"|"proceedings_extension"|"other",
+"office": string|null (as printed), "caseNumber": string|null (exactly as printed),
+"dateOnLetter": "YYYY-MM-DD"|null,
+"asks": string[] (what the letter asks, in the reader's language),
+"asksLocal": string[] (the same asks in the letter's own Polish words, same order),
+"deadlineRule": {"amount": integer|null, "unit": "days"|"weeks"|"months"|null,
+"fixedDate": "YYYY-MM-DD"|null, "days": integer|null (days only; null for weeks/months),
+"from": "delivery"|"letter_date"|null, "quote": string (the exact Polish deadline sentence; "" if none)},
+"fields": [{"label": string (Polish label as printed), "meaning": string, "howToFill": string}],
+"uncertain": string[] (field names you are unsure of, e.g. "dateOnLetter", "deadlineRule.days", "caseNumber";
+[] when sure of all)}`;
 
 const ReadOut = LetterSchema.omit({ lowConfidence: true }).extend({ uncertain: z.array(z.string().max(80)).max(20).optional() });
 
@@ -18,6 +34,8 @@ function mergeLetters(parts: Letter[]): Letter {
   const uniq = <T,>(xs: T[], key: (x: T) => string) => [...new Map(xs.map((x) => [key(x), x])).values()];
   return {
     ...first,
+    authorityFamily: parts.some((p) => p.authorityFamily === "tax") ? "tax"
+      : parts.find((p) => p.authorityFamily === "residence")?.authorityFamily ?? "other",
     readable: parts.some((p) => p.readable),
     title: parts.map((p) => p.title).find(Boolean) ?? "",
     office: parts.map((p) => p.office).find(Boolean) ?? null,
@@ -27,7 +45,7 @@ function mergeLetters(parts: Letter[]): Letter {
     transcript: parts.map((p) => p.transcript).filter(Boolean).join("\n"),
     asks: uniq(parts.flatMap((p) => p.asks), (a) => a.toLowerCase()),
     asksLocal: uniq(parts.flatMap((p) => p.asksLocal), (a) => a.toLowerCase()),
-    deadlineRule: parts.map((p) => p.deadlineRule).find((d) => d.days !== null) ?? first.deadlineRule,
+    deadlineRule: parts.map((p) => p.deadlineRule).find((d) => d.days !== null || d.amount || d.fixedDate) ?? first.deadlineRule,
     fields: uniq(parts.flatMap((p) => p.fields), (f) => f.label.toLowerCase()),
     lowConfidence: [...new Set(parts.flatMap((p) => p.lowConfidence))],
   };
@@ -37,6 +55,7 @@ function mergeLetters(parts: Letter[]): Letter {
 export async function readLetter(ctx: Ctx, r: LettersReadRequest) {
   const lang = langName(r.language);
   const system = `You read photographed Polish official letters for a foreigner and explain them in ${lang}. Be accurate; copy numbers, dates and case numbers exactly as printed; if something is illegible say so rather than guessing. ${NO_ADVICE} ${DATA_RULE} ${JSON_ONLY}
+${AUTHORITY_READING_RULE}
 Schema: ${LETTER_SCHEMA_TEXT}
 Write every value except "transcript", "asksLocal", "office", "caseNumber", field "label" and deadlineRule.quote in ${lang}. If the image is not a letter or is unreadable, set "readable" false and "title" to a short explanation.`;
   const pages = await Promise.all(
@@ -54,7 +73,9 @@ Write every value except "transcript", "asksLocal", "office", "caseNumber", fiel
       }),
     ),
   );
-  const letters = pages.map(({ data: { uncertain, ...letter }, run }) => ({ ...letter, lowConfidence: run.ranOn === "replay" ? [] : lowConfidenceFields(uncertain) }));
+  const letters = pages.map(({ data: { uncertain, ...letter }, run }) => ({ ...letter,
+    authorityFamily: authorityForLetter(letter.authorityFamily ?? "other", letter.office),
+    lowConfidence: run.ranOn === "replay" ? [] : lowConfidenceFields(uncertain) }));
   const run = sumRuns(pages.map((p) => p.run));
   return { letter: mergeLetters(letters), run, runs: pages.map((p) => p.run) };
 }
@@ -70,7 +91,8 @@ export async function linkLetter(ctx: Ctx, r: LettersLinkRequest) {
   const lang = langName(r.language);
   const system = `You are the case reasoner of a personal caseworker for a foreigner in Poland. Relate a new letter to the person's whole case. ${NO_ADVICE} ${DATA_RULE} ${JSON_ONLY}
 Schema: {"relatedEventIds": string[] (only ids from EVENTS), "explanation": string (3 to 5 plain sentences in ${lang}: what this letter is in the context of the case and why it arrived), "stillOpen": string[] (in ${lang}: what the letter asks for that the DOCUMENTS list shows is still missing or not yet done), "draftLocal": string (a short formal Polish cover letter replying to the office: reference the case number, list only the enclosures marked HAVE that the letter asks for, no legal arguments, no promises, end with the applicant's name), "draftUser": string (the same cover letter in ${lang})}
-Never invent facts, documents or dates. Write "______" where information is missing. Do not state the deadline date: it is computed separately.`;
+Never invent facts, documents or dates. Write "______" where information is missing. Do not state the deadline date: it is computed separately.
+${TAX_NO_ADVICE}`;
   const masker = maskerFor({ name: r.case.profile.name, addresses: r.case.profile.addresses, caseNumber: r.case.caseNumber });
   const input = `NEW LETTER (delivered ${r.deliveryDate}):\n${JSON.stringify(r.letter)}`;
   const base = { context: caseContext(r.case), input, schema: LinkOut, masker, replay: () => linkFixture(r) };
@@ -90,7 +112,9 @@ Never invent facts, documents or dates. Write "______" where information is miss
     fallbackModel = out.run.model;
   }
   const known = new Set(r.case.events.map((e) => e.id));
-  const deadline = computeDeadline({ rule: r.letter.deadlineRule, deliveryDate: r.deliveryDate, letterDate: r.letter.dateOnLetter, language: r.language });
+  const deadline = computeDeadline({ authorityFamily: authorityForLetter(r.letter.authorityFamily, r.letter.office),
+    rule: r.letter.deadlineRule, deliveryDate: r.deliveryDate,
+    letterDate: r.letter.dateOnLetter, language: r.language });
   return {
     link: {
       relatedEventIds: data.relatedEventIds.filter((id) => known.has(id)),
