@@ -22,9 +22,11 @@ export function AfterStage({ c }: { c: CaseSnapshot }) {
   const pct = d?.cardCollectedOn && until ? (daysBetween(d.cardCollectedOn, today) / span) * 100 : 4;
   const work = c.profile.permitType === "temporary_residence_work" || c.profile.permitType === "temporary_residence_blue_card";
   const household = c.profile.household ?? [];
+  const ended = !!until && until < today;
   return (
     <>
-      <StatusLine word={t("validWord")} tone="ok" sub={prep ? t("renewSub", { date: shortDate(prep) }) : t("renewNoDate")} pct={pct}
+      <StatusLine word={ended ? t("endedWord") : t("validWord")} tone={ended ? "deadline" : "ok"}
+        sub={ended && until ? t("endedSub", { date: shortDate(until) }) : prep ? t("renewSub", { date: shortDate(prep) }) : t("renewNoDate")} pct={Math.min(100, pct)}
         left={d?.cardCollectedOn ? t("collectedShort", { date: shortDate(d.cardCollectedOn) }) : t("today")} right={until ? t("cardEnds", { date: shortDate(until) }) : "—"} />
       {!until && <ButtonLink href="/app/residence/decision" variant="secondary" icon="calendar">{t("addValidUntil")}</ButtonLink>}
       <Block title={t("whileValid")}>
