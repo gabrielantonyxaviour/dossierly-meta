@@ -2,24 +2,44 @@
 import { caseStub } from "../case/client";
 import { getEnv, type Env } from "../server/env";
 import { ApiError } from "../server/http";
-import type { MessageDto, OriginPage } from "./schema";
+import type { HistoryMessage, MessageDto, OriginPage } from "./schema";
 import type { MessageIn, Thread } from "./store";
 
 export interface ChatApi {
   list(opts?: { archived?: boolean; page?: string; q?: string }): Promise<Thread[]>;
-  create(input: { origin: "page" | "sheet" | "call"; originPage: OriginPage | null; title?: string }): Promise<Thread>;
+  create(input: {
+    origin: "page" | "sheet" | "call";
+    originPage: OriginPage | null;
+    title?: string;
+  }): Promise<Thread>;
   get(id: string): Promise<Thread>;
   patch(id: string, patch: { title?: string; pinned?: boolean; archived?: boolean }): Promise<Thread>;
   remove(id: string): Promise<void>;
-  messages(id: string, cursor?: string): Promise<{ thread: Thread; messages: MessageDto[]; nextCursor: string | null }>;
-  history(id: string, n: number): Promise<Array<{ role: "user" | "assistant"; text: string }>>;
-  appendTurn(id: string, expectedVersion: number, user: MessageIn, assistant: MessageIn): Promise<{ messageIds: [string, string]; thread: Thread }>;
+  messages(
+    id: string,
+    cursor?: string,
+  ): Promise<{ thread: Thread; messages: MessageDto[]; nextCursor: string | null }>;
+  history(id: string, n: number): Promise<HistoryMessage[]>;
+  startTurn(
+    origin: Thread["origin"],
+    originPage: OriginPage | null,
+    user: MessageIn,
+    assistant: MessageIn,
+    signal?: AbortSignal,
+  ): Promise<{ messageIds: [string, string]; thread: Thread }>;
+  appendTurn(
+    id: string,
+    expectedVersion: number,
+    user: MessageIn,
+    assistant: MessageIn,
+    signal?: AbortSignal,
+  ): Promise<{ messageIds: [string, string]; thread: Thread }>;
 }
 
 export function chatClient(userId: string, env: Env = getEnv()): ChatApi {
-  const call = async <T>(path: string, method = "GET", body?: unknown): Promise<T> => {
+  const call = async <T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> => {
     const res = await caseStub(userId, env).fetch(`https://case.do/chat/${path}`, {
-      method,
+      method, signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -40,7 +60,15 @@ export function chatClient(userId: string, env: Env = getEnv()): ChatApi {
     patch: async (id, patch) => (await call<{ thread: Thread }>(`threads/${enc(id)}`, "PATCH", patch)).thread,
     remove: async (id) => void (await call(`threads/${enc(id)}`, "DELETE")),
     messages: (id, cursor) => call(`threads/${enc(id)}/messages${cursor ? `?cursor=${enc(cursor)}` : ""}`),
-    history: async (id, n) => (await call<{ messages: Array<{ role: "user" | "assistant"; text: string }> }>(`threads/${enc(id)}/history?n=${n}`)).messages,
-    appendTurn: (id, expectedVersion, user, assistant) => call(`threads/${enc(id)}/turn`, "POST", { expectedVersion, user, assistant }),
+    history: async (id, n) =>
+      (
+        await call<{ messages: HistoryMessage[] }>(
+          `threads/${enc(id)}/history?n=${n}`,
+        )
+      ).messages,
+    startTurn: (origin, originPage, user, assistant, signal) =>
+      call("first-turn", "POST", { origin, originPage, user, assistant }, signal),
+    appendTurn: (id, expectedVersion, user, assistant, signal) =>
+      call(`threads/${enc(id)}/turn`, "POST", { expectedVersion, user, assistant }, signal),
   };
 }

@@ -11,25 +11,32 @@ import { blockSchema, originPageSchema, refSchema, suggestionSchema, threadPatch
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-const createSchema = z.object({
-  origin: z.enum(["page", "sheet", "call"]),
-  originPage: originPageSchema.nullable().optional(),
-  title: z.string().max(CHAT.maxTitleChars).optional(),
-}).strict();
+const createSchema = z
+  .object({
+    origin: z.enum(["page", "sheet", "call"]),
+    originPage: originPageSchema.nullable().optional(),
+    title: z.string().max(CHAT.maxTitleChars).optional(),
+  })
+  .strict();
 
-const messageSchema = z.object({
-  text: z.string().max(12_000),
-  blocks: z.array(blockSchema).max(8).optional(),
-  refs: z.array(refSchema).max(12).optional(),
-  suggestions: z.array(suggestionSchema).max(TURN.maxSuggestions).optional(),
-  page: z.string().max(40).optional(),
-}).strict();
+const messageSchema = z
+  .object({
+    text: z.string().max(12_000),
+    refused: z.boolean().optional(),
+    blocks: z.array(blockSchema).max(8).optional(),
+    refs: z.array(refSchema).max(12).optional(),
+    suggestions: z.array(suggestionSchema).max(TURN.maxSuggestions).optional(),
+    page: z.string().max(40).optional(),
+  })
+  .strict();
 
-export const appendSchema = z.object({
-  expectedVersion: z.number().int().min(0),
-  user: messageSchema,
-  assistant: messageSchema,
-}).strict();
+export const appendSchema = z
+  .object({
+    expectedVersion: z.number().int().min(0),
+    user: messageSchema,
+    assistant: messageSchema,
+  })
+  .strict();
 
 const int = (v: string | null, fallback: number, max: number) => {
   const n = Number(v);
@@ -47,6 +54,11 @@ export async function handleChatRequest(chat: ChatStore, req: Request, parts: st
       throw new ChatError(400, "Request body must be JSON", "invalid_json");
     }
   };
+  if (section === "first-turn" && parts.length === 2 && m === "POST") {
+    const input = createSchema.extend({ user: messageSchema, assistant: messageSchema }).parse(await body());
+    req.signal.throwIfAborted();
+    return json(chat.startTurn(input.origin, input.originPage ?? null, input.user, input.assistant), 201);
+  }
   if (section !== "threads" || parts.length > 4) throw new ChatError(404, "Not found", "not_found");
   if (!id) {
     if (m === "GET") {
@@ -56,7 +68,16 @@ export async function handleChatRequest(chat: ChatStore, req: Request, parts: st
     }
     if (m === "POST") {
       const input = createSchema.parse(await body());
-      return json({ thread: chat.createThread({ origin: input.origin, originPage: input.originPage ?? null, title: input.title }) }, 201);
+      return json(
+        {
+          thread: chat.createThread({
+            origin: input.origin,
+            originPage: input.originPage ?? null,
+            title: input.title,
+          }),
+        },
+        201,
+      );
     }
   } else if (!action) {
     if (m === "GET") return json({ thread: chat.getThread(id) });
@@ -68,11 +89,18 @@ export async function handleChatRequest(chat: ChatStore, req: Request, parts: st
   } else if (action === "messages" && m === "GET") {
     const cursor = url.searchParams.get("cursor") ?? undefined;
     if (cursor && !/^\d{1,12}$/.test(cursor)) throw new ChatError(400, "Invalid cursor", "invalid_request");
-    return json({ thread: chat.getThread(id), ...chat.messages(id, cursor, int(url.searchParams.get("limit"), CHAT.pageSize, CHAT.pageSize)) });
+    return json({
+      thread: chat.getThread(id),
+      ...chat.messages(id, cursor, int(url.searchParams.get("limit"), CHAT.pageSize, CHAT.pageSize)),
+    });
   } else if (action === "history" && m === "GET") {
-    return json({ thread: chat.getThread(id), messages: chat.history(id, int(url.searchParams.get("n"), TURN.historyMessages, 50)) });
+    return json({
+      thread: chat.getThread(id),
+      messages: chat.history(id, int(url.searchParams.get("n"), TURN.historyMessages, 50)),
+    });
   } else if (action === "turn" && m === "POST") {
     const input = appendSchema.parse(await body());
+    req.signal.throwIfAborted();
     return json(chat.appendTurn(id, input.expectedVersion, input.user, input.assistant), 201);
   }
   throw new ChatError(405, "Method not allowed", "method_not_allowed");

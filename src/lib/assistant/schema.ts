@@ -11,39 +11,55 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const short = (max: number) => z.string().max(max);
 
-export const countdownBlock = z.object({
-  type: z.literal("countdown"),
-  deadlineId: id,
-  title: short(200),
-  dueDate: isoDate,
-  daysLeft: z.number().int(),
-  article: z.object({ label: short(120), url: z.string().url().max(400) }).optional(),
-}).strict();
+export const countdownBlock = z
+  .object({
+    type: z.literal("countdown"),
+    deadlineId: id,
+    title: short(200),
+    dueDate: isoDate,
+    daysLeft: z.number().int(),
+    article: z.object({ label: short(120), url: z.string().url().max(400) }).optional(),
+  })
+  .strict();
 
-export const lawQuoteBlock = z.object({
-  type: z.literal("law_quote"),
-  act: z.enum(["KPA", "UoC", "OP"]),
-  article: short(10),
-  paragraph: short(10).optional(),
-  text: short(6000),
-  sourceUrl: z.string().url().max(400),
-}).strict();
+export const lawQuoteBlock = z
+  .object({
+    type: z.literal("law_quote"),
+    act: z.enum(["KPA", "UoC", "OP"]),
+    article: short(10),
+    paragraph: short(10).optional(),
+    text: short(6000),
+    sourceUrl: z.string().url().max(400),
+  })
+  .strict();
 
-export const caseItemsBlock = z.object({
-  type: z.literal("case_items"),
-  items: z.array(z.object({
-    collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]),
-    id, title: short(200), date: isoDate.optional(),
-  }).strict()).max(8),
-}).strict();
+export const caseItemsBlock = z
+  .object({
+    type: z.literal("case_items"),
+    items: z
+      .array(
+        z
+          .object({
+            collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]),
+            id,
+            title: short(200),
+            date: isoDate.optional(),
+          })
+          .strict(),
+      )
+      .max(8),
+  })
+  .strict();
 
-export const letterBlock = z.object({
-  type: z.literal("letter"),
-  documentId: id,
-  from: short(200).optional(),
-  dated: isoDate.optional(),
-  reference: short(120).optional(),
-}).strict();
+export const letterBlock = z
+  .object({
+    type: z.literal("letter"),
+    documentId: id,
+    from: short(200).optional(),
+    dated: isoDate.optional(),
+    reference: short(120).optional(),
+  })
+  .strict();
 
 export const blockSchema = z.discriminatedUnion("type", [countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock]);
 export type Block = z.infer<typeof blockSchema>;
@@ -62,13 +78,15 @@ export function parseBlocks(value: unknown): Block[] {
 }
 
 /** Where an answer came from: a law article or a case item. Shown as the sources row. */
-export const refSchema = z.object({
-  kind: z.enum(["law", "case_item"]),
-  label: short(200),
-  url: z.string().url().max(400).optional(),
-  collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]).optional(),
-  id: id.optional(),
-}).strict();
+export const refSchema = z
+  .object({
+    kind: z.enum(["law", "case_item"]),
+    label: short(200),
+    url: z.string().url().max(400).optional(),
+    collection: z.enum(["documents", "deadlines", "tasks", "events", "appointments"]).optional(),
+    id: id.optional(),
+  })
+  .strict();
 export type Ref = z.infer<typeof refSchema>;
 
 /** A follow-up the person may tap. `key` is a message key the client resolves, never model text. */
@@ -79,25 +97,32 @@ export const pageIdSchema = z.enum(PAGE_IDS);
 export const entitySchema = z.object({ kind: z.enum(ENTITY_KINDS), id: short(64) }).strict();
 
 /** What a screen publishes. Ids only: no page text and no chat history ever leave the browser. */
-export const pageContextSchema = z.object({
-  page: pageIdSchema,
-  entity: entitySchema.optional(),
-  targets: z.array(short(80)).max(TURN.maxTargets).optional(),
-  rows: z.array(short(64)).max(TURN.maxRows).optional(),
-}).strict();
+export const pageContextSchema = z
+  .object({
+    page: pageIdSchema,
+    entity: entitySchema.optional(),
+    targets: z.array(short(80)).max(TURN.maxTargets).optional(),
+    rows: z.array(short(64)).max(TURN.maxRows).optional(),
+  })
+  .strict();
 export type PageContext = z.infer<typeof pageContextSchema>;
 
-export const turnInputSchema = z.object({
-  thread_id: id.optional(),
-  text: z.string().trim().min(1).max(TURN.maxTextChars),
-  page_context: pageContextSchema.optional(),
-  origin: z.enum(["page", "sheet"]),
-  mode: z.literal("chat"),
-  locale: z.enum(LOCALES),
-}).strict();
+export const turnInputSchema = z
+  .object({
+    thread_id: id.optional(),
+    text: z.string().trim().min(1).max(TURN.maxTextChars),
+    page_context: pageContextSchema.optional(),
+    origin: z.enum(["page", "sheet"]),
+    mode: z.literal("chat"),
+    locale: z.enum(LOCALES),
+  })
+  .strict();
 export type TurnInput = z.infer<typeof turnInputSchema>;
 
-export const stageEventSchema = z.object({ key: short(80), params: z.record(z.string(), z.union([z.string(), z.number()])).optional() });
+export const stageEventSchema = z.object({
+  key: short(80),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
 export type StageEvent = z.infer<typeof stageEventSchema>;
 
 export const finalEventSchema = z.object({
@@ -111,30 +136,53 @@ export const finalEventSchema = z.object({
 });
 export type FinalEvent = z.infer<typeof finalEventSchema>;
 
-/** Codes a turn can end with (the SSE `error` event, or the JSON error of a request refused before it started). */
+/**
+ * Terminal SSE or JSON errors. invalid means malformed input, thread_busy a concurrent write,
+ * chat_full the message cap, chat_limit the per-person chat cap, and model_error a failed model turn.
+ */
 export const TURN_ERROR_CODES = [
-  "over_budget", "rate_limited", "models_disabled", "daily_limit", "not_in_case", "invalid", "thread_busy",
-  "chat_full", "model_error",
+  "over_budget",
+  "rate_limited",
+  "models_disabled",
+  "daily_limit",
+  "not_in_case",
+  "invalid",
+  "thread_busy",
+  "chat_full",
+  "chat_limit",
+  "model_error",
 ] as const;
 export type TurnErrorCode = (typeof TURN_ERROR_CODES)[number];
 
-export const originPageSchema = z.object({
-  page: pageIdSchema,
-  entity: entitySchema.optional(),
-  label: short(200),
-}).strict();
+export const originPageSchema = z
+  .object({
+    page: pageIdSchema,
+    entity: entitySchema.optional(),
+    label: short(200).optional(),
+  })
+  .strict()
+  .transform(({ page, entity, label }) => ({
+    page,
+    ...(entity ? { entity } : {}),
+    ...(entity && entity.kind !== "stage" && entity.kind !== "event" && label ? { label } : {}),
+  }));
 export type OriginPage = z.infer<typeof originPageSchema>;
 
-export const threadCreateSchema = z.object({
-  origin: z.enum(["page", "sheet"]),
-  page_context: pageContextSchema.optional(),
-}).strict();
+export const threadCreateSchema = z
+  .object({
+    origin: z.enum(["page", "sheet"]),
+    page_context: pageContextSchema.optional(),
+  })
+  .strict();
 
-export const threadPatchSchema = z.object({
-  title: z.string().trim().min(1).max(CHAT.maxTitleChars).optional(),
-  pinned: z.boolean().optional(),
-  archived: z.boolean().optional(),
-}).strict().refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export const threadPatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(CHAT.maxTitleChars).optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 
 export const threadsQuerySchema = z.object({
   page: pageIdSchema.optional(),
@@ -143,7 +191,10 @@ export const threadsQuerySchema = z.object({
 });
 
 export const messagesQuerySchema = z.object({
-  cursor: z.string().regex(/^\d{1,12}$/).optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,12}$/)
+    .optional(),
 });
 
 export interface ThreadDto {
@@ -164,4 +215,18 @@ export interface MessageDto {
   suggestions?: Suggestion[];
   page?: string;
   createdAt: string;
+}
+
+export interface HistoryMessage {
+  role: "user" | "assistant";
+  text: string;
+  letterId?: string;
+  documents?: string[];
+}
+
+export function historyMessage(message: MessageDto): HistoryMessage {
+  const letter = message.blocks?.find((b) => b.type === "letter");
+  const documents = message.refs?.flatMap((r) => r.collection === "documents" && r.id ? [r.id] : []);
+  return { role: message.role, text: message.text,
+    ...(letter ? { letterId: letter.documentId } : {}), ...(documents?.length ? { documents } : {}) };
 }
