@@ -125,6 +125,8 @@
     }
   ],
   "vars": {
+    "VOICE_STT_PROVIDER": "elevenlabs",
+    "VOICE_TTS_PROVIDER": "elevenlabs",
     "ASSISTANT_MODE": "off",
     "APP_ENV": "production",
     "APP_URL": "https://dossierly.cosmiclan.com",
@@ -256,6 +258,8 @@
         }
       ],
       "vars": {
+        "VOICE_STT_PROVIDER": "elevenlabs",
+        "VOICE_TTS_PROVIDER": "elevenlabs",
         "ASSISTANT_MODE": "allow",
         "APP_ENV": "production",
         "APP_URL": "https://dossierly.larinova.com",
@@ -385,6 +389,8 @@
         }
       ],
       "vars": {
+        "VOICE_STT_PROVIDER": "elevenlabs",
+        "VOICE_TTS_PROVIDER": "elevenlabs",
         "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-onboarding.cosmiclan.com",
@@ -508,6 +514,8 @@
         }
       ],
       "vars": {
+        "VOICE_STT_PROVIDER": "elevenlabs",
+        "VOICE_TTS_PROVIDER": "elevenlabs",
         "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-app.cosmiclan.com",
@@ -631,6 +639,8 @@
         }
       ],
       "vars": {
+        "VOICE_STT_PROVIDER": "elevenlabs",
+        "VOICE_TTS_PROVIDER": "elevenlabs",
         "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-voice.cosmiclan.com",
@@ -754,6 +764,8 @@
         }
       ],
       "vars": {
+        "VOICE_STT_PROVIDER": "elevenlabs",
+        "VOICE_TTS_PROVIDER": "elevenlabs",
         "ASSISTANT_MODE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-look.cosmiclan.com",

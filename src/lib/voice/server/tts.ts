@@ -53,7 +53,17 @@ export class TtsError extends Error {
 /** Streams speech for one sentence or short paragraph. Yields audio bytes as ElevenLabs produces them. */
 export async function* speak(
   apiKey: string,
-  args: { text: string; lang: string; voice?: VoiceName; format?: TtsFormat; signal?: AbortSignal; model?: string; voices?: Partial<Record<VoiceName, string>>; reserve?: TtsSettings["reserve"]; release?: TtsSettings["release"] },
+  args: {
+    text: string;
+    lang: string;
+    voice?: VoiceName;
+    format?: TtsFormat | "mp3_44100_128";
+    signal?: AbortSignal;
+    model?: string;
+    voices?: Partial<Record<VoiceName, string>>;
+    reserve?: TtsSettings["reserve"];
+    release?: TtsSettings["release"];
+  },
 ): AsyncGenerator<Uint8Array> {
   if (!apiKey) throw new TtsError("Speech output is not configured", 503);
   const voice = args.voices?.[args.voice ?? "dossierly"] || VOICES[args.voice ?? "dossierly"];
@@ -88,17 +98,22 @@ export async function* speak(
     throw new TtsError(res.status === 401 ? "Speech output rejected the key" : "Speech output failed", res.status);
   }
   const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value?.byteLength) yield value;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value?.byteLength) yield value;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }
 
-/** Whole clip in one buffer (test-official clips, cached). */
-export async function speakAll(apiKey: string, args: Parameters<typeof speak>[1]): Promise<Uint8Array> {
+/** Whole clip in one buffer for the cached test kit. */
+export async function collectAudio(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
-  for await (const p of speak(apiKey, args)) parts.push(p);
+  for await (const chunk of stream) parts.push(chunk);
   const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
   let o = 0;
   for (const p of parts) {
@@ -107,3 +122,5 @@ export async function speakAll(apiKey: string, args: Parameters<typeof speak>[1]
   }
   return out;
 }
+
+export const speakAll = (apiKey: string, args: Parameters<typeof speak>[1]) => collectAudio(speak(apiKey, args));

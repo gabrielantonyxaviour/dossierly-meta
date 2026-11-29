@@ -11,11 +11,12 @@ export function normaliseOrigin(origin: unknown): ContentOrigin {
 export const BLOCKED_MESSAGE = "This feature is not available for your account yet.";
 
 /** True when a call with this origin may go to this provider. */
-export function providerAllowed(provider: Provider, origin: unknown): boolean {
+export function providerAllowed(provider: Provider, origin: unknown, operation?: string): boolean {
+  if (provider === "openai") return operation === "asr" || operation === "tts" || operation === "stt";
   return provider !== "meta" || normaliseOrigin(origin) !== "user";
 }
 
 /** Throws ModelError code "provider_blocked" (HTTP 403) before any network request when the call is not allowed. */
-export function assertProviderAllowed(provider: Provider, origin: unknown): void {
-  if (!providerAllowed(provider, origin)) throw new ModelError(BLOCKED_MESSAGE, "provider_blocked", 403);
+export function assertProviderAllowed(provider: Provider, origin: unknown, operation?: string): void {
+  if (!providerAllowed(provider, origin, operation)) throw new ModelError(BLOCKED_MESSAGE, "provider_blocked", 403);
 }

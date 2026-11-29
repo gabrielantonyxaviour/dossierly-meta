@@ -2,7 +2,8 @@
  * Ordered speech output. Each sentence's TTS request starts the moment it is queued (prefetch), while playback to the
  * transport stays strictly in order, so sentence 2 is usually ready before sentence 1 finishes streaming.
  */
-import { speak, type TtsSettings, type VoiceName } from "./tts";
+import type { TtsProvider } from "../providers/types";
+import type { VoiceName } from "./tts";
 import type { Transport } from "./transport";
 import { TTS_USER_ERROR, userVoiceError } from "./user-errors";
 
@@ -33,7 +34,12 @@ export class Speaker {
   /** Utterances whose audio_end was sent; the client reports back with `played`. */
   speaking = false;
 
-  constructor(private tts: TtsSettings, private t: Transport, private hooks: SpeakHooks = {}) {}
+  constructor(
+    private tts: TtsProvider,
+    private t: Transport,
+    private hooks: SpeakHooks = {},
+    private userId?: string,
+  ) {}
 
   say(utterance: string, text: string, opts: { lang: string; voice?: VoiceName; side: "user" | "official" }): void {
     const clip: Clip = { utterance, side: opts.side, chunks: [], done: false, failed: false, wake: null, gen: this.gen };
@@ -41,7 +47,10 @@ export class Speaker {
     const signal = this.abort.signal;
     void (async () => {
       try {
-        for await (const c of speak(this.tts.apiKey, { text, lang: opts.lang, voice: opts.voice, format: this.t.format, signal, model: this.tts.model, voices: this.tts.voices, reserve: this.tts.reserve, release: this.tts.release })) {
+        const role = !opts.voice || opts.voice === "dossierly" ? "agent" : opts.voice;
+        for await (const c of this.tts.stream({
+          text, lang: opts.lang, role, format: this.t.format, signal, userId: this.userId,
+        })) {
           clip.chunks.push(c);
           clip.wake?.();
         }

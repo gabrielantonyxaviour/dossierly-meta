@@ -1,15 +1,15 @@
-import { scribeKeyterms } from "../voice/server/asr";
 /*
  * ElevenLabs Scribe, recorded clips (POST /v1/speech-to-text, model scribe_v3), and the single-use token that lets a
  * browser stream to the realtime endpoint without ever holding the API key.
  * https://elevenlabs.io/docs/api-reference/speech-to-text/convert
  * https://elevenlabs.io/docs/eleven-api/guides/cookbooks/speech-to-text/realtime/client-side-streaming
  */
+import { scribeKeyterms } from "../voice/server/asr";
 import { MODEL_ASR_BATCH } from "../config";
 import { resolveRole, type EnvLike } from "../model/roles";
 import { ModelError } from "../model/types";
-
-export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+import type { FetchLike } from "../model/net";
+export type { FetchLike };
 
 const read = (env: EnvLike, k: string): string => {
   const v = (env as Record<string, unknown> | undefined)?.[k];
@@ -17,6 +17,15 @@ const read = (env: EnvLike, k: string): string => {
 };
 
 export const scribeBatchModel = (env: EnvLike): string => read(env, "MODEL_ASR_BATCH_MODEL") || MODEL_ASR_BATCH;
+
+function scribeSettings(env: EnvLike) {
+  const cfg = resolveRole("asr", env);
+  if (cfg.provider !== "elevenlabs") {
+    throw new ModelError("Direct Scribe access is disabled for this configuration", "model_unavailable", 503);
+  }
+  if (!cfg.apiKey) throw new ModelError("Speech recognition is not configured", "no_key", 503);
+  return cfg;
+}
 
 /** Maps an ElevenLabs error status to a ModelError with a user-safe message (the provider body is never passed on). */
 function fail(status: number): ModelError {
@@ -26,17 +35,18 @@ function fail(status: number): ModelError {
   return new ModelError("The speech service returned an error", status >= 500 ? "provider_unavailable" : "bad_request", status >= 500 ? 502 : 400);
 }
 
-/** One WAV (mono 16-bit 16 kHz) to text. `lang` is an ISO 639-1 code, which pins the language and improves accuracy. */
+/** Recorded clips default to 16 kHz WAV. The bake-off supplies MP3. */
 export async function transcribeFile(
-  args: { wav: Uint8Array; lang?: string; keyterms?: string[] },
+  args: { wav: Uint8Array; format?: "wav" | "mp3"; lang?: string; keyterms?: string[] },
   o: { env?: EnvLike; fetch?: FetchLike } = {},
 ): Promise<{ text: string; model: string; language: string | null }> {
-  const cfg = resolveRole("asr", o.env);
-  if (!cfg.apiKey) throw new ModelError("Speech recognition is not configured", "no_key", 503);
+  const cfg = scribeSettings(o.env);
   const model = scribeBatchModel(o.env);
   const form = new FormData();
   form.append("model_id", model);
-  form.append("file", new Blob([args.wav as unknown as ArrayBuffer], { type: "audio/wav" }), "audio.wav");
+  const format = args.format ?? "wav";
+  const file = new Blob([args.wav as unknown as ArrayBuffer], { type: format === "mp3" ? "audio/mpeg" : "audio/wav" });
+  form.append("file", file, `audio.${format}`);
   if (args.lang) form.append("language_code", args.lang);
   form.append("tag_audio_events", "false");
   for (const k of scribeKeyterms(args.keyterms ?? [])) form.append("keyterms", k);
@@ -55,8 +65,7 @@ export async function transcribeFile(
  * wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=...&token=<token>. The API key stays on the server.
  */
 export async function mintScribeToken(env: EnvLike, f: FetchLike = fetch): Promise<{ token: string; model: string; expiresInSec: number }> {
-  const cfg = resolveRole("asr", env);
-  if (!cfg.apiKey) throw new ModelError("Speech recognition is not configured", "no_key", 503);
+  const cfg = scribeSettings(env);
   const res = await f(`${cfg.baseUrl}/v1/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": cfg.apiKey } });
   if (!res.ok) {
     await res.body?.cancel().catch(() => undefined);

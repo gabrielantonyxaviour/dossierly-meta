@@ -9,21 +9,8 @@ import { resolveRole, type EnvLike } from "../../model/roles";
 import { assertVoiceAllowed, bookAsrAudio, primeVoiceBudget } from "./meter";
 import { SpeechDetector } from "./vad";
 
-export interface AsrHandlers {
-  onSpeechStart(): void;
-  onPartial(text: string): void;
-  /** audioMs: position in the streamed audio where speech ended, when known. */
-  onSpeechEnd(audioMs: number | null): void;
-  onFinal(text: string, turnId: string): void;
-  onError(message: string): void;
-  onClose(): void;
-}
-
-export interface AsrOptions {
-  /** App language codes in priority order (pl, en, uk, hi, ta, ru ...). One code pins the language; several leave it to auto-detection. */
-  languageBias: string[];
-  keywords: string[];
-}
+import type { AsrHandlers, AsrOptions, LiveAsr } from "../providers/types";
+export type { AsrHandlers, AsrOptions } from "../providers/types";
 
 type WS = WebSocket & { accept?: () => void };
 
@@ -65,7 +52,7 @@ function toBase64(buf: ArrayBuffer): string {
 const FATAL = new Set(["auth_error", "quota_exceeded", "unaccepted_terms", "session_time_limit_exceeded", "resource_exhausted", "queue_overflow", "transcriber_error"]);
 const SOFT = new Set(["commit_throttled", "insufficient_audio_activity", "warning", "chunk_size_exceeded"]);
 
-export class ElevenAsr {
+export class ElevenAsr implements LiveAsr {
   private ws: WS | null = null;
   private closed = false;
   private ready = false;
@@ -89,8 +76,8 @@ export class ElevenAsr {
   }
 
   async connect(): Promise<void> {
-    const cfg = resolveRole("asr", this.env); // ElevenLabs for every origin; never Meta
-    if (!cfg.apiKey) throw new Error("Speech recognition is not configured");
+    const cfg = resolveRole("asr", this.env);
+    if (cfg.provider !== "elevenlabs" || !cfg.apiKey) throw new Error("Speech recognition is not configured");
     assertVoiceAllowed(this.env);
     void primeVoiceBudget(this.env);
     this.closed = false;

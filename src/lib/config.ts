@@ -27,7 +27,7 @@ export const META_BASE_URL = "https://api.meta.ai/v1";
 export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
 /** Who provides a model. Routing is per role and per content origin (see resolveRole). */
-export type Provider = "meta" | "anthropic" | "elevenlabs";
+export type Provider = "meta" | "anthropic" | "elevenlabs" | "openai";
 /**
  * Where the content of a call came from. "user" is a real person's letters, photos, messages, voice or case data;
  * "demo" is the fictional demo persona and generated sample letters; "eval" is the evaluation harness.
@@ -89,11 +89,14 @@ export const TASK_ROLE: Record<ModelTask, Role> = {
 
 export const MODEL_SAM = "sam-3.1";
 /*
- * Speech is ElevenLabs only (Meta never receives real-user audio). Scribe v3 Live streams (Counter, Talk, phone);
+ * Speech defaults to ElevenLabs. Scribe v3 Live streams (Counter, Talk, phone);
  * Scribe v3 transcribes recorded clips (/api/asr). Override per Worker with MODEL_ASR_MODEL / MODEL_ASR_BATCH_MODEL.
  * Ids and protocol: https://elevenlabs.io/docs/overview/models and
  * https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
  */
+export const OPENAI_STT_MODEL = "gpt-4o-transcribe";
+export const OPENAI_TTS_MODEL = "gpt-4o-mini-tts";
+export const OPENAI_BASE_URL = "https://api.openai.com";
 export const MODEL_ASR = "scribe_v3_live";
 export const MODEL_ASR_BATCH = "scribe_v3";
 export const ELEVENLABS_BASE_URL = "https://api.elevenlabs.io";
@@ -122,6 +125,9 @@ export const PRICES: Record<string, { in: number; cached: number; out: number }>
 export const SAM_USD_PER_IMAGE = 2.5 / 1000;
 /** Scribe list price per hour of audio (ElevenLabs API pricing; UNVERIFIED for v3, used only for the model-spend cap). */
 export const ASR_USD_PER_HOUR = 0.4;
+/** UNVERIFIED list-price estimates per audio minute. Check https://developers.openai.com/api/docs/pricing/ */
+export const OPENAI_STT_USD_PER_MINUTE = 0.006;
+export const OPENAI_TTS_USD_PER_MINUTE = 0.015;
 export const SEARCH_USD_PER_CALL = 2.5 / 1000;
 
 export const LANGUAGE_META: Record<

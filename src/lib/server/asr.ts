@@ -3,11 +3,13 @@ import { MODEL_ASR } from "../config";
 import { asrCostUsd, costUsd } from "../model/cost";
 import { meterClient, meterFixed } from "../model/meter";
 import { createMetaClient } from "../model/meta";
-import { scribeBatchModel, transcribeFile, type FetchLike } from "./scribe";
-import { describeRole, resolveRole } from "../model/roles";
+import type { FetchLike } from "../model/net";
+import { getSttProvider } from "../voice/providers";
+import { openAiSpeechCost, recordOpenAiSpeech } from "../voice/server/meter";
+import { resolveRole } from "../model/roles";
 import type { ChatClient } from "../model/types";
 import { ModelError } from "../model/types";
-export { scribeBatchModel };
+export { scribeBatchModel } from "./scribe";
 import type { Env } from "./env";
 import { ApiError } from "./http";
 import { recordLedger } from "./ledger";
@@ -26,14 +28,7 @@ export const AsrStartSchema = z.object({
 
 export type AsrView = { status: "done"; text: string; ms: number; model: string; translation?: string; translationModel?: string };
 
-/**
- * Speech recognition is ElevenLabs Scribe for every origin (never Meta, so the content-origin gate does not apply),
- * so it is online whenever ELEVENLABS_API_KEY is set.
- */
-export const asrOnline = (env: Env): boolean => {
-  const d = describeRole("asr", env);
-  return d.provider === "elevenlabs" && d.hasKey && !d.blocked;
-};
+export const asrOnline = (env: Env): boolean => getSttProvider(env).configured;
 
 /** A WAV starts with `RIFF....WAVE`; reject anything else before it leaves the Worker. */
 export function looksLikeWav(b64: string): boolean {
@@ -60,17 +55,24 @@ export async function transcribeAudio(
 ): Promise<AsrView> {
   if (input.audio.length > ASR_MAX_AUDIO) throw new ApiError(413, "That recording is too long. Try a shorter clip.", "too_large");
   if (!looksLikeWav(input.audio)) throw new ApiError(400, "Audio must be a base64 WAV", "invalid_audio");
-  if (!deps.fetch && !asrOnline(env)) throw new ApiError(503, "Speech recognition is offline right now", "asr_offline");
+  const stt = getSttProvider(env);
+  if (!stt.configured) throw new ApiError(503, "Speech recognition is offline right now", "asr_offline");
   const wav = fromB64(input.audio);
   const seconds = wav.length / BYTES_PER_SECOND;
   const t0 = Date.now();
   try {
-    const out = await meterFixed(env, asrCostUsd(Math.max(seconds, 1)) + 0.0001, async () => ({
-      value: await transcribeFile({ wav, lang: input.lang }, { env, fetch: deps.fetch }),
-      actualUsd: asrCostUsd(seconds),
+    const cost = (s: number) => stt.name === "openai" ? openAiSpeechCost("stt", s) : asrCostUsd(s);
+    const out = await meterFixed(env, cost(Math.max(seconds, 1)) + 0.0001, async () => ({
+      value: await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang }, deps.fetch),
+      actualUsd: cost(seconds),
     }));
-    const view: AsrView = { status: "done", text: out.text, ms: Date.now() - t0, model: out.model };
-    await recordLedger(env, { userId, kind: "model", what: out.model, action: "allowed", bytes: wav.length, detail: { task: "asr", seconds: Math.round(seconds) } });
+    const ms = Date.now() - t0;
+    if (stt.name === "openai") await recordOpenAiSpeech(env, "stt", seconds, userId, ms);
+    const view: AsrView = { status: "done", text: out.text, ms, model: out.model };
+    await recordLedger(env, {
+      userId, kind: "model", what: out.model, action: "allowed", bytes: wav.length,
+      detail: { task: "asr", seconds: Math.round(seconds) },
+    });
     if (input.translate && out.text) {
       const cfg = resolveRole("interpret", env);
       const client = meterClient(env, deps.client ?? createMetaClient(env, deps.fetch));

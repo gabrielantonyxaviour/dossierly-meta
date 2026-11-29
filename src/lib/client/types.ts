@@ -1,3 +1,4 @@
+import type { SpeechProviderName } from "../voice/providers/types";
 import type { Case, Language, Letter, TurnInput } from "@/lib/schemas";
 
 export type { Case, Language, Letter, TurnInput };
@@ -26,7 +27,8 @@ export type Status = {
   models: { id: string; role: string; ready: boolean }[];
   bridge: { online: boolean; lastSeen: string | null; sandboxes: number };
   budgets?: unknown;
-  asr?: { online: boolean; model: string };
+  asr?: { online: boolean; model: string; provider?: SpeechProviderName; batchModel?: string };
+  tts?: { online: boolean; model: string; provider?: SpeechProviderName; chars: { used: number; cap: number } | null };
 };
 
 export type Intro = { local: string; english: string; masked?: number; run: Run };

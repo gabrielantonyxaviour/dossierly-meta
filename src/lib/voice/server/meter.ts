@@ -3,6 +3,9 @@
  * to a turn: the gate before a call is synchronous (the MODELS_DISABLED kill switch plus a cached "cap reached today"
  * flag), and each call's cost is booked against the same daily model cap after it ends, never awaited by the turn.
  */
+import {
+  OPENAI_STT_MODEL, OPENAI_TTS_MODEL, OPENAI_STT_USD_PER_MINUTE, OPENAI_TTS_USD_PER_MINUTE,
+} from "../../config";
 import { recordRun } from "../../server/runs";
 import { asrCostUsd, costUsd, makeRun } from "../../model/cost";
 import { MODELS_OFF_MESSAGE, OVER_BUDGET_MESSAGE, modelsDisabled } from "../../model/meter";
@@ -36,6 +39,8 @@ export async function bookVoiceSpend(env: AnyEnv, usd: number): Promise<void> {
   try {
     if (await checkAndSpend(asEnv(env), "model_usd", usd)) return;
     overCapDay = dayKey();
+    // An oversized first call can exceed the cap before a budget row exists for the day.
+    await checkAndSpend(asEnv(env), "model_usd", 0);
     await settleSpend(asEnv(env), "model_usd", 0, usd);
   } catch {
     /* the turn already happened; a failed write only under-counts this one call */
@@ -51,6 +56,32 @@ export async function bookVoiceUsage(env: AnyEnv, model: string, usage: Usage, u
   ]);
 }
 export const bookAsrAudio = (env: AnyEnv, audioMs: number): Promise<void> => bookVoiceSpend(env, asrCostUsd(audioMs / 1000));
+
+export function openAiSpeechCost(kind: "stt" | "tts", seconds: number): number {
+  const rate = kind === "tts" ? OPENAI_TTS_USD_PER_MINUTE : OPENAI_STT_USD_PER_MINUTE;
+  return Math.max(0, seconds) * rate / 60;
+}
+
+/** Batch STT already reserves and settles dollars through meterFixed, so it only needs the attributed run. */
+export async function recordOpenAiSpeech(
+  env: AnyEnv, kind: "stt" | "tts", seconds: number, userId?: string, elapsedMs = 0,
+): Promise<void> {
+  if (!hasDb(env) || seconds <= 0) return;
+  await recordRun(asEnv(env), userId ?? null, {
+    provider: "openai", model: kind === "tts" ? OPENAI_TTS_MODEL : OPENAI_STT_MODEL,
+    ms: Math.round(elapsedMs), costUsd: openAiSpeechCost(kind, seconds),
+    tokensIn: 0, tokensOut: 0, cachedTokens: 0, ranOn: "cloud",
+  }, kind).catch(() => undefined);
+}
+
+export async function bookOpenAiSpeech(
+  env: AnyEnv, kind: "stt" | "tts", seconds: number, userId?: string, elapsedMs = 0,
+): Promise<void> {
+  await Promise.all([
+    bookVoiceSpend(env, openAiSpeechCost(kind, seconds)),
+    recordOpenAiSpeech(env, kind, seconds, userId, elapsedMs),
+  ]);
+}
 
 /** Reads today's spend once (at session start, in the background) so a spent cap closes the gate early. */
 export async function primeVoiceBudget(env: AnyEnv): Promise<void> {

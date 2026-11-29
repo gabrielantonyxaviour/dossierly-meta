@@ -53,6 +53,9 @@ export type Env = {
   MODEL_API_KEY: string;
   /** Anthropic API key (the default for roles routed to Claude; MODEL_<ROLE>_KEY_ENV can name another variable). */
   ANTHROPIC_API_KEY?: string;
+  OPENAI_API_KEY?: string;
+  VOICE_STT_PROVIDER?: string;
+  VOICE_TTS_PROVIDER?: string;
   /** Deprecated deployment setting. User content is always blocked from Meta. */
   META_USER_CONTENT?: string;
   /** ElevenLabs key: speech to text (Scribe) and text to speech. Voice routing and caps: docs/models.md. */
@@ -105,7 +108,7 @@ export type Env = {
 };
 
 const STRING_KEYS = [
-  "MODEL_API_KEY", "ANTHROPIC_API_KEY", "BRIDGE_SECRET", "SESSION_SECRET",
+  "MODEL_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BRIDGE_SECRET", "SESSION_SECRET",
   "DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_KEY", "JUDGE_CODE", "DODO_PRODUCT_CASE_PASS",
   "DODO_PRODUCT_CREDITS_10", "DODO_PRODUCT_CREDITS_25", "DODO_PRODUCT_FAMILY", "DODO_PRODUCT_ONE_CASE", "DODO_FOUNDING_CODE", "DODO_PRODUCT_HOUSEHOLD_YEAR", "APP_URL",
   "RESEND_API_KEY", "EMAIL_FROM", "ADMIN_EMAILS", "ASSISTANT_MODE", "ASSISTANT_ALLOW",

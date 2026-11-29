@@ -1,5 +1,5 @@
 /*
- * One live voice session (inside VoiceDO): audio in → ElevenLabs Scribe realtime → mode handler (LLM) → ElevenLabs TTS → audio out.
+ * A live VoiceDO session sends speech through the selected adapters and turns through its mode handler.
  * Mode handlers live in ./modes; this file owns the plumbing, turn ordering, barge-in and latency metrics.
  */
 import { caseContext } from "../../case/context";
@@ -7,8 +7,8 @@ import type { CaseSnapshot } from "../../case/types";
 import { clientEventSchema, type ServerEvent, type VoiceTurn } from "../protocol";
 import type { Ticket } from "../token";
 import { ModelError } from "../../model/types";
-import { ElevenAsr } from "./asr";
-import { ttsSettings } from "./tts";
+import { getSttProvider, getTtsProvider } from "../providers";
+import type { LiveAsr } from "../providers/types";
 import { TurnClock, type Metric } from "./metrics";
 import { VoiceCase, type CaseNamespace } from "./case";
 import { Speaker } from "./speaker";
@@ -39,7 +39,7 @@ export class VoiceSession {
   readonly lang: string;
   snapshot: CaseSnapshot | null = null;
   caseText = "";
-  private asr: ElevenAsr | null = null;
+  private asr: LiveAsr | null = null;
   private handler!: ModeHandler;
   private chain: Promise<void> = Promise.resolve();
   private turnAbort: AbortController | null = null;
@@ -54,10 +54,10 @@ export class VoiceSession {
   constructor(readonly env: VoiceEnv, readonly ticket: Ticket, readonly t: Transport, private onClose: () => void) {
     this.lang = ticket.l;
     this.case = new VoiceCase(env.CASE_DO, ticket.u);
-    this.speaker = new Speaker(ttsSettings(env), t, {
+    this.speaker = new Speaker(getTtsProvider(env), t, {
       onFirstAudio: (u) => this.firstAudio(u),
       onError: (m, code) => this.emit({ t: "error", error: m, code: code ?? "tts" }),
-    });
+    }, ticket.u);
   }
 
   get mode() {
@@ -82,7 +82,8 @@ export class VoiceSession {
     }
     this.handler = modeHandler(this);
     const bias = this.mode === "counter" || this.mode === "rehearse" ? ["pl", this.lang] : this.lang === "pl" ? ["pl"] : [this.lang, "pl"];
-    this.asr = new ElevenAsr(this.env, { languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot) }, {
+    const options = { languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot) };
+    this.asr = getSttProvider(this.env).live(options, {
       onSpeechStart: () => {
         this.speechSource = this.source;
         this.emit({ t: "asr", phase: "start" });
@@ -102,7 +103,7 @@ export class VoiceSession {
         if (!this.closed) this.emit({ t: "error", error: ASR_RECONNECTING, code: "asr_closed" });
         if (!this.closed) void this.reconnectAsr();
       },
-    });
+    }, this.ticket.u);
     let asrOk = true;
     this.lastAudioAt = Date.now();
     this.startKeepalive();
@@ -122,7 +123,7 @@ export class VoiceSession {
   private async reconnectAsr(): Promise<void> {
     if (this.reconnects++ > 3 || !this.asr) return;
     await new Promise((r) => setTimeout(r, 500 * this.reconnects));
-    await this.asr.connect().catch(() => undefined); // failure already reported
+    if (!this.closed) await this.asr.connect().catch(() => undefined); // failure already reported
   }
 
   /** Partial transcript: captions, and barge-in for conversational modes. */
@@ -149,11 +150,7 @@ export class VoiceSession {
   }
   private spec: { u: Utterance; key: string; ctl: AbortController } | null = null;
 
-  /**
-   * Speech ended: start the turn on the last partial instead of waiting ~0.7 s for the final transcript. The final
-   * always lands before the model's first sentence, so a mismatch is cancelled and redone under the same turn id
-   * before anything is spoken.
-   */
+  /** Start on the last partial. A corrected final cancels and replaces this speculative turn. */
   private speculate(): void {
     const text = this.lastPartial.trim();
     this.lastPartial = "";

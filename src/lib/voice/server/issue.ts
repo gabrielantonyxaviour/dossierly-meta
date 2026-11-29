@@ -3,6 +3,7 @@ import { caseClient } from "../../case/client";
 import type { Env } from "../../server/env";
 import { ApiError } from "../../server/http";
 import { VOICE_LANGS, type VoiceMode } from "../protocol";
+import { getTtsProvider } from "../providers";
 import { signTicket } from "../token";
 
 const TICKET_TTL_MS = 2 * 60_000;
@@ -20,7 +21,9 @@ export function sessionId(): string {
 
 export async function issueBrowserTicket(env: Env, userId: string, mode: VoiceMode, opts: { lang?: string; script?: string }) {
   if (!env.SESSION_SECRET) throw new ApiError(503, "Voice sessions are not configured", "voice_unconfigured");
-  if (!(env as unknown as Record<string, unknown>).ELEVENLABS_API_KEY) throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
+  if (!getTtsProvider(env).configured) {
+    throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
+  }
   let pref: string | null = null;
   try {
     pref = (await caseClient(userId).snapshot()).profile.preferredLanguage;

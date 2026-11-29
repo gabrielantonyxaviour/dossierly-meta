@@ -6,7 +6,7 @@ import { maskerFor } from "../mask";
 import { runModel } from "../model";
 import { LANGUAGES, type Language } from "../schemas";
 import type { Env } from "../server/env";
-import { speak, ttsSettings } from "../voice/server/tts";
+import { getTtsProvider } from "../voice/providers";
 import { retryTransient } from "./retry";
 
 /* Voice-first setup: the person says who they are in their own words; Spark pulls out the profile and answers out loud. */
@@ -123,23 +123,21 @@ export async function intakeTurn(
 }
 
 const speechKey = (userId: string, id: string) => `obvoice:${userId}:${id}`;
-const hasTts = (env: Env) => !!String((env as unknown as Record<string, unknown>).ELEVENLABS_API_KEY ?? "");
 
 /** The reply is spoken by a separate streamed request (first audio in ~0.3 s); only this user can fetch it, for 5 minutes. */
 async function queueSpeech(env: Env, userId: string, text: string, lang: string): Promise<string | null> {
-  if (!hasTts(env)) return null;
+  if (!getTtsProvider(env).configured) return null;
   const id = crypto.randomUUID();
   await writeCaseCache(env, userId, speechKey(userId, id), JSON.stringify({ text, lang }), 300);
   return id;
 }
 
-/** Raw PCM16 16 kHz mono, streamed from ElevenLabs as it is produced. */
+/** Raw PCM16 16 kHz mono, streamed as it is produced. */
 export async function speechStream(env: Env, userId: string, id: string): Promise<ReadableStream<Uint8Array> | null> {
   const raw = await env.CACHE.get(speechKey(userId, id));
   if (!raw) return null;
   const { text, lang } = z.object({ text: z.string().max(400), lang: z.string().max(8) }).parse(JSON.parse(raw));
-  const tts = ttsSettings(env);
-  const parts = speak(tts.apiKey, { text, lang, voice: "dossierly", format: "pcm_16000", model: tts.model, voices: tts.voices, reserve: tts.reserve, release: tts.release });
+  const parts = getTtsProvider(env).stream({ text, lang, role: "agent", format: "pcm_16000", userId });
   return new ReadableStream<Uint8Array>({
     async pull(ctrl) {
       try {
@@ -149,5 +147,6 @@ export async function speechStream(env: Env, userId: string, id: string): Promis
         ctrl.close(); // the caption is already on screen
       }
     },
+    async cancel() { await parts.return(undefined); },
   });
 }

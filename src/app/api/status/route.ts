@@ -1,6 +1,4 @@
-import { asrOnline } from "@/lib/server/asr";
-import { scribeBatchModel } from "@/lib/server/scribe";
-import { ttsSettings } from "@/lib/voice/server/tts";
+import { getSttProvider, getTtsProvider } from "@/lib/voice/providers";
 import { ttsCharsToday } from "@/lib/voice/server/tts-budget";
 import { getBudgets } from "@/lib/server/budget";
 import { getEnv } from "@/lib/server/env";
@@ -20,6 +18,8 @@ const ROLE_NOTES = [
 export async function GET() {
   try {
     const env = getEnv();
+    const stt = getSttProvider(env);
+    const tts = getTtsProvider(env);
     const ready = hasModelKey(env);
     const models = [...new Map(ROLE_NOTES.map((r) => [describeRole(r.role, env).model, r])).values()].map((r) => ({
       id: describeRole(r.role, env).model,
@@ -31,8 +31,11 @@ export async function GET() {
       // The sandbox bridge is retired; the field stays so older clients keep rendering.
       bridge: { online: false, lastSeen: null, sandboxes: 0 },
       budgets: await getBudgets(env),
-      asr: { online: asrOnline(env), model: describeRole("asr", env).model, batchModel: scribeBatchModel(env), provider: "elevenlabs" },
-      tts: { online: !!ttsSettings(env).apiKey, model: ttsSettings(env).model, chars: await ttsCharsToday(env).catch(() => null) },
+      asr: { online: stt.configured, model: stt.model, batchModel: stt.batchModel, provider: stt.name },
+      tts: {
+        online: tts.configured, model: tts.model, provider: tts.name,
+        chars: await ttsCharsToday(env).catch(() => null),
+      },
     }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return errorResponse(e);
