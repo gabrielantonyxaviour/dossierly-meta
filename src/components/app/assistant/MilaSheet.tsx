@@ -3,7 +3,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { AgentAvatar, IconButton, IconLink } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { ChatSection } from "./ChatSection";
-import { clampWidth, mila, useMila } from "./store";
+import { clampWidth, mila, PANEL_MAX, PANEL_MIN, useMila, type Snap } from "./store";
 import { ThreadList } from "./ThreadList";
 import { useCurrentPage } from "./useAssistPage";
 import { usePrompts } from "./usePrompts";
@@ -32,27 +32,34 @@ function SheetEmpty() {
   );
 }
 
-/** Grip drag on phones: up opens full, down drops a step, far down closes. A tap swaps half and full. */
+const DOWN: Record<Snap, Snap | null> = { full: "half", half: "peek", peek: null };
+const UP: Record<Snap, Snap> = { peek: "half", half: "full", full: "full" };
+
+/** Grip drag on phones: up grows a step, down shrinks a step, far down from the smallest closes. A tap or Enter grows. */
 function useGrip(height: () => number) {
   const snap = useMila((s) => s.snap);
-  const start = useRef<{ y: number; t: number } | null>(null);
+  const start = useRef<number | null>(null);
   const [dy, setDy] = useState(0);
+  const end = () => { start.current = null; setDy(0); };
   return {
     dy,
-    handlers: {
-      onPointerDown: (e: React.PointerEvent) => { start.current = { y: e.clientY, t: Date.now() }; (e.target as Element).setPointerCapture(e.pointerId); },
-      onPointerMove: (e: React.PointerEvent) => { if (start.current) setDy(e.clientY - start.current.y); },
+    props: {
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { start.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); },
+      onPointerMove: (e: React.PointerEvent) => { if (start.current !== null) setDy(e.clientY - start.current); },
       onPointerUp: (e: React.PointerEvent) => {
-        const s = start.current; start.current = null; setDy(0);
-        if (!s) return;
-        const d = e.clientY - s.y;
-        if (Math.abs(d) < 6) { mila.setSnap(snap === "half" ? "full" : "half"); return; }
-        if (d < -40) { mila.setSnap("full"); return; }
-        if (d > height() * 0.15) {
-          if (snap === "full" && d < height() * 0.45) mila.setSnap("half"); else mila.close();
-        }
+        const y0 = start.current; end();
+        if (y0 === null) return;
+        const d = e.clientY - y0;
+        if (Math.abs(d) < 6) { mila.setSnap(snap === "full" ? "half" : UP[snap]); return; }
+        if (d < -40) { mila.setSnap(UP[snap]); return; }
+        if (d > height() * 0.15) { const next = DOWN[snap]; if (next) mila.setSnap(next); else mila.close(); }
       },
-      onPointerCancel: () => { start.current = null; setDy(0); },
+      onPointerCancel: end,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === "ArrowUp") { e.preventDefault(); mila.setSnap(UP[snap]); }
+        if (e.key === "ArrowDown") { e.preventDefault(); const next = DOWN[snap]; if (next) mila.setSnap(next); }
+      },
+      onClick: (e: React.MouseEvent) => { if (e.detail === 0) mila.setSnap(snap === "full" ? "half" : UP[snap]); },
     },
   };
 }
@@ -72,21 +79,35 @@ export function MilaSheet() {
   const grip = useGrip(() => box.current?.offsetHeight ?? 400);
   if (!open) return null;
 
-  const resize = (e: React.PointerEvent) => {
-    const x0 = e.clientX, w0 = width;
+  const resize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget, x0 = e.clientX, w0 = width;
+    el.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => mila.setWidth(w0 + (x0 - ev.clientX));
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    const stop = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", stop); el.removeEventListener("pointercancel", stop); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", stop); el.addEventListener("pointercancel", stop);
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".ui-sheet-root, .ui-pop")) return;
+    e.preventDefault();
+    mila.close();
   };
 
   return (
     <aside
       ref={box} className={`as-sheet as-sheet--${isDesk ? (isRoomy ? "dock" : "float") : snap}`} data-assist-sheet=""
-      aria-label={t("sheetAria")} style={isDesk ? { width: clampWidth(width) } : grip.dy ? { transform: `translateY(${Math.max(-80, grip.dy)}px)`, transition: "none" } : undefined}
+      data-snap={isDesk ? undefined : snap} aria-label={t("sheetAria")} onKeyDown={onKeyDown}
+      style={isDesk ? { width: clampWidth(width) }
+        : grip.dy ? { transform: `translateY(${Math.max(-80, grip.dy)}px)`, transition: "none" } : undefined}
     >
       {isDesk
-        ? <div className="as-resize" role="separator" aria-orientation="vertical" aria-label={t("resize")} onPointerDown={resize} />
-        : <div className="as-grip" {...grip.handlers}><span /></div>}
+        ? <div className="as-resize" role="separator" aria-orientation="vertical" aria-label={t("resize")} tabIndex={0}
+            aria-valuemin={PANEL_MIN} aria-valuemax={PANEL_MAX} aria-valuenow={clampWidth(width)} onPointerDown={resize}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") { e.preventDefault(); mila.setWidth(width + 16); }
+              if (e.key === "ArrowRight") { e.preventDefault(); mila.setWidth(width - 16); }
+            }} />
+        : <button type="button" className="as-grip" aria-label={t("resizeSheet")} {...grip.props}><span /></button>}
       <header className="as-head">
         <AgentAvatar size={22} state="still" />
         <b>{t("name")}</b>

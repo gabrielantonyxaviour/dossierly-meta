@@ -133,5 +133,8 @@
   "suggest.deadline_for_letter": "When is my reply due?",
   "suggest.law_for_deadline": "Show me the law behind this date",
   "suggest.whats_next": "What should I do next?",
-  "pageBarSub": "Your case assistant"
+  "pageBarSub": "Your case assistant",
+  "resizeSheet": "Resize Mila",
+  "errFull": "This chat is full. Start a new chat to keep going.",
+  "errChatLimit": "You have the most chats Mila can keep. Delete or archive one to start another."
 }

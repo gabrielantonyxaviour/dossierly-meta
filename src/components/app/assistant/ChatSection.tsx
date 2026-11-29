@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AgentAvatar, Markdown, Pill, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -7,16 +8,19 @@ import { Blocks } from "./Blocks";
 import { parseBlocks } from "@/lib/assistant/schema";
 import type { Message } from "./api";
 import { MilaComposer } from "./MilaComposer";
+import { hrefForOrigin } from "./pages";
 import { mila, useMila } from "./store";
 import { useThread, type Failure, type Pending } from "./useThread";
 import { useCurrentPage } from "./useAssistPage";
-import { usePrompts } from "./usePrompts";
+import { usePageLabel, usePrompts } from "./usePrompts";
 
 const FAILURE_KEY: Record<string, string> = {
   stopped: "errStopped", offline: "errOffline", closed: "errOffline", over_budget: "errBudget",
   rate_limited: "errBusy", models_disabled: "errPaused", daily_limit: "errDaily", not_in_case: "errMissing",
-  load: "errLoad",
+  load: "errLoad", thread_busy: "errBusy", chat_full: "errFull", chat_limit: "errChatLimit", invalid: "errFailed",
+  model_error: "errFailed",
 };
+const FINAL = new Set(["daily_limit", "not_in_case", "chat_full", "chat_limit"]);
 
 function Bot({ m, onAsk }: { m: Message; onAsk: (q: string) => void }) {
   const t = useT("assistant");
@@ -49,7 +53,7 @@ function Working({ p }: { p: Pending }) {
   return (
     <>
       <div className="as-user"><p>{p.text}</p></div>
-      <div className="as-bot" aria-live="polite" aria-busy="true">
+      <div className="as-bot" role="status">
         <AgentAvatar size={28} state="working" />
         <p className="as-working"><span /><span /><span /><em>{said === key ? t("stageThinking") : said}</em></p>
       </div>
@@ -59,17 +63,19 @@ function Working({ p }: { p: Pending }) {
 
 function Failed({ f, onRetry }: { f: Failure; onRetry: () => void }) {
   const t = useT("assistant");
-  const retryable = f.code !== "daily_limit" && f.code !== "not_in_case";
+  const retryable = !FINAL.has(f.code);
   return (
     <div className={`as-fail${f.code === "stopped" ? " as-fail--quiet" : ""}`} role={f.code === "stopped" ? undefined : "alert"}>
       <span>{t(FAILURE_KEY[f.code] ?? "errFailed")}</span>
-      {retryable && f.text && <button type="button" onClick={onRetry}><Icon name="refresh" size={15} />{t("retry")}</button>}
+      {retryable && (f.text || f.code === "load") && <button type="button" onClick={onRetry}><Icon name="refresh" size={15} />{t("retry")}</button>}
     </div>
   );
 }
 
 /** The chat itself, shared by the sheet and the full page: transcript, working line, prompts and the composer. */
-export function ChatSection({ origin, empty }: { origin: "page" | "sheet"; empty: React.ReactNode }) {
+export function ChatSection({ origin, empty, booting = false }: {
+  origin: "page" | "sheet"; empty: React.ReactNode; booting?: boolean;
+}) {
   const t = useT("assistant");
   const threadId = useMila((s) => s.threadId);
   const page = useCurrentPage();
@@ -78,7 +84,10 @@ export function ChatSection({ origin, empty }: { origin: "page" | "sheet"; empty
   const nonce = useMila((s) => s.nonce);
   const chat = useThread(threadId, origin);
   const prompts = usePrompts(page?.page);
-  const [draft, setDraft] = useState(() => (nonce ? seed : ""));
+  const label = usePageLabel();
+  const [draft, setDraft] = useState(seed);
+  // "Ask about this" types its question once; consume it so a remount doesn't type it again.
+  useEffect(() => { if (seed) mila.clearDraft(); }, [seed, nonce]);
   const [withPage, setWithPage] = useState(true);
   const end = useRef<HTMLDivElement>(null);
 
@@ -98,14 +107,23 @@ export function ChatSection({ origin, empty }: { origin: "page" | "sheet"; empty
   const context = eye && withPage && origin === "sheet" ? page : null;
   const ask = (text: string) => { setDraft(""); void chat.send(text, context); };
   const asked = new Set(chat.messages.filter((m) => m.role === "user").map((m) => m.text));
-  const fresh = !chat.loading && !chat.missing && chat.messages.length === 0 && !chat.pending;
+  const opening = booting || chat.loading || chat.failure?.code === "load";
+  const fresh = !opening && !chat.missing && chat.messages.length === 0 && !chat.pending;
+  const retry = () => { if (draft === chat.failure?.text) setDraft(""); chat.retry(context); };
+  const op = chat.originPage;
+  const from = op && origin === "page" && op.page !== "home"
+    ? label(op.entity && op.entity.kind !== "stage" ? op : { page: op.page }) : null;
 
   return (
     <div className="as-chat">
       <div className="as-scroll">
-        <div className="as-thread">
+        <div className="as-thread" role="log" aria-live="polite" aria-relevant="additions text">
+          {from && op && (
+            <p className="as-page-origin">{t("fromPage", { page: from })}
+              {hrefForOrigin(op) && <Link href={hrefForOrigin(op)!}>{t("openPage")}</Link>}</p>
+          )}
           {chat.missing && <p className="as-note">{t("missingChat")}</p>}
-          {chat.loading && (
+          {opening && !chat.failure && (
             <div className="as-loading" aria-label={t("opening")}>
               <Skeleton h={40} w="62%" r={20} className="as-skel-user" /><Skeleton h={72} /><Skeleton h={40} w="48%" r={20} className="as-skel-user" />
             </div>
@@ -115,15 +133,15 @@ export function ChatSection({ origin, empty }: { origin: "page" | "sheet"; empty
             ? <div key={m.id} className="as-user"><p>{m.text}</p></div>
             : <Bot key={m.id} m={m} onAsk={ask} />)}
           {chat.pending && <Working p={chat.pending} />}
-          {chat.failure && <Failed f={chat.failure} onRetry={() => chat.retry(context)} />}
+          {chat.failure && <Failed f={chat.failure} onRetry={retry} />}
           <div ref={end} />
         </div>
       </div>
       <MilaComposer
         value={draft} onChange={setDraft} onSubmit={() => ask(draft)} onStop={chat.stop} busy={!!chat.pending}
         chip={origin === "sheet" && eye && withPage ? page : null} onDropChip={() => setWithPage(false)}
-        prompts={fresh || !chat.messages.length ? prompts.filter((p) => !asked.has(p)) : []} onPrompt={ask}
-        leftToday={chat.leftToday} locked={chat.failure?.code === "daily_limit"}
+        prompts={fresh ? prompts.filter((p) => !asked.has(p)) : []} onPrompt={ask}
+        leftToday={chat.leftToday} locked={chat.leftToday === 0}
         focusKey={`${threadId}:${nonce}`} onEscape={origin === "sheet" ? () => mila.close() : undefined}
       />
     </div>

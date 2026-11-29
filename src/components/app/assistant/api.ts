@@ -2,9 +2,9 @@
 import type { PageContext } from "./store";
 
 /* The client half of /api/assistant/*. Every call carries the active person through the shell's fetch wrapper. */
-import type { Block, FinalEvent, MessageDto, Ref, Suggestion, ThreadDto } from "@/lib/assistant/schema";
+import { finalEventSchema, type Block, type FinalEvent, type MessageDto, type OriginPage, type Ref, type Suggestion, type ThreadDto } from "@/lib/assistant/schema";
 
-export type { Block, Ref, Suggestion };
+export type { Block, OriginPage, Ref, Suggestion };
 export type Message = MessageDto;
 export type Thread = ThreadDto;
 export type Final = FinalEvent;
@@ -69,8 +69,14 @@ export async function runTurn(input: TurnInput, on: { stage: (key: string, param
       if (!event || !data) continue;
       const parsed = JSON.parse(data) as Record<string, unknown>;
       if (event === "stage") on.stage(String(parsed.key), parsed.params as Record<string, string> | undefined);
-      if (event === "final") return parsed as unknown as Final;
-      if (event === "error") throw Object.assign(new Error(String(parsed.error)), { code: parsed.code, status: 200 });
+      if (event === "final") {
+        const ok = finalEventSchema.safeParse(parsed);
+        if (!ok.success) throw Object.assign(new Error("bad reply"), { code: "failed", status: 200 });
+        return ok.data;
+      }
+      if (event === "error") {
+        throw Object.assign(new Error(String(parsed.error)), { code: parsed.code, leftToday: parsed.left_today, status: 200 });
+      }
     }
   }
   throw Object.assign(new Error("closed"), { code: "closed", status: 0 });

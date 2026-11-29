@@ -9,6 +9,7 @@ import { Logo } from "../Logo";
 import { AgentAvatar, AgentOrb, Avatar, ToastProvider } from "@/components/ui";
 import { MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
 import { mila, useMila } from "./assistant/store";
+import { noSheet } from "./assistant/pages";
 import { CaseDataProvider, StaticCaseData, useCaseData } from "./shell/case-data";
 import type { CaseSnapshot } from "@/lib/case/types";
 import { isLegacyRoute, LegacyBoundary } from "./shell/Legacy";
@@ -57,7 +58,7 @@ function AskItem({ item, path }: { item: NavItem; path: string }) {
   const t = useT("shell");
   const on = useMilaEnabled();
   const open = useMila((s) => s.open);
-  if (!on || isActive(path, item)) return <SideLink item={on ? { ...item, icon: "mila", label: "navMila" } : item} path={path} />;
+  if (!on || isActive(path, item) || noSheet(path)) return <SideLink item={on ? { ...item, icon: "mila", label: "navMila" } : item} path={path} />;
   return (
     <button type="button" className={`sh-side-link${open ? " is-active" : ""}`} aria-expanded={open}
       onClick={(e) => { if (e.metaKey || e.ctrlKey) window.location.assign(item.href); else mila.toggle(); }}>

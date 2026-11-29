@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, IconButton, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
@@ -13,10 +13,14 @@ function useThreads(q: string, page?: string) {
   const person = useActivePerson();
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const seq = useRef(0);
+  const [seenPerson, setSeenPerson] = useState(person);
+  if (seenPerson !== person) { setSeenPerson(person); setThreads(null); setFailed(false); }
   const load = useCallback(() => {
+    const mine = ++seq.current; // only the latest answer counts (search typing, a person switch)
     assistantApi.threads({ q: q.trim() || undefined, page })
-      .then((r) => { setThreads(r.threads); setFailed(false); })
-      .catch(() => setFailed(true));
+      .then((r) => { if (seq.current === mine) { setThreads(r.threads); setFailed(false); } })
+      .catch(() => { if (seq.current === mine) setFailed(true); });
   }, [q, page]);
   useEffect(() => {
     const id = setTimeout(load, q ? 250 : 0);
@@ -33,19 +37,22 @@ function Row({ th, active, onPick, reload }: { th: Thread; active: boolean; onPi
   const [title, setTitle] = useState(th.title);
   const act = (p: Promise<unknown>) => p.then(() => { setMode("idle"); reload(); }).catch(() => setMode("idle"));
   const name = th.title || t("untitled");
+  const op = th.originPage;
+  // The server stores an English page title as the label; only an item's own title is worth showing.
+  const origin = op && (op.entity && op.entity.kind !== "stage" ? op : { page: op.page });
   return (
     <li className={`as-row${active ? " is-active" : ""}`}>
       {mode === "rename" ? (
         <form className="as-row-edit" onSubmit={(e) => { e.preventDefault(); void act(assistantApi.patch(th.id, { title: title.trim().slice(0, 80) })); }}>
           <input value={title} maxLength={80} autoFocus aria-label={t("renameAria")} onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Escape") setMode("idle"); }} />
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMode("idle"); } }} />
           <Button size="sm" variant="primary" type="submit">{t("save")}</Button>
         </form>
       ) : (
         <div className="as-row-main">
           <button type="button" className="as-row-pick" onClick={onPick} aria-current={active ? "true" : undefined}>
             <span className="as-row-title">{th.pinned && <Icon name="pin" size={13} />}{name}</span>
-            <small>{[th.originPage ? label(th.originPage) : null, ago(new Date(th.updatedAt).toISOString())].filter(Boolean).join(" · ")}</small>
+            <small>{[origin ? label(origin) : null, ago(new Date(th.updatedAt).toISOString())].filter(Boolean).join(" · ")}</small>
           </button>
           <IconButton small icon="dots" label={t("chatActions", { title: name })} onClick={() => setMode(mode === "menu" ? "idle" : "menu")} />
         </div>

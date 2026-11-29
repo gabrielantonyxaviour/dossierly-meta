@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * Mila's client state, one store for the whole shell: whether the sheet is open and how tall, the open chat, what
  * the current screen shows, the eye and the panel width. Browser storage holds conveniences only, each read in try/catch.
  */
-export type Snap = "half" | "full";
+export type Snap = "peek" | "half" | "full";
 export type PageEntity = { kind: "document" | "deadline" | "stage" | "task" | "appointment"; id: string };
 export type PageContext = { page: string; entity?: PageEntity; label?: string };
 type ScreenPage = { path: string; ctx: PageContext };
@@ -27,6 +27,7 @@ const write = (fn: () => void) => { try { fn(); } catch { /* storage blocked: co
 
 let state: State = { open: false, snap: "half", threadId: null, page: null, eye: true, width: 400, draft: "", nonce: 0 };
 let hydrated = false;
+let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 
 function hydrate() {
@@ -62,11 +63,17 @@ export const mila = {
   get: () => { hydrate(); return state; },
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
   open(opts: { draft?: string; threadId?: string | null } = {}) {
+    if (!state.open && typeof document !== "undefined") opener = document.activeElement as HTMLElement | null;
     set({ open: true, ...(opts.draft !== undefined ? { draft: opts.draft, nonce: state.nonce + 1 } : {}),
       ...(opts.threadId !== undefined ? { threadId: opts.threadId } : {}) });
     persist();
   },
-  close() { set({ open: false }); persist(); },
+  close() {
+    set({ open: false }); persist();
+    if (opener?.isConnected) opener.focus(); // focus goes back to what opened Mila
+    opener = null;
+  },
+  clearDraft() { if (state.draft) set({ draft: "" }); },
   /** Types a question into the composer without sending it. */
   seed(draft: string) { set({ draft, nonce: state.nonce + 1 }); },
   toggle() { if (state.open) mila.close(); else mila.open(); },

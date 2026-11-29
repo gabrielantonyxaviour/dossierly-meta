@@ -1,8 +1,9 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useAnyImmersiveFlow } from "@/lib/client/immersive";
 import { useActivePerson } from "../people/usePeople";
+import { getActivePerson } from "@/lib/client/person";
 import { MilaSheet, useRoomy } from "./MilaSheet";
 import { noSheet } from "./pages";
 import { mila, useMila } from "./store";
@@ -26,13 +27,15 @@ function Shortcuts() {
   const path = usePathname();
   const flow = useAnyImmersiveFlow();
   const person = useActivePerson();
-  const last = useRef(person);
+  const last = useRef<string | null>(null);
   useEffect(() => {
-    if (last.current !== person) { last.current = person; mila.resetForPerson(); }
+    const now = getActivePerson(); // the tab's real selection, not the hydration snapshot
+    if (last.current !== null && last.current !== now) mila.resetForPerson();
+    last.current = now;
   }, [person]);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "j" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (e.key?.toLowerCase() !== "j" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       if (noSheet(path) || flow) return;
       e.preventDefault();
       mila.toggle();
@@ -52,8 +55,23 @@ export function MilaMount() {
   return <MilaSheet />;
 }
 
+/* `?assistant=off` hides Mila for this tab (a check that the app works without her); it can only ever turn her off. */
+const OFF_KEY = "dossierly:mila:off";
+function readOff(): boolean {
+  try {
+    const q = new URLSearchParams(window.location.search).get("assistant");
+    if (q === "off") sessionStorage.setItem(OFF_KEY, "1");
+    if (q === "on") sessionStorage.removeItem(OFF_KEY);
+    return sessionStorage.getItem(OFF_KEY) === "1";
+  } catch { return false; }
+}
+let offCache: boolean | null = null;
+const useTabOff = () => useSyncExternalStore(() => () => {}, () => (offCache ??= readOff()), () => false);
+
 export function MilaProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
-  return <Enabled.Provider value={enabled}>{children}{enabled && <Shortcuts />}</Enabled.Provider>;
+  const off = useTabOff();
+  const on = enabled && !off;
+  return <Enabled.Provider value={on}>{children}{on && <Shortcuts />}</Enabled.Provider>;
 }
 
 /** Opens Mila beside the page with a question typed (from "Ask about this" on a letter or deadline). */

@@ -28,6 +28,7 @@ export function MilaPage() {
   const router = useRouter();
   const threadId = useMila((s) => s.threadId);
   const [rail, setRail] = useState(false);
+  const wanted = params.get("t"); // until the store holds the chat in the address, show it opening, not a new chat
   const seeded = useRef(false);
 
   // The address wins on arrival (?t=<chat>, or ?q= from an "Ask about this" link); after that the chat drives it.
@@ -67,7 +68,7 @@ export function MilaPage() {
           <Button className="as-rail-new" variant="secondary" icon="plus" onClick={fresh}>{t("newChat")}</Button>
           <ThreadList onPick={pick} />
         </aside>
-        <ChatSection origin="page" empty={<PageEmpty />} />
+        <ChatSection origin="page" empty={<PageEmpty />} booting={!!wanted && wanted !== threadId} />
       </div>
       <Sheet open={rail} onClose={() => setRail(false)} title={t("chats")}>
         <Button variant="secondary" icon="plus" block onClick={fresh}>{t("newChat")}</Button>
