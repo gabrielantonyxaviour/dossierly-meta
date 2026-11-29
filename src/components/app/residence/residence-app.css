@@ -65,3 +65,23 @@ fieldset.rs-member-form { border: 0; margin: 0; min-width: 0; }
 .rs-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .rs-draft-subject { font-weight: 500; }
 .rs-draft-body { white-space: pre-wrap; font-size: var(--t-md); line-height: 1.5; color: var(--ink-2); }
+
+/* "Show this": the Polish legal-stay page, readable at arm's length and on paper. */
+.rs-stay { display: grid; gap: 12px; padding: 20px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--ring); color: var(--ink); }
+.rs-stay h2 { margin: 0; font-size: var(--t-lg, 1.25rem); line-height: 1.3; }
+.rs-stay p { margin: 0; line-height: 1.55; }
+.rs-stay dl { display: grid; gap: 8px; margin: 4px 0; }
+.rs-stay dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; padding-top: 8px; border-top: 1px solid var(--line, color-mix(in srgb, var(--ink) 10%, transparent)); }
+.rs-stay dt { color: var(--ink-3); font-size: 0.875rem; }
+.rs-stay dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.rs-stay figure { margin: 0; display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.rs-stay figcaption { font-weight: 500; font-size: 0.875rem; }
+.rs-stay blockquote { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: var(--ink-2); }
+.rs-stay figure a { font-size: 0.8125rem; color: var(--ink-3); }
+.rs-stay-note { font-size: 0.8125rem; color: var(--ink-3); }
+.rs-stay-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 520px) { .rs-stay dl div { grid-template-columns: 1fr; gap: 2px; } }
+@media print {
+  .app-nav, .ui-topbar, .rs-stay-actions, .rp-note, .app-side { display: none !important; }
+  .rs-stay { box-shadow: none; padding: 0; background: #fff; color: #000; }
+}

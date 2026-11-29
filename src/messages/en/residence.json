@@ -512,5 +512,13 @@
   "draftTo": "To:",
   "draftCopy": "Copy",
   "draftNone": "This letter does not need a written reply. Send the requested documents with your case number.",
-  "draftCheck": "Check every name, number and date before you send it. Dossierly never sends anything for you."
+  "draftCheck": "Check every name, number and date before you send it. Dossierly never sends anything for you.",
+  "stayEyebrow": "Show this",
+  "stayTitle": "Proof of legal stay",
+  "stayLead": "Show this page to an employer, landlord or bank. It says in Polish that you applied on time and why your stay is legal while the case runs.",
+  "stayNotFiled": "Available once you have filed",
+  "stayNotFiledBody": "Add the date on your UPO receipt and this page fills itself in.",
+  "stayPrint": "Print",
+  "stayNotOfficial": "Not an official document. The official proof is the certificate (zaświadczenie) in MOS and your UPO.",
+  "stayShow": "Show this"
 }
