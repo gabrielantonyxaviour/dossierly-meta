@@ -27,7 +27,7 @@ export function StageFrame({ stage, title, children }: { stage: ResidenceStage; 
   if (!snapshot) return <div className="sh-page rs-page"><ErrorState message={error ?? t("loadFailed")} onRetry={() => void refresh()} /></div>;
   return (
     <div className="sh-page rs-page">
-      <TopBar back={{ href: "/app", label: t("backHome") }} eyebrow={t("stageOf", { n: N[stage], name: t(`stage_${stage}`) })} title={title(snapshot)} />
+      <TopBar back={{ href: "/app", label: t("backHome") }} eyebrow={stage === "start" ? t("stage_start") : t("stageOf", { n: N[stage], name: t(`stage_${stage}`) })} title={title(snapshot)} />
       <div className="rp-screen rs-screen">{children(snapshot)}</div>
       <p className="rp-note rs-disclaimer">{t("notAdvice")}</p>
     </div>
