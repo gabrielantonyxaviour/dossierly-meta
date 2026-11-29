@@ -180,7 +180,7 @@
   "check_feeCardFor": "{amount} zł residence card fee for {name}",
   "check_feeCardForSub": "A separate transfer with {name}'s full name in the title, to {office}",
   "feeAccountElsewhere": "The account number is on your voivodeship office's website, under fees (opłaty).",
-  "feesNote": "Pay before you file and attach each receipt in MOS: you cannot pay inside MOS. One transfer per person; swapping the two accounts is the most common mistake.",
+  "feesNote": "You cannot pay inside MOS: pay by bank transfer and attach each receipt. Each person makes two separate transfers, never one for several people: stamp duty to the city office and the card fee to the voivodeship office. Swapping the two accounts is the most common mistake. Your office's fee page says when each is due.",
   "yourCity": "your city",
   "yourVoivodeOffice": "your voivodeship office",
   "tick": "Mark done: {title}",
