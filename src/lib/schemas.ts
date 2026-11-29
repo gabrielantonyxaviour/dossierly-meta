@@ -1,3 +1,4 @@
+import { authorityFamilySchema, TAX_LETTER_KINDS } from "./legal/authority";
 import { z } from "zod";
 
 export const LANGUAGES = ["en", "uk", "ru", "hi", "ta", "zh", "ja", "vi"] as const;
@@ -99,6 +100,9 @@ export const LettersReadRequestSchema = z.object({
 export type LettersReadRequest = z.infer<typeof LettersReadRequestSchema>;
 
 export const DeadlineRuleSchema = z.object({
+  amount: z.number().int().min(1).max(1000).nullable().optional(),
+  unit: z.enum(["days", "weeks", "months"]).nullable().optional(),
+  fixedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   days: z.number().int().min(0).max(365).nullable(),
   from: z.enum(["delivery", "letter_date"]).nullable(),
   quote: z.string().trim().max(400).default(""),
@@ -106,6 +110,7 @@ export const DeadlineRuleSchema = z.object({
 export type DeadlineRule = z.infer<typeof DeadlineRuleSchema>;
 
 export const LETTER_KINDS = [
+  ...TAX_LETTER_KINDS,
   "wezwanie_braki_formalne",
   "decision",
   "card_collection",
@@ -115,6 +120,7 @@ export const LETTER_KINDS = [
 ] as const;
 
 export const LetterSchema = z.object({
+  authorityFamily: authorityFamilySchema.optional(),
   readable: z.boolean(),
   /** Verbatim Polish text of the page, transcribed before anything is explained. */
   transcript: z.string().trim().max(8000).default(""),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TAX_NO_ADVICE } from "../legal/authority";
 import type { CaseSnapshot } from "../case/types";
 import { caseContext } from "../case/context";
 import { maskerFor } from "../mask";
@@ -14,6 +15,7 @@ const piece = z.object({ to: str(300), subject: str(200), body, language: z.enum
 export const draftSchema = z.object({ letterTitle: str(120).catch(""), reply: piece, institution: piece });
 
 const SYSTEM = `You prepare ready-to-send drafts for a non-EU newcomer in Poland after an official email arrived. Use ONLY facts from the CASE and the EMAIL; never invent a name, number, date, address or document.
+${TAX_NO_ADVICE}
 Return up to two drafts:
 1. "reply": a short formal reply to the office that sent the email, in Polish: a cover letter that encloses the document or information the email asks for, cites the case number from the CASE facts (omit the reference if no case number is known), and is signed with the person's full name. 4 to 7 sentences, at most 800 characters.
 2. "institution": only when the email asks for a document that an institution issues (for example a certificate of enrolment from the person's university -> the dean's office, "Dziekanat"): a short request to that institution asking for exactly that document and saying what it is needed for and by when. Write it in Polish for a Polish university, otherwise in English. At most 800 characters. null when nothing like that is requested.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TAX_SOURCE_URL } from "../legal/tax/articles";
 import { caseClient, CaseClientError, type CaseClient } from "../case/client";
 import { ApiError } from "../server/http";
 import { calendars, createEvent } from "../server/connections/calendar";
@@ -79,7 +80,11 @@ export async function commitFindings(env: ConnectionsEnv, ids: { userId: string;
       const letterId = await saveLetter(env, ids, c, f, asks);
       note({ ...f, id: letterId });
       const remind = { at: warsawIso(dayBefore(f.dueDate), "09:00"), channel: calls ? "call" : "in_app", sentAt: null };
-      await upsert(c, "deadlines", { id: f.id, title: f.title, dueDate: f.dueDate, computation: { steps: f.steps.length ? f.steps : ["Date read from the email."], rule: f.rule || null, legalRefUrl: f.rule.includes("KPA") ? KPA_URL : null }, triggeredBy: letterId, status: "open", reminders: [remind] });
+      const legalRefUrl = f.source.authorityFamily === "tax" ? TAX_SOURCE_URL
+        : f.rule.includes("KPA") ? KPA_URL : null;
+      await upsert(c, "deadlines", { id: f.id, title: f.title, dueDate: f.dueDate,
+        computation: { steps: f.steps.length ? f.steps : ["Date read from the email."], rule: f.rule || null,
+          legalRefUrl }, triggeredBy: letterId, status: "open", reminders: [remind] });
     }
     if (f.kind === "appointment") {
       let prep: string[] = [];
@@ -160,11 +165,13 @@ const SUMMONS = /wezwani|summons|braków|brakow|art\. ?64/i;
 /** The official letter behind a deadline, saved as a case document with its file; the deadline points at it. */
 async function saveLetter(env: ConnectionsEnv, ids: Ids, c: CaseClient, d: Extract<Finding, { kind: "deadline" }>, asks: string[]): Promise<string> {
   const id = letterIdFor(d.source.messageId);
-  const summons = SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
+  const summons = d.source.authorityFamily !== "tax" && SUMMONS.test(`${d.source.subject} ${d.rule} ${d.title}`);
   const fileKey = await storeFile(env, ids, d.source.messageId, id, letterFile);
   const extractedFields: Record<string, string> = {
     fromEmail: d.source.subject.slice(0, 200), received: d.source.receivedAt.slice(0, 10), sender: d.source.from.slice(0, 300),
     ...(asks.length ? { asks: asks.join("; ").slice(0, 1000) } : {}),
+    ...(d.source.authorityFamily ? { authorityFamily: d.source.authorityFamily } : {}),
+    ...(d.source.letterType ? { letterType: d.source.letterType } : {}),
   };
   await upsert(c, "documents", { id, kind: "letter", title: summons ? "Summons to complete the application" : `Letter: ${d.title}`.slice(0, 200), status: "have", source: "email", extractedFields, ...(fileKey ? { fileKey } : {}) });
   return id;

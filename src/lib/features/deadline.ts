@@ -8,6 +8,9 @@
  */
 import type { DeadlineRule, Language } from "../schemas";
 import { extraDeadlineCopy } from "./deadline-copy";
+import type { AuthorityFamily } from "../legal/authority";
+import { computeAuthorityDeadline } from "../legal/letter-deadline";
+import type { TaxDelivery } from "../legal/tax/types";
 
 export interface Deadline {
   date: string;
@@ -107,11 +110,28 @@ export interface DeadlineInput {
   deliveryDate: string;
   letterDate: string | null;
   language: Language;
+  authorityFamily?: AuthorityFamily;
+  delivery?: TaxDelivery;
+  today?: string;
 }
 
 /** Returns null when the letter states no day count or the needed start date is unknown. */
 export function computeDeadline(i: DeadlineInput): Deadline | null {
   const { rule, language } = i;
+  if (i.authorityFamily === "other") return null;
+  if (i.authorityFamily === "tax") {
+    const amount = rule.amount ?? rule.days;
+    const unit = rule.unit ?? (rule.days !== null ? "days" : null);
+    const start = rule.from === "letter_date"
+      ? i.letterDate ? { kind: "letter_date" as const, date: i.letterDate } : null
+      : rule.from === "delivery" ? i.delivery ?? { kind: "signed" as const, date: i.deliveryDate } : null;
+    const tax = computeAuthorityDeadline("tax", {
+      start, period: amount && unit ? { amount, unit } : null,
+      fixedDate: rule.fixedDate, quote: rule.quote, letterDate: i.letterDate,
+      today: i.today,
+    });
+    return tax ? { date: tax.dueDate, steps: [...tax.steps, ...tax.warnings] } : null;
+  }
   if (rule.days === null || rule.from === null) return null;
   const baseIso = rule.from === "delivery" ? i.deliveryDate : i.letterDate;
   if (!baseIso || !/^\d{4}-\d{2}-\d{2}$/.test(baseIso)) return null;

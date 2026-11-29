@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FACT_KEYS } from "../case/types";
+import { authorityFamilySchema, authorityForLetter, TAX_LETTER_KINDS } from "../legal/authority";
 import type { ContentOrigin } from "../config";
 import { maskerFor } from "../mask";
 import { runModel } from "../model";
@@ -27,6 +28,8 @@ export type RawLines = z.infer<typeof RawLines>;
 /** What Spark returns; lenient on purpose, normalised in `toLookRead`. */
 export const RawRead = z.object({
   kind: z.string().optional(),
+  authorityFamily: authorityFamilySchema.catch("other").optional(),
+  letterType: z.enum(TAX_LETTER_KINDS).or(z.literal("other")).catch("other").optional(),
   readable: z.boolean().optional(),
   title: z.string().optional(),
   summary: z.string().optional(),
@@ -39,7 +42,8 @@ export const RawRead = z.object({
       asks: z.array(z.string()).optional(),
       asksLocal: z.array(z.string()).optional(),
       deadlineRule: z
-        .object({ amount: z.number().nullish(), unit: nstr.optional(), from: nstr.optional(), quote: z.string().optional() })
+        .object({ amount: z.number().nullish(), unit: nstr.optional(), from: nstr.optional(),
+          quote: z.string().optional(), fixedDate: nstr.optional() })
         .optional(),
       legalBasis: nstr.optional(),
       appointment: z.object({ date: nstr.optional(), time: nstr.optional(), place: nstr.optional(), purpose: nstr.optional() }).nullish(),
@@ -143,6 +147,7 @@ export function toLookRead(raw: RawRead, lines: GroundedLine[], hint?: LookKind)
             unit: amount && unit ? unit : null,
             from: dr?.from === "delivery" || dr?.from === "letter_date" ? dr.from : null,
             quote: clip(dr?.quote, 500),
+            ...(dr?.fixedDate !== undefined ? { fixedDate: isoDate(dr.fixedDate) } : {}),
           },
           legalBasis: l.legalBasis?.trim().slice(0, 120) || null,
           appointment: isoDate(l.appointment?.date)
@@ -159,6 +164,8 @@ export function toLookRead(raw: RawRead, lines: GroundedLine[], hint?: LookKind)
   const uncertain = [...new Set((raw.uncertain ?? []).map((u) => u.trim()).filter((u) => u && (idMap.has(u) || !/^i\d+$/.test(u))).map((u) => idMap.get(u) ?? u))].slice(0, 20);
   return {
     kind,
+    authorityFamily: authorityForLetter(raw.authorityFamily ?? "other", facts.office, l?.legalBasis),
+    ...(raw.letterType ? { letterType: raw.letterType } : {}),
     title: clip(raw.title, 140) || (readable ? "Document" : "Could not read this image"),
     summary: clip(raw.summary, 800),
     actions: (raw.actions ?? []).map((a) => clip(a, 240)).filter(Boolean).slice(0, 5),
