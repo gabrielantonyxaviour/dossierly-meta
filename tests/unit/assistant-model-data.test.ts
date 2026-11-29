@@ -1,4 +1,5 @@
 import "./assistant-nolive";
+import { AI_DIRECTED_TEXT_RULE } from "@/lib/safety";
 import { describe, expect, it } from "vitest";
 import { caseClient } from "@/lib/case/client";
 import { freshLocalEnv } from "@/lib/server/local";
@@ -129,6 +130,7 @@ describe("case fields through to a guarded reply", () => {
     });
     const provider = scripted([
       body => {
+        expect(body.system).toContain(AI_DIRECTED_TEXT_RULE);
         expect(String(body.system)).not.toContain("<case_data>");
         expect(JSON.stringify(body.messages)).toContain("<case_data>");
         expect(JSON.stringify(body)).not.toContain("confirm the payment");
