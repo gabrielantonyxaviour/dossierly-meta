@@ -1,6 +1,7 @@
+import { NameVariants } from "./name-variants";
 import { detectIdentifiers, type PatternType, type Span } from "./patterns";
 
-export type MaskType = PatternType | "NAME" | "ADDRESS";
+export type MaskType = PatternType | "NAME" | "ADDRESS" | "CARD";
 
 const PLACEHOLDER = /\[\s*([A-Z]+)[_\s-]*(\d+)\s*\]/g;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -13,6 +14,10 @@ export interface MaskTerms {
   addresses?: string[];
   /** Exact strings that must never leave, e.g. the case signature. */
   literals?: string[];
+  /** Values identified by a private field, even when repeated in unlabelled prose. */
+  privateValues?: { type: MaskType; value: string }[];
+  /** Also match inflected and transliterated forms in multilingual case text. */
+  matchNameVariants?: boolean;
 }
 
 /**
@@ -24,6 +29,8 @@ export class Masker {
   private forward = new Map<string, string>();
   private reverse = new Map<string, string>();
   private counters = new Map<string, number>();
+  private variants = new NameVariants();
+  private privateRes: { type: MaskType; re: RegExp }[] = [];
   private nameRes: RegExp[] = [];
   private addrRes: RegExp[] = [];
   private literalRes: RegExp[] = [];
@@ -39,6 +46,10 @@ export class Masker {
   include(terms: MaskTerms) {
     const flex = (s: string) => esc(s.trim()).replace(/\s+/g, "\\s+");
     const names = (terms.names ?? []).map((n) => n.trim()).filter(Boolean);
+    if (terms.matchNameVariants) this.variants.include(names);
+    for (const { type, value } of terms.privateValues ?? []) {
+      if (value.trim()) this.privateRes.push({ type, re: new RegExp(flex(value), "giu") });
+    }
     for (const n of names) this.nameRes.push(new RegExp(`(?<![\\p{L}\\p{N}])${flex(n)}(?![\\p{L}\\p{N}])`, "giu"));
     const parts = new Set(names.flatMap((n) => n.split(/\s+/)).filter((p) => [...p].length >= 3));
     for (const p of parts) {
@@ -66,20 +77,26 @@ export class Masker {
     const add = (res: RegExp[], type: MaskType) => {
       for (const re of res) for (const m of text.matchAll(re)) spans.push({ type, start: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
     };
+    for (const { re, type } of this.privateRes) add([re], type);
     add(this.literalRes, "CASE");
     add(this.addrRes, "ADDRESS");
     spans.push(...detectIdentifiers(text));
     add(this.nameRes, "NAME");
+    spans.push(...this.variants.spans(text));
     return spans;
   }
 
   mask(text: string): string {
     if (!text) return text;
     const spans = this.spansFor(text);
-    // Earlier-listed claims win; a later span that overlaps an accepted one is dropped.
+    // Cover the whole private region, including overlapping fields (e.g. a name or DOB inside an address).
+    // Equal intervals keep their detector priority. Restoration needs the complete original substring.
+    spans.sort((a, b) => a.start - b.start || b.end - a.end);
     const accepted: typeof spans = [];
     for (const s of spans) {
-      if (!accepted.some((a) => s.start < a.end && s.end > a.start)) accepted.push(s);
+      const previous = accepted.at(-1);
+      if (previous && s.start < previous.end) previous.end = Math.max(previous.end, s.end);
+      else accepted.push(s);
     }
     accepted.sort((a, b) => b.start - a.start);
     let out = text;

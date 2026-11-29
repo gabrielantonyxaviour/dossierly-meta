@@ -13,6 +13,7 @@ import { LetterStage } from "./LetterStage";
 import { VisitStage } from "./VisitStage";
 import { DecisionStage } from "./DecisionStage";
 import { AfterStage } from "./AfterStage";
+import { useAssistPage } from "../assistant/useAssistPage";
 
 const SCREEN: Record<ResidenceStage, (p: { c: CaseSnapshot }) => React.ReactNode> = {
   start: StartStage, prepare: PrepareStage, file: FileStage, waiting: WaitingStage, letter: LetterStage, visit: VisitStage, decision: DecisionStage, after: AfterStage,
@@ -30,6 +31,7 @@ function title(t: T, stage: ResidenceStage, c: CaseSnapshot): string {
 /** One residence stage screen with its loading and error states. */
 export function ResidenceStageScreen({ stage }: { stage: ResidenceStage }) {
   const { snapshot } = useCaseData();
+  useAssistPage({ page: "residence", entity: { kind: "stage", id: stage } });
   const content = <Stage stage={stage} />;
   return stage === "start" ? <SetupCopy fullName={snapshot?.profile.fullName}>{content}</SetupCopy> : content;
 }

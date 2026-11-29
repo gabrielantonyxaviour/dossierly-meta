@@ -6,6 +6,7 @@ export interface MetaOpts {
   env?: EnvLike;
   fetch?: FetchLike;
   timeoutMs?: number;
+  signal?: AbortSignal;
   /** Where the content came from; absent means "user" (fail closed, see gate.ts). Request `origin` wins for chat. */
   origin?: ContentOrigin;
 }

@@ -174,6 +174,8 @@ export function localEnv(): Env {
     APP_URL: e.APP_URL ?? "http://localhost:3000",
     APP_ENV: "local",
     MODELS_DISABLED: e.MODELS_DISABLED ?? "",
+    ASSISTANT_MODE: e.ASSISTANT_MODE ?? "off",
+    ASSISTANT_ALLOW: e.ASSISTANT_ALLOW ?? "",
   };
   g.__settlaLocalEnv = local;
   return local;

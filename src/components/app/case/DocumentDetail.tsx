@@ -10,6 +10,8 @@ import { DraftReply } from "../residence/DraftReply";
 import { AdviserPack } from "./AdviserPack";
 import { LetterSummary } from "./LetterSummary";
 import { LetterDelivery } from "./LetterDelivery";
+import { AskAbout } from "../assistant/AskAbout";
+import { useAssistPage } from "../assistant/useAssistPage";
 
 /* Status labels are "case" messages doc_<status>; sources are docSrc_<source>. */
 const TONE = { have: "ok", missing: "deadline", requested: "warn" } as const;
@@ -22,6 +24,8 @@ const label = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]
 export function DocumentDetail({ id }: { id: string }) {
   const t = useT("case");
   const { snapshot, status } = useCaseData();
+  const shown = snapshot?.documents.find((x) => x.id === id);
+  useAssistPage(shown ? { page: "letter", entity: { kind: "document", id }, label: shown.title } : null);
   const back = { href: "/app/case?tab=documents", label: t("backDocs") };
   if (status === "loading") return <div className="sh-page"><TopBar title={t("document")} back={back} large={false} /><Skeleton h={240} r={22} /></div>;
   const d = snapshot?.documents.find((x) => x.id === id);
@@ -39,7 +43,7 @@ export function DocumentDetail({ id }: { id: string }) {
   const q = encodeURIComponent(d.status === "have" ? t("askHaveQ", { title: d.title }) : t("askGetQ", { title: d.title }));
   /* An emailed letter or scan whose file is stored: Look reads the real page and outlines what matters. */
   const readable = d.status === "have" && !!d.fileKey && (d.kind === "letter" || d.kind === "upo");
-  const ask = <ButtonLink href={`/app/chat?q=${q}&attach=document:${d.id}`} variant={d.status === "have" && !readable ? "primary" : "ghost"} icon="sparkle">{t("askDoc")}</ButtonLink>;
+  const ask = <AskAbout question={decodeURIComponent(q)} href={`/app/chat?q=${q}&attach=document:${d.id}`} variant={d.status === "have" && !readable ? "primary" : "ghost"} icon="sparkle">{t("askDoc")}</AskAbout>;
   return (
     <div className={`sh-page ${d.status !== "have" || d.kind === "letter" ? "sh-page--actions2" : "sh-page--actions"}`}>
       <TopBar title={d.title} back={back} eyebrow={SOURCES.includes(d.source) ? t(`docSrc_${d.source}`) : undefined} actions={<Pill tone={tone} dot>{st}</Pill>} />

@@ -79,6 +79,10 @@ export class CaseStore {
     this.sql.exec(Q.putSingle, "retired", "true");
   }
 
+  isRetired(): boolean {
+    return this.single<boolean>("retired") === true;
+  }
+
   private requireWritable() {
     if (this.single<boolean>("retired")) throw new CaseError(410, "This case was removed", "person_removed");
   }

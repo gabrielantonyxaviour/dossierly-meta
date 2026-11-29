@@ -4,6 +4,7 @@
  * An assistant turn carries its raw content blocks in `raw` so thinking blocks are echoed back unchanged, which the
  * API requires when thinking and tools are combined.
  */
+import type { ReasoningEffort } from "../config";
 import { anthropicPost, thinkingParams, usageOf, worstCase, type AMessage } from "./anthropic";
 import type { MetaOpts } from "./net";
 import type { RoleConfig } from "./roles";
@@ -52,12 +53,12 @@ export interface ToolReply { content: string | null; toolCalls: ToolCallLike[]; 
 
 export async function anthropicToolChat(
   cfg: RoleConfig,
-  req: { messages: ToolMessage[]; tools?: ToolSpec[]; json?: Record<string, unknown>; maxTokens: number },
+  req: { messages: ToolMessage[]; tools?: ToolSpec[]; json?: Record<string, unknown>; maxTokens: number; effort?: ReasoningEffort },
   o: MetaOpts,
 ): Promise<ToolReply> {
   const { system, messages } = toAnthropicToolMessages(req.messages);
   const sys = req.json ? `${system}\n\nReply with exactly one JSON object and nothing else.\nThe object must match this JSON Schema:\n${JSON.stringify(req.json)}` : system;
-  const body: Record<string, unknown> = { model: cfg.model, max_tokens: req.maxTokens, messages, ...thinkingParams(cfg.model, "high") };
+  const body: Record<string, unknown> = { model: cfg.model, max_tokens: req.maxTokens, messages, ...thinkingParams(cfg.model, req.effort ?? "high") };
   if (sys) body.system = sys;
   if (req.tools?.length) {
     body.tools = req.tools.map((t) => ({ name: t.function.name, description: t.function.description, input_schema: t.function.parameters }));

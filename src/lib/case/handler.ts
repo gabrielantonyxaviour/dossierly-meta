@@ -4,6 +4,8 @@ import { ApiError } from "../server/http";
 import { CaseError, type CaseStore } from "./store";
 import { collectionSchema, profileSchema } from "./types";
 import { ResidenceActionError, residenceActionSchema } from "../residence/actions";
+import { handleChatRequest } from "../assistant/chat-handler";
+import type { ChatStore } from "../assistant/store";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const err = (status: number, error: string, code: string) => json({ error, code }, status);
@@ -12,8 +14,9 @@ const err = (status: number, error: string, code: string) => json({ error, code 
  * Pure request router for CaseDO (testable without Workers):
  *  GET /snapshot | PATCH /profile | PATCH /facts
  *  GET|POST /<collection> | PATCH|DELETE /<collection>/<id>
+ *  /chat/* is Mila's chats (src/lib/assistant), served from the same object.
  */
-export async function handleCaseRequest(store: CaseStore, req: Request): Promise<Response> {
+export async function handleCaseRequest(store: CaseStore, req: Request, chat?: ChatStore): Promise<Response> {
   try {
     const parts = new URL(req.url).pathname.split("/").filter(Boolean);
     const [head, id] = parts;
@@ -25,6 +28,7 @@ export async function handleCaseRequest(store: CaseStore, req: Request): Promise
         throw new CaseError(400, "Request body must be JSON", "invalid_json");
       }
     };
+    if (head === "chat") return chat ? await handleChatRequest(chat, req, parts) : err(404, "Not found", "not_found");
     if (m === "POST" && head === "internal" && id === "seed-profile") {
       const seed = profileSchema.pick({ fullName: true, permitType: true }).strict().parse(await body());
       store.seedProfile(seed);

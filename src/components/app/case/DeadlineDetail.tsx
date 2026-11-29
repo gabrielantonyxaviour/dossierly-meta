@@ -8,11 +8,15 @@ import { useCaseData } from "../shell/case-data";
 import "./case.css";
 import { isPhotoTask, photoCheckHref } from "../photo-link";
 import { DeadlineDone } from "./DeadlineDone";
+import { AskAbout } from "../assistant/AskAbout";
+import { useAssistPage } from "../assistant/useAssistPage";
 
 /** One deadline: countdown, the counting steps, the legal rule and what it's for. */
 export function DeadlineDetail({ id }: { id: string }) {
   const t = useT("case");
   const { snapshot, status } = useCaseData();
+  const shown = snapshot?.deadlines.find((x) => x.id === id);
+  useAssistPage(shown ? { page: "deadline", entity: { kind: "deadline", id }, label: shown.title } : null);
   const back = { href: "/app/case?tab=dates", label: t("backDates") };
   if (status === "loading") return <div className="sh-page"><TopBar title={t("deadline")} back={back} large={false} /><Skeleton h={180} r={22} /></div>;
   const d = snapshot?.deadlines.find((x) => x.id === id);
@@ -66,7 +70,7 @@ export function DeadlineDetail({ id }: { id: string }) {
 
       <p className="ui-meta">{t("notAdvice")}</p>
       <StickyActionBar secondary={d.status !== "missed" ? <DeadlineDone id={d.id} done={d.status === "done"} /> : undefined}>
-        <ButtonLink href={`/app/chat?q=${q}&attach=deadline:${d.id}`} variant="primary" icon="sparkle">{t("askAboutThis")}</ButtonLink>
+        <AskAbout question={decodeURIComponent(q)} href={`/app/chat?q=${q}&attach=deadline:${d.id}`} variant="primary" icon="sparkle">{t("askAboutThis")}</AskAbout>
       </StickyActionBar>
     </div>
   );

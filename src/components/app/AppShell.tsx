@@ -6,7 +6,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
-import { AgentOrb, Avatar, ToastProvider } from "@/components/ui";
+import { AgentAvatar, AgentOrb, Avatar, ToastProvider } from "@/components/ui";
+import { MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
+import { mila, useMila } from "./assistant/store";
+import { noSheet } from "./assistant/pages";
 import { CaseDataProvider, StaticCaseData, useCaseData } from "./shell/case-data";
 import type { CaseSnapshot } from "@/lib/case/types";
 import { isLegacyRoute, LegacyBoundary } from "./shell/Legacy";
@@ -50,6 +53,22 @@ function SideLink({ item, path, badge }: { item: NavItem; path: string; badge?: 
   );
 }
 
+/** The sidebar's Ask item: with Mila on, it opens her beside the page; the full chat stays one click away. */
+function AskItem({ item, path }: { item: NavItem; path: string }) {
+  const t = useT("shell");
+  const on = useMilaEnabled();
+  const open = useMila((s) => s.open);
+  if (!on || isActive(path, item) || noSheet(path)) return <SideLink item={on ? { ...item, icon: "mila", label: "navMila" } : item} path={path} />;
+  return (
+    <button type="button" className={`sh-side-link${open ? " is-active" : ""}`} aria-expanded={open}
+      onClick={(e) => { if (e.metaKey || e.ctrlKey) window.location.assign(item.href); else mila.toggle(); }}>
+      <Icon name="mila" size={20} />
+      <span>{t("navMila")}</span>
+      <kbd className="sh-kbd" aria-hidden="true">⌘J</kbd>
+    </button>
+  );
+}
+
 function Sidebar({ path }: { path: string }) {
   const t = useT("shell");
   const { holder } = useCaseData();
@@ -59,7 +78,7 @@ function Sidebar({ path }: { path: string }) {
     <aside className="sh-side" aria-label={t("mainNav")}>
       <Link href="/app" className="sh-logo" aria-label={t("logoHome")}><Logo size={22} /></Link>
       <nav className="sh-side-nav">
-        {SIDE_MAIN.map((n) => <SideLink key={n.href} item={n} path={path} />)}
+        {SIDE_MAIN.map((n) => (n.href === AGENT.href ? <AskItem key={n.href} item={n} path={path} /> : <SideLink key={n.href} item={n} path={path} />))}
         <hr />
         {SIDE_MORE.map((n) => <SideLink key={n.href} item={n} path={path} badge={n.href === "/app/notifications" ? unread : undefined} />)}
       </nav>
@@ -78,12 +97,19 @@ function Sidebar({ path }: { path: string }) {
 function TabBar({ path }: { path: string }) {
   const t = useT("shell");
   const agentActive = isActive(path, AGENT);
+  const on = useMilaEnabled();
+  const open = useMila((s) => s.open);
   return (
     <nav className="sh-tabbar" aria-label={t("mainNav")}>
       {TABS_LEFT.map((n) => <TabLink key={n.href} item={n} path={path} />)}
-      <Link href={AGENT.href} className={`sh-tab sh-tab--agent${agentActive ? " is-active" : ""}`} aria-label={t("navAsk")} aria-current={agentActive ? "page" : undefined}>
+      {on ? (
+        <button type="button" className={`sh-tab sh-tab--agent${open ? " is-active" : ""}`} aria-label={t("navMila")}
+          aria-expanded={open} onClick={() => mila.toggle()}>
+          <AgentAvatar size={52} state={open ? "still" : "idle"} />
+        </button>
+      ) : <Link href={AGENT.href} className={`sh-tab sh-tab--agent${agentActive ? " is-active" : ""}`} aria-label={t("navAsk")} aria-current={agentActive ? "page" : undefined}>
         <AgentOrb size={52} icon="sparkle" />
-      </Link>
+      </Link>}
       {TABS_RIGHT.map((n) => <TabLink key={n.href} item={n} path={path} />)}
     </nav>
   );
@@ -92,23 +118,29 @@ function TabBar({ path }: { path: string }) {
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const immersive = IMMERSIVE.some((r) => path === r || path.startsWith(`${r}/`));
+  const docked = useMilaDocked();
+  const width = useMila((s) => s.width);
   return (
-    <div className={`sh${immersive ? " sh--immersive" : ""}`}>
+    <div className={`sh${immersive ? " sh--immersive" : ""}${docked ? " sh--mila" : ""}`}
+      style={docked ? ({ "--mila-w": `${width}px` } as React.CSSProperties) : undefined}>
       <Sidebar path={path} />
       <main className="sh-main" id="main">
         <PersonBar />
         {isLegacyRoute(path) ? <LegacyBoundary>{children}</LegacyBoundary> : children}
       </main>
+      <MilaMount />
       {!immersive && <TabBar path={path} />}
     </div>
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, assistant = false }: { children: React.ReactNode; assistant?: boolean }) {
   return (
     <CaseDataProvider>
       <ToastProvider>
-        <Shell>{children}</Shell>
+        <MilaProvider enabled={assistant}>
+          <Shell>{children}</Shell>
+        </MilaProvider>
       </ToastProvider>
     </CaseDataProvider>
   );
