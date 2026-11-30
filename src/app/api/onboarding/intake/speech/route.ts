@@ -13,7 +13,7 @@ export async function GET(req: Request): Promise<Response> {
     const { userId } = await requirePerson(req);
     const q = Query.safeParse(Object.fromEntries(new URL(req.url).searchParams));
     if (!q.success) return jsonError(400, "Invalid request", "invalid_request");
-    const body = await speechStream(getEnv(), userId, q.data.id);
+    const body = await speechStream(getEnv(), userId, q.data.id, req.signal);
     if (!body) return jsonError(404, "That reply has expired", "not_found");
     return new Response(body, { headers: { "content-type": "audio/L16;rate=16000;channels=1", "cache-control": "no-store" } });
   } catch (e) {

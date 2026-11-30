@@ -141,20 +141,51 @@ async function queueSpeech(env: Env, userId: string, text: string, lang: string)
 }
 
 /** Raw PCM16 16 kHz mono, streamed as it is produced. */
-export async function speechStream(env: Env, userId: string, id: string): Promise<ReadableStream<Uint8Array> | null> {
+export async function speechStream(
+  env: Env, userId: string, id: string, signal?: AbortSignal,
+): Promise<ReadableStream<Uint8Array> | null> {
   const raw = await env.CACHE.get(speechKey(userId, id));
   if (!raw) return null;
   const { text, lang } = z.object({ text: z.string().max(400), lang: z.string().max(8) }).parse(JSON.parse(raw));
-  const parts = getTtsProvider(env).stream({ text, lang, role: "agent", format: "pcm_16000", userId });
+  const abort = new AbortController();
+  const parts = getTtsProvider(env).stream({
+    text, lang, role: "agent", format: "pcm_16000", userId, signal: abort.signal,
+  });
+  let cancelled = false;
+  const stop = async () => {
+    abort.abort(); // Wake a pending next() before asking the generator to return.
+    await parts.return(undefined);
+  };
+  let output: ReadableStreamDefaultController<Uint8Array>;
+  const onAbort = () => {
+    if (cancelled) return;
+    cancelled = true;
+    output.close();
+    void stop().catch(() => undefined);
+  };
   return new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      output = ctrl;
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener("abort", onAbort, { once: true });
+    },
     async pull(ctrl) {
+      if (cancelled) return;
       try {
         const { done, value } = await parts.next();
-        if (done) ctrl.close(); else ctrl.enqueue(value);
+        if (cancelled) return;
+        if (!done) { ctrl.enqueue(value); return; }
       } catch {
-        ctrl.close(); // the caption is already on screen
+        if (cancelled) return;
+        // The caption is already on screen.
       }
+      signal?.removeEventListener("abort", onAbort);
+      ctrl.close();
     },
-    async cancel() { await parts.return(undefined); },
+    async cancel() {
+      cancelled = true;
+      signal?.removeEventListener("abort", onAbort);
+      await stop();
+    },
   });
 }
