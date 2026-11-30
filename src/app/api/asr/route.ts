@@ -7,7 +7,7 @@ import { requirePerson } from "@/lib/people/request";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** One recording in, its transcript (and optional translation) out. The audio is never stored. */
+/** One recording in, its transcript out. The audio is never stored. */
 export async function POST(req: Request) {
   try {
     const { userId, accountId } = await requirePerson(req);

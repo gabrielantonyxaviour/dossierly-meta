@@ -1,9 +1,4 @@
-/*
- * ElevenLabs Scribe, recorded clips (POST /v1/speech-to-text, model scribe_v3), and the single-use token that lets a
- * browser stream to the realtime endpoint without ever holding the API key.
- * https://elevenlabs.io/docs/api-reference/speech-to-text/convert
- * https://elevenlabs.io/docs/eleven-api/guides/cookbooks/speech-to-text/realtime/client-side-streaming
- */
+// ElevenLabs Scribe for recorded audio clips.
 import { scribeKeyterms } from "../voice/server/asr";
 import { MODEL_ASR_BATCH } from "../config";
 import { resolveRole, type EnvLike } from "../model/roles";
@@ -58,20 +53,4 @@ export async function transcribeFile(
   const json = (await res.json().catch(() => null)) as { text?: unknown; language_code?: unknown } | null;
   if (!json || typeof json.text !== "string") throw new ModelError("The speech service returned an error", "model_error", 502);
   return { text: json.text.trim(), model, language: typeof json.language_code === "string" ? json.language_code : null };
-}
-
-/**
- * Mints a single-use realtime Scribe token (valid 15 minutes, one connection) for a browser that connects directly:
- * wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=...&token=<token>. The API key stays on the server.
- */
-export async function mintScribeToken(env: EnvLike, f: FetchLike = fetch): Promise<{ token: string; model: string; expiresInSec: number }> {
-  const cfg = scribeSettings(env);
-  const res = await f(`${cfg.baseUrl}/v1/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": cfg.apiKey } });
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => undefined);
-    throw fail(res.status);
-  }
-  const json = (await res.json().catch(() => null)) as { token?: unknown } | null;
-  if (!json || typeof json.token !== "string" || !json.token) throw new ModelError("The speech service returned an error", "model_error", 502);
-  return { token: json.token, model: cfg.model, expiresInSec: 15 * 60 };
 }

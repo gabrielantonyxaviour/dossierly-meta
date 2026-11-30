@@ -1,12 +1,12 @@
+import "./assistant-nolive";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ElevenAsr, VAD_SILENCE_SECS, realtimeUrl, scribeKeyterms, scribeLanguage } from "@/lib/voice/server/asr";
 import { SpeechDetector } from "@/lib/voice/server/vad";
-import { mintScribeToken } from "@/lib/server/scribe";
 import { freshLocalEnv } from "@/lib/server/local";
 import { speak, ttsSettings, VOICES } from "@/lib/voice/server/tts";
 import { TtsCapError, releaseTtsChars, reserveTtsChars, resetTtsBudget, ttsCharsToday, ttsDailyCap } from "@/lib/voice/server/tts-budget";
 
-const ENV = { ELEVENLABS_API_KEY: "el-key" };
+const ENV = { VOICE_STT_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "el-key" };
 
 class FakeWs {
   sent: string[] = [];
@@ -159,21 +159,6 @@ describe("speech detector", () => {
     const end = d.push(quiet(250));
     expect(end).toMatchObject({ type: "end" });
     expect(end!.silenceMs).toBeGreaterThanOrEqual(400);
-  });
-});
-
-describe("single-use token", () => {
-  it("mints through the server-side key and returns only the token", async () => {
-    const seen: Array<{ url: string; init?: RequestInit }> = [];
-    const out = await mintScribeToken(ENV, async (u, init) => (seen.push({ url: u, init }), Response.json({ token: "sutkn_abc" })));
-    expect(out).toEqual({ token: "sutkn_abc", model: "scribe_v3_live", expiresInSec: 900 });
-    expect(seen[0].url).toBe("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe");
-    expect(seen[0].init?.method).toBe("POST");
-    expect(JSON.stringify(out)).not.toContain("el-key");
-  });
-  it("fails without a key and maps provider errors without the body", async () => {
-    await expect(mintScribeToken({}, async () => Response.json({}))).rejects.toMatchObject({ code: "no_key" });
-    await expect(mintScribeToken(ENV, async () => new Response("provider secret", { status: 500 }))).rejects.toMatchObject({ code: "provider_unavailable", message: expect.not.stringContaining("secret") });
   });
 });
 

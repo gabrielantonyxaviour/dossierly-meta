@@ -1,6 +1,6 @@
-import "./helpers/legacy-meta";
+import "./assistant-nolive";
 import { describe, expect, it } from "vitest";
-import { ASR_MAX_AUDIO, asrOnline, looksLikeWav, transcribeAudio } from "@/lib/server/asr";
+import { ASR_MAX_AUDIO, AsrStartSchema, asrOnline, looksLikeWav, transcribeAudio } from "@/lib/server/asr";
 import { ApiError } from "@/lib/server/http";
 import { listLedger } from "@/lib/server/ledger";
 import { freshLocalEnv } from "@/lib/server/local";
@@ -26,7 +26,7 @@ function fetcher(replies: Array<unknown>) {
   };
   return { seen, fetch };
 }
-const KEY = { ELEVENLABS_API_KEY: "el-key" };
+const KEY = { VOICE_STT_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "el-key" };
 
 describe("speech to text (ElevenLabs Scribe)", () => {
   it("recognises only real WAV data", () => {
@@ -36,7 +36,7 @@ describe("speech to text (ElevenLabs Scribe)", () => {
   });
 
   it("is offline without an ElevenLabs key", async () => {
-    const env = freshLocalEnv({ ELEVENLABS_API_KEY: "" });
+    const env = freshLocalEnv({ ...KEY, ELEVENLABS_API_KEY: "" });
     expect(asrOnline(env)).toBe(false);
     expect(await code(transcribeAudio(env, "u1", { audio: wavB64(), lang: "pl" }))).toEqual([503, "asr_offline"]);
   });
@@ -79,13 +79,8 @@ describe("speech to text (ElevenLabs Scribe)", () => {
     expect(String(err.message)).not.toMatch(/secret/);
   });
 
-  it("translates the transcript with the interpret role when asked", async () => {
-    const env = freshLocalEnv({ ...KEY, MODEL_API_KEY: "k" });
-    const f = fetcher([
-      { text: "Proszę o zaświadczenie." },
-      { choices: [{ message: { content: "Please provide the certificate." } }], usage: { prompt_tokens: 30, completion_tokens: 8 } },
-    ]);
-    const out = await transcribeAudio(env, "u1", { audio: wavB64(), lang: "pl", translate: "en" }, f);
-    expect(out.translation).toBe("Please provide the certificate.");
+  it("rejects the removed translation option", () => {
+    const input = { audio: wavB64(), lang: "pl", translate: "en" };
+    expect(AsrStartSchema.safeParse(input).success).toBe(false);
   });
 });
