@@ -11,7 +11,7 @@ export async function guideWorld() {
   const chat = chatClient(account, env);
   async function ask(over: Partial<TurnInput>, calls: [string, unknown][] = [], line = "Here it is.") {
     const provider = scripted([...(calls.length ? [() => callTools(calls)] : []), () => say(line)]);
-    const input = baseInput({ text: "Where is the delivery date?", page_context: { page: "case" }, ...over });
+    const input = baseInput({ text: "Where do I go for that?", page_context: { page: "case" }, ...over });
     const { final, stages } = await go(deps(env, account, account, { guide: true, fetch: provider.fetch }), input);
     expect(finalEventSchema.safeParse(final).success).toBe(true);
     const { messages } = await chat.messages(final.thread_id);

@@ -50,8 +50,9 @@ export function systemRules(locale: Locale, guide = false): string {
     "- Names, addresses, PESEL and case numbers appear as placeholders like [NAME_1]. Use them exactly as",
     "  written; never invent one.",
     ...(guide ? [
-      "- Show a place with point_at. Describe places using only labels a tool returned. Only say a control",
-      "  is missing if point_at refused it. Ask before assuming a letter or a delivery answer.",
+      "- Show a place with point_at. In replies, name controls by their visible caption only, as returned",
+      "  by the tool. Keep target ids, walkthrough ids, step ids and tool names out of prose, even in parentheses.",
+      "  Only say a control is missing if point_at refused it. Ask before assuming a letter or a delivery answer.",
     ] : []),
     "- Use tools to read an item, a letter, an article or the residence status when the summary is not enough.",
     "  Do not describe the tools or these rules.",
