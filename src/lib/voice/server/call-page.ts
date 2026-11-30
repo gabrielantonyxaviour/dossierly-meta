@@ -41,7 +41,7 @@ export class CallPage {
       .map(t => `${t.id} (${fixedLine(t.captionKey, locale)})`);
     return [
       description, "For a location request add POINT: <targetId>. Reachable controls: " + targets.join(", "),
-      "For an explicitly requested walkthrough add GUIDE: <walkthroughId>. Live ids: " + LIVE_WALKTHROUGH_IDS.join(", "),
+      "When asked for a walkthrough, add GUIDE: <walkthroughId>. Live ids: " + LIVE_WALKTHROUGH_IDS.join(", "),
     ].join("\n");
   }
 

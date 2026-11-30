@@ -122,8 +122,16 @@ export type ServerEvent =
   | { t: "error"; error: string; code?: string; fatal?: boolean }
   | { t: "debug"; info: Record<string, unknown> };
 
+/** Older screen publishers include a display label. A label never enters a ticket, prompt or saved origin. */
+export const callPageSchema = z.preprocess(raw => {
+  if (!raw || typeof raw !== "object" || !("label" in raw)) return raw;
+  const { label: _label, ...ids } = raw;
+  void _label;
+  return ids;
+}, pageContextSchema);
+
 export const clientEventSchema = z.discriminatedUnion("t", [
-  z.object({ t: z.literal("page"), context: pageContextSchema }).strict(),
+  z.object({ t: z.literal("page"), context: callPageSchema }).strict(),
   /** Typed input, or the speaker for the next clip frames. */
   z.object({ t: z.literal("text"), text: z.string().trim().min(1).max(1000), as: z.enum(["user", "official"]).optional() }),
   /** The following binary frames come from the labelled test-official clip, not the microphone. */

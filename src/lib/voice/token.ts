@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { b64url, fromBase64, hmacSha256, timingSafeEqual } from "../server/util";
-import { pageContextSchema, turnInputSchema } from "../assistant/schema";
-import { VOICE_MODES } from "./protocol";
+import { turnInputSchema } from "../assistant/schema";
+import { VOICE_MODES, callPageSchema } from "./protocol";
 
 /** Short-lived ticket the authenticated /api/voice/session route issues for one WebSocket session. */
 export const callContextSchema = z.object({
   threadId: turnInputSchema.shape.thread_id,
-  page: pageContextSchema.optional(),
+  page: callPageSchema.optional(),
 }).strict();
 
 export const ticketSchema = z.object({

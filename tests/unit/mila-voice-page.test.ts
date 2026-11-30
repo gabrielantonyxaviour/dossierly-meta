@@ -19,7 +19,7 @@ it.each([true, false])("resolves page changes silently, then validates POINT and
   await vi.waitFor(() => expect(replies).toHaveBeenCalledTimes(1));
   const count = events.length;
   session.onClientText(JSON.stringify({ t: "page", context: {
-    page: "home", targets: ["nav.home", "nav.invented"], rows: ["doc_sum", "doc_foreign"],
+    page: "home", label: "untrusted", targets: ["nav.home", "nav.invented"], rows: ["doc_sum", "doc_foreign"],
   } }));
   session.onClientText(JSON.stringify({ t: "page", context: { page: "forged", label: "untrusted" } }));
   expect(events).toHaveLength(count);

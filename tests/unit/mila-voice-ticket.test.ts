@@ -13,7 +13,7 @@ it("binds the signed ticket to the active person's chat and starting page", asyn
   const thread = await chat.create({ origin: "sheet", originPage: null });
   const page = { page: "letter", entity: { kind: "document", id: "doc_sum" } };
   const issue = (cookie: string, id: string, person?: string) => POST(req("/api/voice/session", cookie, "POST",
-    { mode: "agent", threadId: id, page }, person));
+    { mode: "agent", threadId: id, page: { ...page, label: "Client-only display label" } }, person));
 
   const own = await issue(w.cookieA, thread.id);
   expect(own.status).toBe(200);
@@ -26,6 +26,7 @@ it("binds the signed ticket to the active person's chat and starting page", asyn
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "That chat is not in this case.", code: "not_in_case" });
   }
+  expect((await verifyTicket(w.env.SESSION_SECRET, ticket))?.mila?.page).toEqual(page);
   expect(await chat.list()).toHaveLength(1);
 });
 
