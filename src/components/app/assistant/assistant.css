@@ -229,3 +229,10 @@ button.sh-side-link { border: 0; background: transparent; font: inherit; width: 
 }
 .gd-slot { padding: 0 var(--s-3) 6px; max-width: calc(var(--content) + 2 * var(--gutter)); width: 100%; margin: 0 auto; }
 @media (max-width: 1023px) { .sh:has(.as-sheet--min) .sh-main { padding-bottom: calc(var(--tabbar-h) + 56px); } }
+
+/* A long page chip never widens the composer past the panel (verifier, 30 Nov: 6 px overflow at 1280/1440). */
+.as-chat, .as-composer, .as-box, .as-chips { min-width: 0; }
+.as-box { grid-template-columns: minmax(0, 1fr); }
+.as-chips { overflow: hidden; }
+.as-chip { max-width: 100%; }
+.as-chip > span { min-width: 0; }
