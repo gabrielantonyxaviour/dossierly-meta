@@ -9,19 +9,19 @@ import { failure, go, setup } from "./assistant-turn-helpers";
 
 describe("advice questions, allowance, budget and the kill switch", () => {
   it.each([
-    "Should I appeal?",
-    "क्या मुझे अपील करनी चाहिए?",
-    "Чи варто мені подавати апеляцію?",
-    "நான் மேல்முறையீடு செய்ய வேண்டுமா?",
-  ])(
+    ["Should I appeal?", "en"],
+    ["क्या मुझे अपील करनी चाहिए?", "hi"],
+    ["Чи варто мені подавати апеляцію?", "uk"],
+    ["நான் மேல்முறையீடு செய்ய வேண்டுமா?", "ta"],
+  ] as const)(
     "%s gets the boundary line and the three things Mila can do, with no model call and no allowance spent",
-    async (text) => {
+    async (text, language) => {
       const { env, account } = await setup();
       const p = scripted([() => say("never reached")]);
       const { final } = await go(deps(env, account, account, { fetch: p.fetch, plan: "free" }), baseInput({ text }));
       expect(p.calls).toHaveLength(0);
       expect(final.text.split("\n")).toHaveLength(4);
-      expect(final.text).toBe(boundaryReply(resolverFor("en")));
+      expect(final.text).toBe(boundaryReply(resolverFor(language)));
       expect(final.left_today).toBe(10);
     },
   );

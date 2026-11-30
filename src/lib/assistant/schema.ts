@@ -148,6 +148,14 @@ export const turnInputSchema = z
     locale: z.enum(LOCALES),
   })
   .strict();
+// A stale guide client may send S2 inputs after the switch is turned off.
+const ignored = z.unknown().optional().transform(() => undefined);
+export const basicTurnInputSchema = turnInputSchema.extend({
+  walkthrough: ignored,
+  route_choice: ignored,
+  page_context: pageContextSchema.extend({ targets: ignored }).optional(),
+});
+
 export type TurnInput = z.infer<typeof turnInputSchema>;
 
 export const stageEventSchema = z.object({
@@ -248,6 +256,16 @@ export interface MessageDto {
   ui_actions?: UiAction[];
   page?: string;
   createdAt: string;
+}
+
+/** Reopen a saved S2 chat in S1 without action chips, guide cards or empty completion notes. */
+export function withoutGuide(message: MessageDto): MessageDto[] {
+  const { blocks, suggestions, ui_actions, ...rest } = message;
+  const cards = blocks?.filter(b => b.type !== "deadline_preview" && b.type !== "walkthrough_done");
+  const chips = suggestions?.filter(s => !s.action);
+  if (!message.text && !rest.refs?.length && !cards?.length && !chips?.length &&
+    (blocks?.length || suggestions?.length || ui_actions?.length)) return [];
+  return [{ ...rest, ...(cards?.length ? { blocks: cards } : {}), ...(chips?.length ? { suggestions: chips } : {}) }];
 }
 
 export interface HistoryMessage {

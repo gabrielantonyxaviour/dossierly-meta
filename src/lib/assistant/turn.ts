@@ -15,6 +15,7 @@ import { reserveQuestion, refundQuestion, questionsLeft } from "./allowance";
 import { chatClient, type ChatApi } from "./chat-client";
 import { capSummary, finishReply, type Finished } from "./finish";
 import { boundaryReply, resolverFor } from "./fixed-lines";
+import { replyLocale } from "./guards/reply-script";
 import { prepareGuide } from "./guide/prepare";
 import { isAdviceAsk } from "./guards";
 import { modelHistory } from "./history";
@@ -49,6 +50,7 @@ export interface TurnDeps {
   plan: AssistantPlan;
   /** The shared sample case: its Durable Object is shared by every visitor, so nothing is saved there. */
   sample: boolean;
+  guide: boolean;
   cases?: CaseClient;
   chat?: ChatApi;
   /** The provider seam: tests script the model here. */
@@ -107,8 +109,9 @@ async function persist(
   return { threadId: saved.thread.id, messageIds: saved.messageIds };
 }
 
-export async function runTurn(deps: TurnDeps, input: TurnInput, emit: (e: StageEvent) => void): Promise<FinalEvent> {
+export async function runTurn(deps: TurnDeps, request: TurnInput, emit: (e: StageEvent) => void): Promise<FinalEvent> {
   const { env, plan } = deps;
+  const input = { ...request, locale: replyLocale(request.text, request.locale) };
   const stage = (key: StageKey) => emit({ key });
   const now = deps.now?.() ?? new Date();
   const cases = deps.cases ?? caseClient(deps.userId, env);
@@ -140,8 +143,8 @@ export async function runTurn(deps: TurnDeps, input: TurnInput, emit: (e: StageE
     };
   }
 
-  const guide = await prepareGuide(deps, input, page, snapshot);
-  if (guide.early) {
+  const guide = deps.guide ? await prepareGuide(deps, input, page, snapshot) : undefined;
+  if (guide?.early) {
     const reply = guide.early;
     const saved = await save(reply);
     return { text: reply.text, suggestions: reply.suggestions, ui_actions: reply.ui_actions,
@@ -161,10 +164,12 @@ export async function runTurn(deps: TurnDeps, input: TurnInput, emit: (e: StageE
     const history = chat && thread ? await chat.history(thread.id, TURN.historyMessages) : [];
     const maskedQuestion = masker.mask(input.text);
     ledger.addUserText(maskedQuestion);
+    const readTools = { snapshot, masker, ledger, now };
+    const rules = systemRules(input.locale, deps.guide);
     const messages: ToolMessage[] = [
-      { role: "system", content: [systemRules(input.locale), guide.context].filter(Boolean).join("\n") },
-      ...modelHistory(history, { snapshot, masker, ledger, now }),
-      { role: "user", content: caseDataMessage(snapshot, ledger, now, page, masker) },
+      { role: "system", content: [rules, guide?.context].filter(Boolean).join("\n") },
+      ...modelHistory(history, readTools),
+      { role: "user", content: caseDataMessage(snapshot, ledger, now, page, masker, deps.guide) },
       { role: "user", content: maskedQuestion },
     ];
     const result = await runLoop({
@@ -172,12 +177,12 @@ export async function runTurn(deps: TurnDeps, input: TurnInput, emit: (e: StageE
       signal: deps.signal,
       messages,
       env,
-      tools: { snapshot, masker, ledger, now, locale: input.locale, scope: guide.scope, guide: guide.state },
+      tools: guide ? { ...readTools, locale: input.locale, scope: guide.scope, guide: guide.state } : readTools,
       stage,
     });
     deps.signal?.throwIfAborted();
     stage("stage.checking");
-    const plain = guide.state.intent.kind === "plain" && !guide.state.menu && !ledger.previews.length;
+    const plain = !guide || (guide.state.intent.kind === "plain" && !guide.state.menu && !ledger.previews.length);
     const deadline = plain ? letterDeadline(input, page, snapshot, ledger, history.at(-1)?.letterId) : null;
     const raw = deadline?.text ?? result.text ?? capSummary(ledger, input.locale);
     const reply = finishReply({
@@ -186,7 +191,7 @@ export async function runTurn(deps: TurnDeps, input: TurnInput, emit: (e: StageE
       ledger,
       snapshot,
       locale: input.locale,
-      guide: guide.state,
+      guide: guide?.state,
       toolsUsed: result.toolsUsed,
       deadlineId: deadline?.deadlineId,
     });

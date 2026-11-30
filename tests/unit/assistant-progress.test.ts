@@ -17,7 +17,7 @@ const path = "/api/assistant/progress";
 const post = (cookie: string, body: unknown) => POST(req(path, cookie, "POST", body));
 
 it("deduplicates concurrent completions, returns the first timestamp and saves one note per chat", async () => {
-  const w = await world();
+  const w = await world({ ASSISTANT_GUIDE: "on" });
   const chat = chatClient(w.a, w.env);
   const first = await chat.create({ origin: "sheet", originPage: null });
   const body = { ...progress, thread_id: first.id, saved_ref: { collection: "deadlines", id: "ddl_sum" } };
@@ -36,14 +36,14 @@ it("deduplicates concurrent completions, returns the first timestamp and saves o
   expect(await completedWalkthroughs(w.env, w.a)).toEqual(new Set(["count_deadline"]));
   expect(await completedWalkthroughs(w.env, w.b)).toEqual(new Set());
   const provider = scripted([]);
-  const { final } = await go(deps(w.env, w.a, w.a, { fetch: provider.fetch }),
+  const { final } = await go(deps(w.env, w.a, w.a, { guide: true, fetch: provider.fetch }),
     baseInput({ text: "How do I count my deadline?" }));
   expect(provider.calls).toHaveLength(0);
   expect(final.suggestions?.map(s => s.key)).toEqual(["assistant.suggest.route_tell", "assistant.suggest.route_show"]);
 });
 
 it("checks the active person's deadline, its source letter and the chat before any write", async () => {
-  const w = await world();
+  const w = await world({ ASSISTANT_GUIDE: "on" });
   const cases = caseClient(caseKey(w.a, w.p1), w.env);
   await cases.create("deadlines", { id: "ddl_other", title: "Other person's deadline", dueDate: "2026-12-10",
     triggeredBy: "doc_sum" });
@@ -64,7 +64,7 @@ it("checks the active person's deadline, its source letter and the chat before a
 it("checks the flag and strict body and never writes sample progress", async () => {
   const off = await world({ ASSISTANT_MODE: "off" });
   expect((await post(off.cookieA, progress)).status).toBe(404);
-  const w = await world();
+  const w = await world({ ASSISTANT_GUIDE: "on" });
   for (const input of [{ ...progress, steps: 0 }, { ...progress, walkthrough_id: "answer_summons" },
     { ...progress, unknown: true }]) expect((await post(w.cookieA, input)).status).toBe(400);
   expect((await switchCase(req("/api/session", w.cookieA, "POST", { sample: true }))).status).toBe(200);

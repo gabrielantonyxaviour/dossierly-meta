@@ -6,12 +6,12 @@
 import type { ToolMessage, ToolReply, ToolSpec } from "../model/anthropic-tools";
 import { TURN } from "./limits";
 import type { StageKey } from "./registry/labels";
-import { assistTool, TOOL_DEFS, type ToolCtx } from "./tools";
+import { assistTool, READ_TOOL_DEFS, TOOL_DEFS, type ToolCtx } from "./tools";
 import type { Env } from "../server/env";
 import { logRefusal } from "./guide/refusal";
 import { advanceScope } from "./guide/scope";
 import type { UiAction } from "./schema";
-import { toolError } from "./tools/types";
+import { toolError, type ReadToolCtx } from "./tools/types";
 
 export interface LoopResult {
   /** The model's reply, or null when a cap stopped the turn first. */
@@ -31,17 +31,19 @@ const STAGE_OF: Record<string, StageKey> = {
 export async function runLoop(args: {
   call: (messages: ToolMessage[], tools: ToolSpec[]) => Promise<ToolReply>;
   messages: ToolMessage[];
-  tools: ToolCtx;
+  tools: ToolCtx | ReadToolCtx;
   env: Env;
   signal?: AbortSignal;
   stage: (key: StageKey) => void;
 }): Promise<LoopResult> {
   const { call, messages, tools, stage } = args;
+  const guideTools = "guide" in tools ? tools : undefined;
+  const defs = guideTools ? TOOL_DEFS : READ_TOOL_DEFS;
   const used = new Set<string>();
   let toolCalls = 0;
   for (let round = 1; round <= TURN.maxRounds; round++) {
     args.signal?.throwIfAborted();
-    const reply = await call(messages, TOOL_DEFS);
+    const reply = await call(messages, defs);
     args.signal?.throwIfAborted();
     if (!reply.toolCalls.length) return { text: reply.content, toolsUsed: used, rounds: round, toolCalls };
     messages.push({ role: "assistant", content: reply.content, tool_calls: reply.toolCalls, raw: reply.raw });
@@ -57,30 +59,30 @@ export async function runLoop(args: {
         toolCalls++;
         used.add(tc.function.name);
         const key = STAGE_OF[tc.function.name];
-        if (key) stage(key);
+        if (key && defs.some(tool => tool.function.name === tc.function.name)) stage(key);
         const name = tc.function.name;
         const outcome = assistTool(name, tc.function.arguments, tools);
         content = outcome.content;
-        if (outcome.refusal) {
+        if (guideTools && outcome.refusal) {
           let raw: unknown;
           try { raw = JSON.parse(tc.function.arguments); } catch { /* no usable keys */ }
           logRefusal(args.env, TOOL_DEFS.some(d => d.function.name === name) ? name : "unknown", raw, outcome.refusal);
-          tools.guide.refusals.push(outcome.refusal);
+          guideTools.guide.refusals.push(outcome.refusal);
           if (outcome.refusal === "not_in_case") {
-            tools.guide.entityRefused = true;
-            tools.guide.actions = [];
+            guideTools.guide.entityRefused = true;
+            guideTools.guide.actions = [];
           }
-        } else if (outcome.actions) {
-          const actions = new Map(tools.guide.actions.map(a => [a.type, a]));
+        } else if (guideTools && outcome.actions) {
+          const actions = new Map(guideTools.guide.actions.map(a => [a.type, a]));
           for (const action of outcome.actions) {
             if (action.type === "navigate") actions.delete("point");
             actions.set(action.type, action);
           }
           const order: UiAction["type"][] = ["navigate", "point", "walkthrough"];
-          tools.guide.actions = order.flatMap(type => actions.get(type) ?? []);
-          advanceScope(tools.scope, outcome.actions);
+          guideTools.guide.actions = order.flatMap(type => actions.get(type) ?? []);
+          advanceScope(guideTools.scope, outcome.actions);
         }
-        if (outcome.selected) tools.scope.selected = outcome.selected;
+        if (guideTools && outcome.selected) guideTools.scope.selected = outcome.selected;
       }
       messages.push({ role: "tool", tool_call_id: tc.id, content });
     });

@@ -137,11 +137,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function AppShell({ children, assistant = false }: { children: React.ReactNode; assistant?: boolean }) {
+export function AppShell({ children, assistant = false, guide = false }: {
+  children: React.ReactNode; assistant?: boolean; guide?: boolean;
+}) {
   return (
     <CaseDataProvider>
       <ToastProvider>
-        <MilaProvider enabled={assistant}>
+        <MilaProvider enabled={assistant} guide={guide}>
           <Shell>{children}</Shell>
         </MilaProvider>
       </ToastProvider>

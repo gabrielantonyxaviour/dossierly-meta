@@ -54,7 +54,7 @@ describe("ASSISTANT_MODE", () => {
     const w = await world({ ASSISTANT_MODE: "on" });
     const res = await status(req("/api/assistant/status", w.cookieA));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ enabled: true, leftToday: 120, sample: false });
+    expect(await res.json()).toEqual({ enabled: true, guide: false, leftToday: 120, sample: false });
     expect((await status(new Request("http://localhost:3000/api/assistant/status"))).status).toBe(401);
   });
 

@@ -103,7 +103,7 @@ export function scripted(steps: Array<(body: AnthropicBody, n: number) => Reply 
 }
 
 export function deps(env: Env, key: string, accountId: string, over: Partial<TurnDeps> = {}): TurnDeps {
-  return { env, userId: key, accountId, plan: "one_case", sample: false, now: () => NOW, ...over };
+  return { env, userId: key, accountId, plan: "one_case", guide: false, sample: false, now: () => NOW, ...over };
 }
 
 /** Additional uncounted letters for guide tests. S1 fixtures retain their single-letter resolution cases. */

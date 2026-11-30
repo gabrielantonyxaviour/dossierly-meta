@@ -23,8 +23,7 @@ const fn = (name: string, description: string, parameters: Record<string, unknow
 export const TOOL_NAMES = ["get_case_item", "get_letter", "quote_article", "residence_status",
   "app_guide", "point_at", "navigate", "start_walkthrough", "count_deadline"] as const;
 
-export const TOOL_DEFS: ToolSpec[] = [
-  ...guideSpecs,
+export const READ_TOOL_DEFS: ToolSpec[] = [
   fn("get_case_item", "Read one item of this case in full: a document, deadline, task, event or appointment, " +
     "by collection and id from the case summary.", {
     type: "object",
@@ -50,13 +49,17 @@ export const TOOL_DEFS: ToolSpec[] = [
     "next appointment and next step.", { type: "object", properties: {} }),
 ];
 
+export const TOOL_DEFS = [...guideSpecs, ...READ_TOOL_DEFS];
+const readNames = READ_TOOL_DEFS.map(tool => tool.function.name);
+
 /** Runs one tool call and returns what the model sees. Never throws; unknown names and bad JSON come back as errors. */
 export function assistTool(name: string, rawArgs: string, ctx: ReadToolCtx | ToolCtx): ToolOutcome {
   let args: unknown;
   try {
     args = rawArgs ? JSON.parse(rawArgs) : {};
   } catch {
-    return refuse("schema", "Pass valid JSON.", {});
+    return "guide" in ctx ? refuse("schema", "Pass valid JSON.", {})
+      : { content: toolError("The arguments were not valid JSON."), stage: null };
   }
   try {
     if ("guide" in ctx) {
@@ -74,7 +77,10 @@ export function assistTool(name: string, rawArgs: string, ctx: ReadToolCtx | Too
       case "get_letter": return getLetter(args, ctx);
       case "quote_article": return quoteArticle(args, ctx);
       case "residence_status": return residenceStatus(ctx);
-      default: return { content: toolError(`Unknown tool. Use one of: ${TOOL_NAMES.join(", ")}.`), stage: null };
+      default: {
+        const names = "guide" in ctx ? TOOL_NAMES : readNames;
+        return { content: toolError(`Unknown tool. Use one of: ${names.join(", ")}.`), stage: null };
+      }
     }
   } catch {
     return { content: toolError("That tool failed. Try again with different arguments."), stage: null };

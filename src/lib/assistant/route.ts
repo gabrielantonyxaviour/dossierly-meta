@@ -10,7 +10,7 @@ import { getEnv, type Env } from "../server/env";
 import { ApiError, jsonError } from "../server/http";
 import { rateLimit } from "../server/ratelimit";
 import { sameOrigin } from "../server/request";
-import { assistantEnabled, assistantMode } from "./flag";
+import { assistantEnabled, assistantMode, guideEnabled } from "./flag";
 import { ALLOWANCE, planOf, type AssistantPlan } from "./limits";
 import type { ThreadDto } from "./schema";
 import type { Thread } from "./store";
@@ -22,6 +22,7 @@ export interface AssistantCtx {
   personId: string;
   plan: AssistantPlan;
   sample: boolean;
+  guide: boolean;
 }
 
 const notFound = () => new ApiError(404, "Not found", "not_found");
@@ -34,6 +35,7 @@ export async function assistantGate(req: Request, opts: { write: boolean }): Pro
   if (!(await assistantEnabled(env, { accountId: state.accountId }))) throw notFound();
   const person = await requirePerson(req);
   return {
+    guide: await guideEnabled(env, state).catch(() => false),
     env, userId: person.userId, accountId: person.accountId, personId: person.personId,
     plan: planOf(person.plan.kind), sample: person.userId === SAMPLE_USER_ID,
   };

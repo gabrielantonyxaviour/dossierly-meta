@@ -4,6 +4,7 @@ import { useLocale } from "@/lib/i18n/client";
 import { useActivePerson } from "../people/usePeople";
 import { assistantApi, runTurn, type Final, type Message, type OriginPage, type TurnInput } from "./api";
 import { mila, type PageContext } from "./store";
+import { useGuideEnabled } from "./MilaProvider";
 import { visibleTargets } from "./guide/dom";
 import { walkthrough } from "./guide/walkthrough-store";
 
@@ -21,6 +22,7 @@ let settling: Promise<unknown> | null = null;
 export function useThread(threadId: string | null, origin: "page" | "sheet") {
   const locale = useLocale();
   const person = useActivePerson();
+  const guide = useGuideEnabled();
   const [messages, setMessages] = useState<Message[]>([]);
   const [shownId, setShownId] = useState<string | null>(null);
   const [originPage, setOriginPage] = useState<OriginPage | null>(null);
@@ -78,15 +80,15 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
     const clean = text.trim();
     if (!clean || pending) return;
     const mine = gen.current;
-    const walk = walkthrough.get();
+    const walk = guide && walkthrough.get();
     const ctl = new AbortController();
     abort.current = ctl;
     setFailure(null);
     setPending({ text: clean, stage: null });
     const run = runTurn({
       thread_id: missing ? undefined : threadId ?? undefined, text: clean, origin, mode: "chat", locale,
-      page_context: page ? { ...page, targets: visibleTargets() } : undefined,
-      ...(walk ? { walkthrough: { id: walk.id, step: walk.step } } : {}), ...extra,
+      page_context: page ? { ...page, targets: guide ? visibleTargets() : undefined } : undefined,
+      ...(walk ? { walkthrough: { id: walk.id, step: walk.step } } : {}), ...(guide ? extra : {}),
     }, { stage: (k, params) => { if (gen.current === mine) setPending({ text: clean, stage: { key: k, params } }); } },
     ctl.signal);
     const done = run.then(() => null, () => null);
@@ -122,7 +124,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       setFailure({ code, text: clean });
       window.dispatchEvent(new Event("dossierly:mila-threads"));
     }
-  }, [threadId, origin, locale, pending, missing]);
+  }, [threadId, origin, locale, pending, missing, guide]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
   const retry = useCallback((page: PageContext | null) => {

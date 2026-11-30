@@ -25,7 +25,7 @@ const send = (url: string, method: string, body?: unknown) => fetch(url, {
 
 export const assistantApi = {
   status: () => send("/api/assistant/status", "GET")
-    .then((r) => json<{ enabled: boolean; leftToday: number | null; sample: boolean }>(r)),
+    .then((r) => json<{ enabled: boolean; guide: boolean; leftToday: number | null; sample: boolean }>(r)),
   threads: (q?: { page?: string; q?: string }) => {
     const p = new URLSearchParams();
     if (q?.page) p.set("page", q.page);

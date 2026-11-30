@@ -7,7 +7,7 @@ import { GoSignIn } from "@/components/auth/GoSignIn";
 import { currentAccount } from "@/lib/server/account";
 import { ensurePreviewCase, previewFlow } from "@/lib/dev/preview";
 import { getT } from "@/lib/i18n/server";
-import { assistantEnabled } from "@/lib/assistant/flag";
+import { assistantEnabled, guideEnabled } from "@/lib/assistant/flag";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT("shell");
@@ -33,5 +33,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (!completed) redirect("/onboarding");
   const assistant = await assistantEnabled(env, account).catch(() => false);
-  return <AppShell assistant={assistant}>{children}</AppShell>;
+  const guide = assistant && await guideEnabled(env, account).catch(() => false);
+  return <AppShell assistant={assistant} guide={guide}>{children}</AppShell>;
 }

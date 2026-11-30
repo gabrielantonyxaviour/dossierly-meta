@@ -126,6 +126,7 @@
   ],
   "vars": {
     "ASSISTANT_MODE": "off",
+    "ASSISTANT_GUIDE": "off",
     "APP_ENV": "production",
     "APP_URL": "https://dossierly.cosmiclan.com",
     "DEMO_CALL_EMAILS": ""
@@ -257,6 +258,7 @@
       ],
       "vars": {
         "ASSISTANT_MODE": "on",
+        "ASSISTANT_GUIDE": "allow",
         "APP_ENV": "production",
         "APP_URL": "https://dossierly.larinova.com",
         "DEMO_CALL_EMAILS": "",
@@ -386,6 +388,7 @@
       ],
       "vars": {
         "ASSISTANT_MODE": "off",
+        "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-onboarding.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -509,6 +512,7 @@
       ],
       "vars": {
         "ASSISTANT_MODE": "off",
+        "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-app.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -632,6 +636,7 @@
       ],
       "vars": {
         "ASSISTANT_MODE": "off",
+        "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-voice.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",
@@ -755,6 +760,7 @@
       ],
       "vars": {
         "ASSISTANT_MODE": "off",
+        "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
         "APP_URL": "https://dossierly-look.cosmiclan.com",
         "DEMO_CALL_EMAILS": "",

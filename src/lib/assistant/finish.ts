@@ -41,6 +41,7 @@ export function finishReply(args: {
   const resolve = resolverFor(locale);
   const guide = args.guide;
   const actions = guide && !guide.menu ? guide.actions : [];
+  const motion = guide ? { ui_actions: actions } : {};
   const wrongLanguage = wrongReplyScript(raw, locale);
   const base = {
     locale,
@@ -60,7 +61,7 @@ export function finishReply(args: {
   const refusedMove = guide && ((guide.refusals.includes("not_in_case") && !actions.length) ||
     (guide.intent.kind === "where" && guide.refusals.length > 0 && !pointing));
   if (guide?.menu || (guarded.emptied && !preview) || refusedMove)
-    return { text, blocks: [], refs: [], suggestions, ui_actions: actions, trims: guarded.trims };
+    return { text, blocks: [], refs: [], suggestions, ...motion, trims: guarded.trims };
   const firstOpen = guarded.lines.includes(LINE_KEYS.typedDate)
     ? snapshot.deadlines.filter((d) => d.status === "open").sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
     : undefined;
@@ -72,7 +73,7 @@ export function finishReply(args: {
     args.deadlineId ?? firstOpen?.id,
   );
   return { ...extras, text: preview ? [text, resolve("line.preview_not_saved")].join("\n") : text,
-    suggestions: guide?.intent.kind === "step" ? [] : extras.suggestions, ui_actions: actions, trims: guarded.trims };
+    suggestions: guide?.intent.kind === "step" ? [] : extras.suggestions, ...motion, trims: guarded.trims };
 }
 
 /**

@@ -5,7 +5,7 @@ import { AgentAvatar, Markdown, Pill, Skeleton } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
 import { Blocks } from "./Blocks";
-import { parseBlocks } from "@/lib/assistant/schema";
+import { parseBlocks, withoutGuide } from "@/lib/assistant/schema";
 import type { Message } from "./api";
 import { MilaComposer } from "./MilaComposer";
 import { hrefForOrigin } from "./pages";
@@ -14,6 +14,7 @@ import { useThread, type Failure, type Pending } from "./useThread";
 import { useCurrentPage } from "./useAssistPage";
 import { usePageLabel, usePrompts } from "./usePrompts";
 import { useRouter } from "next/navigation";
+import { useGuideEnabled } from "./MilaProvider";
 import { GuideSlot } from "./guide/AssistLayer";
 import { startWalkthrough, useRunUiActions } from "./guide/ui-actions";
 
@@ -87,6 +88,7 @@ export function ChatSection({ origin, empty, booting = false }: {
 }) {
   const t = useT("assistant");
   const router = useRouter();
+  const guide = useGuideEnabled();
   const threadId = useMila((s) => s.threadId);
   const page = useCurrentPage();
   const eye = useMila((s) => s.eye);
@@ -121,6 +123,7 @@ export function ChatSection({ origin, empty, booting = false }: {
     setDraft("");
     void chat.send(text, context, a?.type === "route" ? { route_choice: { walkthrough: a.walkthrough, route: a.route } } : {});
   };
+  const messages = guide ? chat.messages : chat.messages.flatMap(withoutGuide);
   const asked = new Set(chat.messages.filter((m) => m.role === "user").map((m) => m.text));
   const opening = booting || chat.loading || chat.failure?.code === "load";
   const fresh = !opening && !chat.missing && chat.messages.length === 0 && !chat.pending;
@@ -144,7 +147,7 @@ export function ChatSection({ origin, empty, booting = false }: {
             </div>
           )}
           {fresh && empty}
-          {chat.messages.map((m) => m.role === "user"
+          {messages.map((m) => m.role === "user"
             ? <div key={m.id} className="as-user"><p>{m.text}</p></div>
             : <Bot key={m.id} m={m} onAsk={ask} fresh={chat.fresh.has(m.id)} />)}
           {chat.pending && <Working p={chat.pending} />}
@@ -152,7 +155,7 @@ export function ChatSection({ origin, empty, booting = false }: {
           <div ref={end} />
         </div>
       </div>
-      <GuideSlot />
+      {guide && <GuideSlot />}
       <MilaComposer
         value={draft} onChange={setDraft} onSubmit={() => ask(draft)} onStop={chat.stop} busy={!!chat.pending}
         chip={origin === "sheet" && eye && withPage ? page : null} onDropChip={() => setWithPage(false)}
