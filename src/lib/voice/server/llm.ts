@@ -16,6 +16,7 @@ export interface StreamArgs {
   system: string;
   messages: ChatMessage[];
   speak: string[];
+  wholeSentences?: boolean;
   maxTokens?: number;
   signal?: AbortSignal;
 }
@@ -44,7 +45,7 @@ export async function streamLines(env: EnvLike, a: StreamArgs, h: Partial<LineHa
   // Bilingual calls can speak different languages within a turn. Split early only if every route uses ElevenLabs.
   const languages = ["auto", ...Object.keys(voiceVars(voice)).filter(k => k.startsWith("VOICE_TTS_STREAM_CHAIN_"))
     .map(k => k.split("_").at(-1)!).filter(code => code.length === 2)];
-  const earlyClause = languages.every(lang => parseChain(voice, "tts_stream", lang, "CALL").names
+  const earlyClause = !a.wholeSentences && languages.every(lang => parseChain(voice, "tts_stream", lang, "CALL").names
     .every(name => name === "elevenlabs"));
   const lines = new LineStream(
     { onField: (k, v) => ((fields[k] = fields[k] ? `${fields[k]}\n${v}` : v), h.onField?.(k, v)), onSentence: h.onSentence },

@@ -56,13 +56,13 @@ export class VoiceSession {
     return this.ticket.m;
   }
 
-  emit(ev: ServerEvent): void {
+  emit(ev: ServerEvent): boolean {
     if (ev.t === "turn") {
       const i = this.turns.findIndex((x) => x.id === ev.turn.id);
       if (i >= 0) this.turns[i] = ev.turn;
       else this.turns.push(ev.turn);
     }
-    this.t.event(ev);
+    return this.t.event(ev) !== false;
   }
 
   async start(): Promise<void> {

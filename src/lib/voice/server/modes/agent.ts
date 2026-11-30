@@ -1,6 +1,9 @@
 /* Caseworker call: in-app "Talk to Dossierly", the welcome call after onboarding, and the outbound phone call. */
 import type { ChatMessage } from "../../../model/types";
 import type { CapturedItem } from "../../protocol";
+import { heldArticles } from "../../../assistant/tools/article";
+import { screenClaim, screenConfirmation } from "../call-screen";
+import { callVisual } from "../call-visual";
 import { CallThread } from "../call-thread";
 import { streamLines } from "../llm";
 import { agentSystem } from "../prompts";
@@ -46,7 +49,9 @@ export class AgentMode implements ModeHandler {
   private system(): string {
     const reason = this.kind === "phone" && this.s.ticket.r ? `\n\nREASON FOR THIS CALL\n${this.s.ticket.r}` : "";
     const now = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
-    return `${agentSystem(this.s.lang, this.kind)}\n\nLocal time now: ${now} (Warsaw).\n${this.s.caseText}${reason}`;
+    const cards = this.thread ? "\nHeld article ids: " + heldArticles().map(id => id.replace(" ", "").toLowerCase())
+      .join(", ") : "";
+    return `${agentSystem(this.s.lang, this.kind, !!this.thread)}\n\nLocal time now: ${now} (Warsaw).\n${this.s.caseText}${reason}${cards}`;
   }
 
   async open(signal: AbortSignal = new AbortController().signal): Promise<void> {
@@ -82,19 +87,33 @@ export class AgentMode implements ModeHandler {
   private async reply(id: string, input: string, signal: AbortSignal, cue: boolean): Promise<void> {
     const messages: ChatMessage[] = [...this.history.slice(-16), { role: "user", content: input }];
     let said = "";
-    const res = await streamLines(
-      this.s.env,
-      { userId: this.s.ticket.u, role: this.s.env.VOICE_AGENT_ROLE === "agent" ? "agent" : "interpret", effort: "minimal", system: this.system(), messages, speak: ["SAY"], signal, maxTokens: 1800 },
-      {
-        onSentence: (_k, sentence) => {
-          if (signal.aborted) return;
-          if (!said) this.s.sentenceReady(id);
-          said = said ? `${said} ${sentence}` : sentence;
-          this.s.speaker.say(id, sentence, { lang: this.s.lang, side: "user" });
-          this.s.emit({ t: "turn", turn: { id, who: "agent", text: said, lang: this.s.lang, partial: true } });
-        },
+    let shown = false;
+    const speak = (sentence: string) => {
+      if (!said) this.s.sentenceReady(id);
+      said = said ? `${said} ${sentence}` : sentence;
+      this.s.speaker.say(id, sentence, { lang: this.s.lang, side: "user" });
+      this.s.emit({ t: "turn", turn: { id, who: "agent", text: said, lang: this.s.lang, partial: true } });
+    };
+    const res = await streamLines(this.s.env, {
+      userId: this.s.ticket.u, role: this.s.env.VOICE_AGENT_ROLE === "agent" ? "agent" : "interpret",
+      effort: "minimal", system: this.system(), messages, speak: ["SAY"], signal, maxTokens: 1800,
+      wholeSentences: !!this.thread,
+    }, {
+      onSentence: (_k, sentence) => {
+        if (signal.aborted || (this.thread && screenClaim(sentence))) return;
+        speak(sentence);
       },
-    );
+      onField: (key, value) => {
+        if (signal.aborted || !this.thread || !this.s.snapshot || key !== "SHOW") return;
+        const visual = callVisual(value, this.s.snapshot, this.s.lang);
+        if (visual && this.s.emit({ t: "visual", ...visual })) {
+          this.thread.shown.push({ kind: visual.block.type, label: visual.label });
+          shown = true;
+        }
+      },
+    });
+    const confirmation = shown && screenConfirmation[this.s.lang];
+    if (confirmation && !signal.aborted) speak(confirmation);
     this.s.speaker.end(id);
     if (signal.aborted) {
       if (said) this.history.push({ role: "user", content: input }, { role: "assistant", content: `SAY: ${said} [cut off]` });
@@ -104,7 +123,7 @@ export class AgentMode implements ModeHandler {
     this.history.push({ role: "user", content: input });
     // Keep the action lines in history so the model knows they are done and does not repeat them.
     const acts = ["TASK", "DEADLINE", "REMIND"].flatMap((k) => (res.fields[k] ? res.fields[k].split("\n").map((l) => `${k}: ${l}`) : []));
-    this.history.push({ role: "assistant", content: [`SAY: ${res.fields.SAY ?? said}`, ...acts].join("\n") });
+    this.history.push({ role: "assistant", content: [`SAY: ${said}`, ...acts].join("\n") });
     void cue;
     await this.actions(id, res.fields);
     await this.remind(id, res.fields);

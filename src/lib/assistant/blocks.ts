@@ -6,7 +6,7 @@
 import { findArticleRefs, findDates } from "./guards/detect";
 import { SUGGEST_KEYS } from "./fixed-lines";
 import type { Ledger } from "./ledger";
-import { parseBlocks, refSchema, type Block, type Ref, type Suggestion } from "./schema";
+import { countdownBlock, caseItemsBlock, type CaseItemsBlock, parseBlocks, refSchema, type Block, type Ref, type Suggestion } from "./schema";
 import type { CaseSnapshot } from "../case/types";
 import { TURN } from "./limits";
 
@@ -14,6 +14,21 @@ export interface BuiltExtras {
   blocks: Block[];
   refs: Ref[];
   suggestions: Suggestion[];
+}
+
+export function deadlineCard(ledger: Ledger, snapshot: CaseSnapshot, id: string) {
+  const dl = snapshot.deadlines.find(d => d.id === id);
+  if (!dl) return;
+  const { rule, legalRefUrl } = dl.computation;
+  return countdownBlock.safeParse({
+    type: "countdown", deadlineId: dl.id, title: dl.title, dueDate: dl.dueDate,
+    daysLeft: ledger.daysLeft(dl.dueDate),
+    ...(rule && legalRefUrl ? { article: { label: rule, url: legalRefUrl } } : {}),
+  }).data;
+}
+
+export function itemsCard(items: CaseItemsBlock["items"]) {
+  return caseItemsBlock.safeParse({ type: "case_items", items: items.slice(0, 5) }).data;
 }
 
 export function buildExtras(
@@ -40,18 +55,10 @@ export function buildExtras(
     if (source?.kind === "deadline" && source.id) deadlineIds.add(source.id);
   }
   for (const id of [...deadlineIds].slice(0, 3)) {
-    const dl = snapshot.deadlines.find((x) => x.id === id);
-    if (!dl) continue;
-    shown.add(dl.id);
-    const { rule, legalRefUrl } = dl.computation;
-    blocks.push({
-      type: "countdown",
-      deadlineId: dl.id,
-      title: dl.title,
-      dueDate: dl.dueDate,
-      daysLeft: ledger.daysLeft(dl.dueDate),
-      ...(rule && legalRefUrl ? { article: { label: rule, url: legalRefUrl } } : {}),
-    });
+    const card = deadlineCard(ledger, snapshot, id);
+    if (!card) continue;
+    shown.add(card.deadlineId);
+    blocks.push(card);
   }
 
   const written = new Set(findArticleRefs(reply.text));
@@ -65,7 +72,7 @@ export function buildExtras(
   const items = ledger.touched
     .filter((t) => !(t.collection === "deadlines" && shown.has(t.id)) && !shownDocs.has(t.id))
     .slice(0, 5);
-  if (items.length) blocks.push({ type: "case_items", items });
+  if (items.length) blocks.push(itemsCard(items));
 
   const refs = [
     ...laws.map((b) =>

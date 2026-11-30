@@ -5,7 +5,7 @@ import type { TtsFormat } from "./tts";
 export interface Transport {
   readonly format: TtsFormat;
   readonly kind: "browser" | "twilio";
-  event(ev: ServerEvent): void;
+  event(ev: ServerEvent): boolean | void;
   audio(bytes: Uint8Array): void;
   /** Drop speech already queued on the far side (barge-in). */
   clear(): void;
@@ -21,11 +21,12 @@ export class BrowserTransport implements Transport {
 
   constructor(private ws: Sock) {}
 
-  event(ev: ServerEvent): void {
+  event(ev: ServerEvent): boolean {
     try {
       this.ws.send(JSON.stringify(ev));
+      return true;
     } catch {
-      /* socket gone */
+      return false;
     }
   }
 

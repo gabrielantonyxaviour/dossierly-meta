@@ -1,40 +1,12 @@
 import "./assistant-nolive";
 import { afterEach, expect, it, vi } from "vitest";
-import { chatClient } from "@/lib/assistant/chat-client";
-import { caseStub } from "@/lib/case/client";
-import type { ServerEvent } from "@/lib/voice/protocol";
-import { VoiceSession } from "@/lib/voice/server/session";
 import { Microphone } from "@/lib/voice/server/microphone";
-import { Speaker } from "@/lib/voice/server/speaker";
-import * as llm from "@/lib/voice/server/llm";
-import { world } from "./assistant-routes";
+import { voiceFixture } from "./mila-voice-fixtures";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function fixture() {
-  const w = await world();
-  const chat = chatClient(w.a, w.env);
-  const events: ServerEvent[] = [];
-  vi.spyOn(Microphone.prototype, "connect").mockResolvedValue(undefined);
-  vi.spyOn(Speaker.prototype, "say").mockImplementation(() => {});
-  const replies = vi.spyOn(llm, "streamLines").mockImplementation(async (_env, _args, hooks) => {
-    hooks.onSentence?.("SAY", "Hello.");
-    return { fields: { SAY: "Hello." }, model: "fixture", firstTokenMs: 0 };
-  });
-  const create = (threadId?: string) => new VoiceSession({
-    APP_ENV: "production", CASE_DO: { idFromName: name => name, get: id => caseStub(String(id), w.env) },
-  }, {
-    u: w.a, s: crypto.randomUUID(), l: "en", m: "agent", e: Date.now() + 120000,
-    mila: { guide: true, sample: false, threadId },
-  }, {
-    kind: "browser", format: "pcm_16000", event: e => events.push(e),
-    audio: () => {}, clear: () => {}, close: () => {},
-  }, () => {});
-  return { chat, create, events, replies };
-}
-
 it("creates the thread after ready and saves one recap across concurrent ends", async () => {
-  const { chat, create, events, replies } = await fixture();
+  const { chat, create, events, replies } = await voiceFixture();
   const gate = Promise.withResolvers<void>();
   vi.mocked(Microphone.prototype.connect).mockReturnValue(gate.promise);
   const session = create();
@@ -58,7 +30,7 @@ it("creates the thread after ready and saves one recap across concurrent ends", 
 });
 
 it("seeds the first reply with the most recent twelve messages and skips a greeting-only recap", async () => {
-  const { chat, create, replies } = await fixture();
+  const { chat, create, replies } = await voiceFixture();
   const thread = await chat.create({ origin: "page", originPage: null });
   for (let i = 0; i < 7; i++)
     await chat.appendTurn(thread.id, i, { text: `Letter question ${i}` }, { text: `Letter answer ${i}` });
