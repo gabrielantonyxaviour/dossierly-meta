@@ -26,14 +26,17 @@ function speech(fetchEvent?: object) {
 
 describe("Gemini dedicated speech models", () => {
   it("transcribes inline audio with locale and vocabulary hints", async () => {
-    const request = vi.fn<FetchLike>(async () => Response.json({ candidates: [{ content: {
-      parts: [{ audioTranscription: { text: "Dzień dobry", languageCode: "pl-PL" } }],
-    } }] }));
+    const request = vi.fn<FetchLike>(async () => Response.json({
+      candidates: [{ content: { parts: [{ audioTranscription: { text: "Dzień dobry", languageCode: "pl-PL" } }] } }],
+      usageMetadata: { promptTokenCount: 250, candidatesTokenCount: 25 },
+    }));
     const provider = geminiStt({ ...env, GEMINI_MODEL: "unused", GEMINI_STT_MODEL: "gemini-3.5-transcribe-001" });
     const answer = await provider.transcribe({
       bytes: Uint8Array.of(1), format: "wav", lang: "pl", keyterms: [" MOS ", "MOS"],
     }, request);
-    expect(answer).toEqual({ text: "Dzień dobry", language: "pl-PL", model: "gemini-3.5-transcribe-001" });
+    expect(answer).toEqual({
+      text: "Dzień dobry", language: "pl-PL", model: "gemini-3.5-transcribe-001", costUsd: 0.0008,
+    });
     const [url, init] = request.mock.calls[0];
     expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/" +
       "gemini-3.5-transcribe-001:generateContent");

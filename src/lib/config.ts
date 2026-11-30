@@ -133,6 +133,8 @@ export const OPENAI_TTS_TEXT_OUT_USD_PER_M = 2.40;
 export const OPENAI_TTS_AUDIO_OUT_USD_PER_M = 20;
 // Standard Gemini list prices and blended STT estimates, read 2026-11-30.
 // https://aistudio.google.com/docs/pricing
+export const GEMINI_STT_USD_PER_M = { input: 2, output: 12 } as const;
+export const GEMINI_STT_LIVE_USD_PER_M = { input: 3.5, output: 21 } as const;
 export const GEMINI_STT_USD_PER_MINUTE = 0.005;
 export const GEMINI_STT_LIVE_USD_PER_MINUTE = 0.009;
 export function geminiTtsPrices(date = new Date()) {

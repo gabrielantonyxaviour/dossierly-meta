@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { geminiTtsPrices } from "../../config";
+import { GEMINI_STT_USD_PER_M, geminiTtsPrices } from "../../config";
 import { ModelError } from "../../model/types";
 import type { EnvLike } from "../../model/roles";
 import { sseData } from "../../model/net";
@@ -11,16 +11,18 @@ import {
 import { GeminiLive } from "./gemini-live";
 import type { FetchLike, SttProvider, TtsProvider } from "./types";
 
+const usageMetadata = z.object({
+  promptTokenCount: z.number().int().nonnegative(), candidatesTokenCount: z.number().int().nonnegative().optional(),
+});
 const transcript = z.object({
+  usageMetadata: usageMetadata.optional(),
   candidates: z.array(z.object({ content: z.object({ parts: z.array(z.object({
     audioTranscription: z.object({ text: z.string(), languageCode: z.string().optional() }).optional(),
   })) }) })).min(1),
 });
 
 const speechEvent = z.object({
-  usageMetadata: z.object({
-    promptTokenCount: z.number().int().nonnegative(), candidatesTokenCount: z.number().int().nonnegative().optional(),
-  }).optional(),
+  usageMetadata: usageMetadata.optional(),
   error: z.object({ code: z.number() }).optional(),
   candidates: z.array(z.object({
     finishReason: z.string().optional(),
@@ -29,6 +31,19 @@ const speechEvent = z.object({
     })) }).optional(),
   })).optional(),
 });
+
+function tokenCost(usage: z.infer<typeof usageMetadata> | undefined, price: { input: number; output: number }) {
+  if (!usage || usage.candidatesTokenCount === undefined) return undefined;
+  return (usage.promptTokenCount * price.input + usage.candidatesTokenCount * price.output) / 1e6;
+}
+
+function readSpeechEvent(message: string) {
+  try {
+    return speechEvent.parse(JSON.parse(message));
+  } catch {
+    throw geminiFailure(502);
+  }
+}
 
 async function generate(
   env: EnvLike, f: FetchLike, model: string, stream: boolean, part: object, generationConfig: object,
@@ -67,7 +82,9 @@ export function geminiStt(env: EnvLike, f: FetchLike = fetch): SttProvider {
       const result = transcript.safeParse(await response.json().catch(() => null));
       const parts = result.data?.candidates[0].content.parts.flatMap(part => part.audioTranscription ?? []);
       if (!parts?.length) throw new ModelError("Invalid speech service response", "invalid_output", 502);
+      const costUsd = tokenCost(result.data?.usageMetadata, GEMINI_STT_USD_PER_M);
       return {
+        ...(costUsd !== undefined && { costUsd }),
         text: parts.map(p => p.text).join(" ").trim(), language: parts[0].languageCode ?? null, model: batchModel,
       };
     },
@@ -96,15 +113,11 @@ export function geminiTts(env: EnvLike, f: FetchLike = fetch, maxOutputTokens?: 
         let emitted = false;
         let completed = false;
         for await (const message of sseData(response)) {
-          const event = speechEvent.safeParse(JSON.parse(message));
-          if (!event.success) throw geminiFailure(502);
-          if (event.data.error) throw geminiFailure(event.data.error.code);
-          const usage = event.data.usageMetadata;
-          if (usage && usage.candidatesTokenCount !== undefined) {
-            const price = geminiTtsPrices();
-            input.onUsage?.((usage.promptTokenCount * price.input + usage.candidatesTokenCount * price.output) / 1e6);
-          }
-          const candidate = event.data.candidates?.[0];
+          const event = readSpeechEvent(message);
+          if (event.error) throw geminiFailure(event.error.code);
+          const costUsd = tokenCost(event.usageMetadata, geminiTtsPrices());
+          if (costUsd !== undefined) input.onUsage?.(costUsd);
+          const candidate = event.candidates?.[0];
           if (candidate?.finishReason && candidate.finishReason !== "STOP") throw geminiFailure(502);
           completed ||= candidate?.finishReason === "STOP";
           for (const { inlineData } of candidate?.content?.parts ?? []) {
