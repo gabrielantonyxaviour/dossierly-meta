@@ -1,4 +1,5 @@
 import "./assistant-nolive";
+import { statusRequest } from "./helpers/status-request";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as status } from "@/app/api/status/route";
 import { transcribeAudio } from "@/lib/server/asr";
@@ -28,7 +29,7 @@ describe("speech integration", () => {
     current.env = freshLocalEnv({
       VOICE_STT_PROVIDER: "openai", VOICE_TTS_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "fixture",
     });
-    const response = await status();
+    const response = await status(await statusRequest(current.env, "admin"));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body).toMatchObject({

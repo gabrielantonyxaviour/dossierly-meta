@@ -1,4 +1,5 @@
 import "./assistant-nolive";
+import { statusRequest } from "./helpers/status-request";
 import { readFileSync } from "node:fs";
 import { parseConfigFileTextToJson } from "typescript";
 import { afterEach, expect, it, vi } from "vitest";
@@ -31,7 +32,7 @@ it("reports an unknown key once without logging its value or failing the status 
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const env = Object.assign(freshLocalEnv(), { VOICE_TYPO: "private-value", VOICE_TTS_CHAIN: "sarvam" });
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
-  const response = await GET();
+  const response = await GET(await statusRequest(env, "admin"));
   expect(response.status).toBe(200);
   const { voice } = await response.json();
   expect(voice.config_invalid).toEqual(["VOICE_TYPO"]);
@@ -53,7 +54,7 @@ it("coalesces KV reads, refreshes at 60 seconds and rejects an override containi
   expect((await voiceConfig(env)).override_invalid).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
-  const { voice } = await (await GET()).json();
+  const { voice } = await (await GET(await statusRequest(env, "admin"))).json();
   expect(voice.override_invalid).toBe(true);
   expect(voice.capabilities.tts.chain).toEqual(["sarvam"]);
   expect(voice.config_invalid).toEqual([]);
@@ -64,7 +65,7 @@ it("exposes four resolved chains, scoped overrides, auth and the cooldown expiry
   const env = Object.assign(freshLocalEnv({ GEMINI_API_KEY: "fixture" }), { VOICE_STT_CHAIN_DICTATION_TA: "sarvam" });
   await recordFailure(env, "gemini", "stt", "en", "auth");
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
-  const { voice } = await (await GET()).json();
+  const { voice } = await (await GET(await statusRequest(env, "admin"))).json();
   expect(Object.keys(voice.capabilities)).toEqual(CAPS);
   expect(voice.capabilities.stt.overrides.DICTATION_TA).toEqual(["sarvam"]);
   expect(voice.capabilities.stt.providers).toEqual(expect.arrayContaining([
@@ -135,7 +136,7 @@ it("retains valid KV keys and falls back to env for the invalid key", async () =
   const env = freshLocalEnv({ VOICE_STT_CHAIN: "sarvam" });
   await env.CACHE.put("voice:config", JSON.stringify({ VOICE_STT_CHAIN: 42, VOICE_TTS_CHAIN: "gemini" }));
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
-  const { voice } = await (await GET()).json();
+  const { voice } = await (await GET(await statusRequest(env, "admin"))).json();
   expect(voice.config_invalid).toEqual(["VOICE_STT_CHAIN"]);
   expect(voice.capabilities.tts.chain).toEqual(["gemini"]);
   expect(voice.capabilities.stt.chain).toEqual(["sarvam"]);

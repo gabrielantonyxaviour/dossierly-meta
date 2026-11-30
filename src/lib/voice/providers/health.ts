@@ -1,8 +1,25 @@
-import { CAPS, parseChain, SPEECH_PROVIDERS, validateVars, voiceVars, type Feature } from "./chain";
+import {
+  CAPS, parseChain, resolveChain, SPEECH_PROVIDERS, validateVars, voiceVars, type Capability, type Feature,
+} from "./chain";
 import { hydrate, languageCooldowns } from "./cooldown";
 import { capabilityProviders } from "./index";
 import { voiceConfig } from "./override";
-import { providerStatus } from "./selection";
+import { VOICE_LANGS } from "../protocol";
+import { providerStatus, skipReason } from "./selection";
+
+export function voiceAvailability(env: object, textOnly: string[]) {
+  const { chains } = validateVars(voiceVars(env));
+  const languages = [...VOICE_LANGS, "pl", "ja", "zh"].filter(lang => !textOnly.includes(lang));
+  const available = (cap: Capability, feature: Feature) => {
+    const providers = capabilityProviders(env, cap);
+    return languages.some(lang => resolveChain(chains, cap, lang, feature)
+      .some(name => !skipReason(cap, providers[name], [lang])));
+  };
+  return {
+    asr: { online: available("stt", "DICTATION") || available("stt_stream", "CALL") },
+    tts: { online: available("tts", "READ") || available("tts_stream", "CALL") },
+  };
+}
 
 export async function voiceHealth(bindings: object) {
   const { env, invalidKeys, override_invalid } = await voiceConfig(bindings);

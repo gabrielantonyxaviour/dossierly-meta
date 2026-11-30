@@ -77,12 +77,17 @@ export function parseChain(env: object | undefined, cap: Capability, lang = "aut
     const affected = /^VOICE_(STT_STREAM|TTS_STREAM|STT|TTS)(?:_|$)/.exec(key)?.[1];
     return !affected || affected === cap.toUpperCase();
   });
+  return { names: resolveChain(chains, cap, lang, feature), warning };
+}
+
+export function resolveChain(chains: Record<string, SpeechProviderName[]>, cap: Capability,
+  lang: string, feature?: Feature) {
   const prefix = "VOICE_" + cap.toUpperCase() + "_CHAIN";
   const language = lang.split(/[-_]/)[0].toUpperCase();
   const keys = [feature && prefix + "_" + feature + "_" + language, feature && prefix + "_" + feature,
     prefix + "_" + language, prefix, "VOICE_" + cap.split("_")[0].toUpperCase() + "_PROVIDER"];
-  for (const key of keys) if (key && chains[key]) return { names: chains[key], warning };
-  return { names: [...SPEECH_PROVIDERS], warning };
+  for (const key of keys) if (key && chains[key]) return chains[key];
+  return [...SPEECH_PROVIDERS];
 }
 
 export function voiceIdentifier(env: object | undefined, key: string) {

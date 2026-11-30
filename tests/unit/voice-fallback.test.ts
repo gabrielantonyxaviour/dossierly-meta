@@ -1,4 +1,5 @@
 import "./assistant-nolive";
+import { statusRequest } from "./helpers/status-request";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ModelError } from "@/lib/model/types";
 import { freshLocalEnv } from "@/lib/server/local";
@@ -119,7 +120,7 @@ it("publishes ordered availability and safe configuration warnings through the s
     VOICE_STT_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "",
   });
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
-  const body = await (await status()).json();
+  const body = await (await status(await statusRequest(env, "admin"))).json();
   expect(body.voice).toMatchObject({
     tts: [{ name: "openai" }, { name: "gemini", ok: true }, { name: "elevenlabs" }, { name: "sarvam", ok: false }],
     config_invalid: ["VOICE_TTS_CHAIN"], stt: [{ name: "elevenlabs", ok: false }],
