@@ -31,7 +31,12 @@ export function renderTokens(text: string, ledger: Ledger, locale: Locale): Rend
         : `${who} have ${days} ${days === 1 ? "day" : "days"}`;
     },
   ) : text;
-  const out = prose.replace(TOKEN, (whole, kind: string, id: string) => {
+  // {{days}} renders as a complete relative phrase ("today", "in 3 days"); drop a "from today"/"from now" the model
+  // adds after it, which would read "today from today".
+  const tidy = locale === "en"
+    ? prose.replace(/(\{\{\s*days\s*:\s*d\d+\s*\}\})\s+from (?:today|now)\b/gi, "$1")
+    : prose;
+  const out = tidy.replace(TOKEN, (whole, kind: string, id: string) => {
     if (kind === "law") {
       const q = ledger.quoted.get(id.toLowerCase());
       if (!q) return whole;

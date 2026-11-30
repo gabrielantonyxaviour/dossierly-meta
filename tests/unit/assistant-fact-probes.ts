@@ -199,4 +199,11 @@ describe("checked law, money and internal markers", () => {
     const s = renderTokens("You have {{days:d1}} to reply.", ledger, "en").text;
     expect(check(s, ledger).text).toBe("You have 14 days to reply.");
   });
+
+  it("drops a 'from today' the model adds after a relative days token", () => {
+    const ledger = saved();
+    const s = renderTokens("It is due {{date:d1}} ({{days:d1}} from today).", ledger, "en").text;
+    expect(s).toBe("It is due 14 December 2026 (in 14 days).");
+    expect(renderTokens("Due {{days:d1}} from now.", ledger, "en").text).toBe("Due in 14 days.");
+  });
 });
