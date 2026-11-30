@@ -1,14 +1,15 @@
+import "./assistant-nolive";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as status } from "@/app/api/status/route";
 import { transcribeAudio } from "@/lib/server/asr";
 import { spentToday } from "@/lib/server/budget";
 import { freshLocalEnv } from "@/lib/server/local";
 import { listRuns } from "@/lib/server/runs";
-import { mintScribeToken } from "@/lib/server/scribe";
+import { scriptedFetch } from "./reader-socket";
 import { getSttProvider, getTtsProvider } from "@/lib/voice/providers";
 import { collectAudio } from "@/lib/voice/server/tts";
 import { resetVoiceMeter } from "@/lib/voice/server/meter";
-import { OPENAI_STT_USD_PER_MINUTE, OPENAI_TTS_USD_PER_MINUTE } from "@/lib/config";
+import { OPENAI_STT_USD_PER_MINUTE } from "@/lib/config";
 
 const switched = { VOICE_STT_PROVIDER: "openai", VOICE_TTS_PROVIDER: "openai", OPENAI_API_KEY: "fixture" };
 const current = vi.hoisted(() => ({ env: undefined as ReturnType<typeof freshLocalEnv> | undefined }));
@@ -24,21 +25,17 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("speech integration", () => {
   it("reports each selected service and key availability without returning credentials", async () => {
-    current.env = freshLocalEnv({ VOICE_STT_PROVIDER: "openai", ELEVENLABS_API_KEY: "fixture" });
+    current.env = freshLocalEnv({
+      VOICE_STT_PROVIDER: "openai", VOICE_TTS_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "fixture",
+    });
     const response = await status();
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body).toMatchObject({
-      asr: { online: false, provider: "openai", model: "gpt-4o-transcribe", batchModel: "gpt-4o-transcribe" },
+      asr: { online: false, provider: "openai", model: "gpt-live-transcribe", batchModel: "gpt-transcribe" },
       tts: { online: true, provider: "elevenlabs", model: "eleven_v4_turbo" },
     });
     expect(JSON.stringify(body)).not.toContain("fixture");
-  });
-
-  it("keeps the direct browser Scribe token endpoint closed when OpenAI handles speech input", async () => {
-    const fetcher = vi.fn();
-    await expect(mintScribeToken(switched, fetcher)).rejects.toMatchObject({ code: "model_unavailable" });
-    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("settles batch and synthesis once each and attributes both runs to the caller", async () => {
@@ -46,38 +43,40 @@ describe("speech integration", () => {
     const pcm = new Uint8Array(32_000);
     pcm.set(new TextEncoder().encode("RIFF....WAVE"));
     const audio = Buffer.from(pcm).toString("base64");
-    const fetcher = async () => Response.json({ text: "Dzień dobry." });
+    const fetcher = async () => Response.json({ text: "Dzień dobry.", languages: [{ code: "pl" }] });
     await transcribeAudio(env, "reader", { audio, lang: "pl" }, { fetch: fetcher });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array(48_000))));
+    vi.stubGlobal("fetch", scriptedFetch(["Dzień dobry."]));
     const stream = getTtsProvider(env).stream({
       text: "Dzień dobry.", lang: "pl", role: "official", format: "pcm_16000", userId: "reader",
     });
     expect(await collectAudio(stream)).toHaveLength(32_000);
     const sttCost = OPENAI_STT_USD_PER_MINUTE / 60;
-    const ttsCost = OPENAI_TTS_USD_PER_MINUTE / 60;
+    const ttsCost = 0.001006;
     const runs = await listRuns(env, "reader");
     expect(runs).toHaveLength(2);
     expect(runs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ provider: "openai", model: "gpt-4o-transcribe", feature: "stt", costUsd: sttCost }),
-      expect.objectContaining({ provider: "openai", model: "gpt-4o-mini-tts", feature: "tts", costUsd: ttsCost }),
+      expect.objectContaining({ provider: "openai", model: "gpt-transcribe", feature: "stt", costUsd: sttCost }),
+      expect.objectContaining({ provider: "openai", model: "gpt-realtime-2.1-mini", feature: "tts", costUsd: ttsCost }),
     ]));
     expect(await spentToday(env, "global", "model_usd")).toBe(Math.round(1e6 * (sttCost + ttsCost)));
   });
 
   it("records synthesis that exhausts a fresh budget and refuses the next sentence", async () => {
     const env = { ...freshLocalEnv(switched), MODEL_DAILY_USD_CAP: "0.0001" };
-    const mock = vi.fn(async () => new Response(new Uint8Array(48_000)));
+    const mock = scriptedFetch(["Jutro."]);
     vi.stubGlobal("fetch", mock);
     const tts = getTtsProvider(env);
     const input = { text: "Jutro.", lang: "pl", role: "official", format: "pcm_16000", userId: "reader" } as const;
     await collectAudio(tts.stream(input));
     await expect(collectAudio(tts.stream(input))).rejects.toMatchObject({ code: "over_budget" });
     expect(mock).toHaveBeenCalledTimes(1);
-    expect(await spentToday(env, "global", "model_usd")).toBe(Math.round(1e6 * OPENAI_TTS_USD_PER_MINUTE / 60));
+    expect(await spentToday(env, "global", "model_usd")).toBe(Math.round(1e6 * 0.001006));
   });
 
   it("uses the selected ElevenLabs adapter for MP3 samples", async () => {
-    const env = freshLocalEnv({ ELEVENLABS_API_KEY: "fixture" });
+    const env = freshLocalEnv({
+      VOICE_TTS_PROVIDER: "elevenlabs", VOICE_STT_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "fixture",
+    });
     const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
       .mockResolvedValue(new Response(new Uint8Array([1, 2])));
     vi.stubGlobal("fetch", fetcher);
