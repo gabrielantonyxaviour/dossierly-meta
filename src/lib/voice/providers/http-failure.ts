@@ -34,6 +34,9 @@ export function responseFailure(status: number, payload: unknown): Failure {
   const body = rejection.safeParse(payload).data;
   const detail = body?.error ?? body?.detail;
   const ids = [detail?.code, detail?.type, detail?.status].join(" ");
+  if (status === 400 && (detail?.details?.some(d => d.reason === "API_KEY_INVALID")
+    || detail?.code === "API_KEY_INVALID" || (detail?.status === "INVALID_ARGUMENT"
+      && /api key (?:not valid|is invalid)/i.test(detail.message ?? "")))) return "auth";
   if (status === 402 || quota.test(ids) || (status === 429 && detail?.details?.some(d =>
     /QuotaFailure|QUOTA_EXCEEDED/i.test([d["@type"], d.reason].join(" "))))) return "quota";
   const message = detail?.message ?? "";

@@ -99,6 +99,9 @@ it.each([
   [429, { error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, "rate_limit"],
   [402, { error: { code: "insufficient_quota_error" } }, "quota"],
   [401, { detail: { status: "quota_exceeded" } }, "quota"],
+  [400, { error: { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }, "auth"],
+  [400, { error: { status: "INVALID_ARGUMENT", message: "API key not valid." } }, "auth"],
+  [400, { error: { status: "INVALID_ARGUMENT" } }, "bad_input"],
   [403, {}, "auth"], [529, {}, "server"], [413, {}, "bad_input"],
   [400, { error: { param: "voice" } }, "unsupported"], [400, {}, "bad_input"],
 ] as const)("classifies HTTP %s with a sanitized result", async (status, body, failure) => {
