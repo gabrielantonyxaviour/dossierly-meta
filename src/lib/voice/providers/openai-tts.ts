@@ -73,9 +73,16 @@ class Reader implements TtsSession {
     try {
       input.signal?.throwIfAborted();
       if (this.closed) throw new TtsError("Voice session ended", 409);
+      let total = 0, tokensIn = 0, tokensOut = 0;
+      const tracked: SpeechInput = { ...input, onUsage(cost, tokens) {
+        total += cost;
+        tokensIn += tokens?.tokensIn ?? 0;
+        tokensOut += tokens?.tokensOut ?? 0;
+        input.onUsage?.(total, { tokensIn, tokensOut });
+      } };
       const hold = requiresVerbatim(input.text, input.lang);
       for (let attempt = 0; attempt < (hold ? 2 : 1); attempt++) {
-        if (yield* this.attempt(input, hold)) return;
+        if (yield* this.attempt(tracked, hold)) return;
       }
       if (hold) throw new TtsError("The spoken line could not be verified", 502, "tts_drift");
     } finally {
@@ -167,7 +174,7 @@ class Reader implements TtsSession {
           && (detail?.audio_tokens !== undefined || detail?.text_tokens !== undefined);
         await bookReaderAttempt(this.env, this.cfg.model, billed, input.userId, Date.now() - started,
           completed && !matched);
-        input.onUsage?.(readerCost(billed));
+        input.onUsage?.(readerCost(billed), { tokensIn: billed.input_tokens, tokensOut: billed.output_tokens });
         this.options.onAttempt?.({ matched, firstByteMs, costUsd: readerCost(billed), usageKnown });
       }
     }

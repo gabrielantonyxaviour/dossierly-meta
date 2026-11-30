@@ -119,8 +119,8 @@ export const PRICES: Record<string, { in: number; cached: number; out: number }>
 };
 /** Per-unit prices for the non-token products. */
 export const SAM_USD_PER_IMAGE = 2.5 / 1000;
-/** Scribe list price per hour of audio (ElevenLabs API pricing; UNVERIFIED for v3, used only for the model-spend cap). */
-export const ASR_USD_PER_HOUR = 0.4;
+/** Scribe live list price per hour of audio, CAPABILITIES.md (2026-11-30). */
+export const ASR_USD_PER_HOUR = 0.22;
 // OpenAI list prices, read 2026-11-30:
 // https://developers.openai.com/api/docs/models/gpt-live-transcribe
 // https://developers.openai.com/api/docs/models/gpt-transcribe

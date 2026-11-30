@@ -2,6 +2,7 @@ import type { Env } from "../../server/env";
 import { splitCaseKey } from "../../people/identity";
 import { randomId } from "../../server/util";
 import type { Capability, Feature, SpeechProviderName } from "./chain";
+import { coolingFor, recordFailure } from "./cooldown";
 import type { Failure } from "./http-failure";
 
 type Result = {
@@ -13,12 +14,19 @@ type Result = {
 export function attemptLog(env: object | undefined, capability: Capability, feature: Feature,
   lang: string, userId?: string) {
   const request_id = crypto.randomUUID();
-  let attempt_no = 0;
+  const attempts: Array<{ provider: SpeechProviderName } & Result> = [];
   let previous: SpeechProviderName | undefined;
-  return async (provider: SpeechProviderName, model: string, result: Result) => {
+  const write = async (provider: SpeechProviderName, model: string, result: Result) => {
+    if (result.skip_reason?.startsWith("no_language:")) {
+      const missing = result.skip_reason.slice("no_language:".length);
+      if (!coolingFor(provider, capability, [missing])) {
+        await recordFailure(env, provider, capability, missing, "unsupported");
+      }
+    }
+    attempts.push({ provider, ...result });
     const detail = {
       ts: Date.now(), product: "dossierly", feature, capability, lang, provider, model,
-      attempt_no: ++attempt_no, fell_back_from: previous, latency_ms: 0, est_cost_usd: 0, ...result, request_id,
+      attempt_no: attempts.length, fell_back_from: previous, latency_ms: 0, est_cost_usd: 0, ...result, request_id,
     };
     if (result.outcome === "failed") previous = provider;
     const db = (env as Partial<Env> | undefined)?.DB;
@@ -35,4 +43,5 @@ export function attemptLog(env: object | undefined, capability: Capability, feat
       console.warn("voice_attempt", detail);
     }
   };
+  return Object.assign(write, { attempts });
 }

@@ -25,15 +25,18 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
     }
     const clock = deadline(timeout, clip.signal);
     const start = Date.now();
+    let estimate = 0;
     try {
       const out = await clock.race(p.transcribe({ ...clip, lang: lang === "auto" ? undefined : lang,
         signal: clock.signal }, f));
+      estimate = out.costUsd ?? clipCost(p.name, seconds, false, env);
       if (!out.text.trim() && seconds >= 1) {
         throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
       }
-      const costUsd = out.costUsd ?? clipCost(p.name, seconds, false, env);
+      const costUsd = estimate;
       success(p.name, "stt");
       await log(p.name, out.model, { outcome: "ok", latency_ms: Date.now() - start,
+        tokens_in: out.tokens?.tokensIn, tokens_out: out.tokens?.tokensOut,
         audio_sec: seconds, est_cost_usd: costUsd });
       await recordServed(env, "stt", { name: p.name, model: out.model }, clip.userId,
         Date.now() - start, costUsd, clip.bytes.length);
@@ -41,16 +44,17 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
     } catch (error) {
       const failure = failureOf(error, clip.signal);
       await log(p.name, p.batchModel, { outcome: "failed", failure_class: failure,
-        latency_ms: Date.now() - start, http_status: httpStatus(error), audio_sec: seconds });
+        latency_ms: Date.now() - start, http_status: httpStatus(error), audio_sec: seconds, est_cost_usd: estimate });
       if (terminal(error, failure)) throw error;
       await noteFailure(env, p.name, "stt", lang, failure, error);
-      if (failure === "empty" && empty) throw error;
+      if (empty) throw error;
       empty ||= failure === "empty";
       lastError = error;
     } finally {
       clock.close();
     }
   }
-  if (lastError instanceof ModelError) throw lastError;
-  throw new ModelError("Speech recognition is offline right now", "provider_unavailable", 503);
+  const error = lastError instanceof ModelError ? lastError
+    : new ModelError("Speech recognition is offline right now", "provider_unavailable", 503);
+  throw Object.assign(error, { attempts: log.attempts });
 }

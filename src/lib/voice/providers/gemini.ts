@@ -1,4 +1,4 @@
-import { upstreamError } from "./http-failure";
+import { rejectionFields, responseFailure, upstreamError } from "./http-failure";
 import { logicalVoice } from "./chain";
 import { z } from "zod";
 import { GEMINI_STT_USD_PER_M, geminiTtsPrices } from "../../config";
@@ -25,7 +25,7 @@ const transcript = z.object({
 
 const speechEvent = z.object({
   usageMetadata: usageMetadata.optional(),
-  error: z.object({ code: z.number() }).optional(),
+  error: rejectionFields.extend({ code: z.number() }).optional(),
   candidates: z.array(z.object({
     finishReason: z.string().optional(),
     content: z.object({ parts: z.array(z.object({
@@ -85,7 +85,8 @@ export function geminiStt(env: EnvLike, f: FetchLike = fetch): SttProvider {
       if (!parts?.length) throw new ModelError("Invalid speech service response", "invalid_output", 502);
       const costUsd = tokenCost(result.data?.usageMetadata, GEMINI_STT_USD_PER_M);
       return {
-        ...(costUsd !== undefined && { costUsd }),
+        ...(costUsd !== undefined && { costUsd, tokens: { tokensIn: result.data?.usageMetadata?.promptTokenCount,
+          tokensOut: result.data?.usageMetadata?.candidatesTokenCount } }),
         text: parts.map(p => p.text).join(" ").trim(), language: parts[0].languageCode ?? null, model: batchModel,
       };
     },
@@ -116,9 +117,13 @@ export function geminiTts(env: EnvLike, f: FetchLike = fetch, maxOutputTokens?: 
         let completed = false;
         for await (const message of sseData(response)) {
           const event = readSpeechEvent(message);
-          if (event.error) throw geminiFailure(event.error.code);
+          if (event.error) {
+            throw Object.assign(geminiFailure(event.error.code), { failure: responseFailure(event.error.code, event) });
+          }
           const costUsd = tokenCost(event.usageMetadata, geminiTtsPrices());
-          if (costUsd !== undefined) input.onUsage?.(costUsd);
+          if (costUsd !== undefined) input.onUsage?.(costUsd, {
+            tokensIn: event.usageMetadata?.promptTokenCount, tokensOut: event.usageMetadata?.candidatesTokenCount,
+          });
           const candidate = event.candidates?.[0];
           if (candidate?.finishReason && candidate.finishReason !== "STOP") throw geminiFailure(502);
           completed ||= candidate?.finishReason === "STOP";
@@ -126,9 +131,9 @@ export function geminiTts(env: EnvLike, f: FetchLike = fetch, maxOutputTokens?: 
             if (!inlineData?.data) continue;
             if (!/^audio\/(?:l16|pcm)(?:;|$)/i.test(inlineData.mimeType)) throw geminiFailure(502);
             const bytes = Uint8Array.from(atob(inlineData.data), char => char.charCodeAt(0));
+            if (!emitted && bytes.length) input.onFirstAudio?.();
             const chunk = pcm.push(bytes);
             if (chunk.length) {
-              if (!emitted) input.onFirstAudio?.();
               emitted = true;
               yield chunk;
             }
