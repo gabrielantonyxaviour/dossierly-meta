@@ -238,7 +238,10 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
     try {
       const res = await fetch(`/api/voice/clip?i=${i}&v=${TEST_LINES_VERSION}`);
       if (!res.ok) throw new Error("Could not load the test line");
-      const pcm = await res.arrayBuffer();
+      // The clip endpoint wraps its 16 kHz mono PCM in a canonical 44-byte WAV header.
+      const wav = await res.arrayBuffer();
+      if (wav.byteLength < 44 || new DataView(wav).getUint32(0) !== 0x52494646) throw new Error("Invalid test audio");
+      const pcm = wav.slice(44);
       // Official lines are attributed to the official; the user's line goes through as microphone speech.
       if (who === "official") send(JSON.stringify({ t: "source", source: "clip" }));
       const tail = new ArrayBuffer(16000 * 2); // 1 s of silence closes the turn
