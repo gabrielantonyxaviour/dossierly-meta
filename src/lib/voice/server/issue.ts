@@ -38,7 +38,7 @@ export async function issueBrowserTicket(
 ) {
   let mila;
   if (mode === "agent" && await assistantEnabled(env, opts)) {
-    const context = callContextSchema.parse({ threadId: opts.threadId, page: opts.page });
+    const context = callContextSchema.parse({ threadId: opts.threadId ?? undefined, page: opts.page ?? undefined });
     const sample = userId === SAMPLE_USER_ID;
     if (context.threadId) {
       if (sample) throw notInCase();

@@ -4,6 +4,8 @@ import type { CapturedItem } from "../../protocol";
 import { heldArticles } from "../../../assistant/tools/article";
 import { screenClaim, screenConfirmation } from "../call-screen";
 import { callVisual } from "../call-visual";
+import type { PageContext } from "../../../assistant/schema";
+import { CallPage } from "../call-page";
 import { CallThread } from "../call-thread";
 import { streamLines } from "../llm";
 import { agentSystem } from "../prompts";
@@ -33,13 +35,22 @@ export class AgentMode implements ModeHandler {
   private ending = false;
 
   private thread?: CallThread;
+  private page?: CallPage;
 
   constructor(private s: VoiceSession) {
-    if (s.mode === "agent" && s.ticket.mila) this.thread = new CallThread(s);
+    const context = s.ticket.mila;
+    if (s.mode === "agent" && context) {
+      this.thread = new CallThread(s);
+      if (s.snapshot) this.page = new CallPage(s.snapshot, context.guide, s.lang, context.page);
+    }
   }
 
   async ready() {
-    if (this.thread) this.history = await this.thread.open();
+    if (this.thread) this.history.unshift(...await this.thread.open());
+  }
+
+  onPage(context: PageContext) {
+    if (this.page) this.history.push({ role: "system", content: this.page.update(context) });
   }
 
   private get kind(): "agent" | "welcome" | "phone" {
@@ -51,7 +62,8 @@ export class AgentMode implements ModeHandler {
     const now = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
     const cards = this.thread ? "\nHeld article ids: " + heldArticles().map(id => id.replace(" ", "").toLowerCase())
       .join(", ") : "";
-    return `${agentSystem(this.s.lang, this.kind, !!this.thread)}\n\nLocal time now: ${now} (Warsaw).\n${this.s.caseText}${reason}${cards}`;
+    return [agentSystem(this.s.lang, this.kind, !!this.thread), `Local time now: ${now} (Warsaw).`,
+      this.s.caseText, reason, cards, this.page?.prompt()].filter(Boolean).join("\n");
   }
 
   async open(signal: AbortSignal = new AbortController().signal): Promise<void> {
@@ -88,6 +100,7 @@ export class AgentMode implements ModeHandler {
     const messages: ChatMessage[] = [...this.history.slice(-16), { role: "user", content: input }];
     let said = "";
     let shown = false;
+    const guide = this.page?.forReply(input);
     const speak = (sentence: string) => {
       if (!said) this.s.sentenceReady(id);
       said = said ? `${said} ${sentence}` : sentence;
@@ -104,7 +117,13 @@ export class AgentMode implements ModeHandler {
         speak(sentence);
       },
       onField: (key, value) => {
-        if (signal.aborted || !this.thread || !this.s.snapshot || key !== "SHOW") return;
+        if (signal.aborted || !this.thread || !this.s.snapshot) return;
+        if (key === "GUIDE" || key === "POINT") {
+          for (const action of guide?.(key, value) ?? []) {
+            if (!this.s.emit({ t: "ui_action", action })) break;
+          }
+        }
+        if (key !== "SHOW") return;
         const visual = callVisual(value, this.s.snapshot, this.s.lang);
         if (visual && this.s.emit({ t: "visual", ...visual })) {
           this.thread.shown.push({ kind: visual.block.type, label: visual.label });

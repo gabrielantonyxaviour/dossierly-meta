@@ -1,3 +1,4 @@
+import type { PageContext } from "../../../assistant/schema";
 import type { VoiceSession, Utterance } from "../session";
 import { AgentMode } from "./agent";
 import { CounterMode } from "./counter";
@@ -11,6 +12,7 @@ export interface ModeHandler {
   readonly speculate?: boolean;
   /** Join a speaker's utterances split by a short pause, while the first is not yet spoken. */
   readonly merge?: boolean;
+  onPage?(context: PageContext): void;
   ready?(): Promise<void>;
   open(signal?: AbortSignal): Promise<void>;
   utterance(u: Utterance, signal: AbortSignal): Promise<void>;

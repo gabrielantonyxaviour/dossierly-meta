@@ -253,7 +253,8 @@ export class VoiceSession {
   onClientText(raw: string): void {
     const ev = parseClientEvent(raw);
     if (!ev || this.closed || this.ending) return;
-    if (ev.t === "source") this.source = ev.source;
+    if (ev.t === "page") this.handler?.onPage?.(ev.context);
+    else if (ev.t === "source") this.source = ev.source;
     else if (ev.t === "interrupt") this.interrupt();
     else if (ev.t === "played") this.speaker.played();
     else if (ev.t === "finish") void this.finish("user_ended");
