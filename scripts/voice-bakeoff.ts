@@ -131,12 +131,23 @@ async function main() {
     await mkdir(resolve(out, lang));
     for (const [i, text] of samples[lang].entries()) {
       for (const p of providers) {
-        const clip = await synthesise(text, lang, p);
+        // A provider that refuses (an unpaid account, a missing voice) is recorded and skipped; the other still runs.
+        let clip: Awaited<ReturnType<typeof synthesise>>;
+        try { clip = await synthesise(text, lang, p); } catch (e) {
+          await appendFile(csv, csvRow([lang, i + 1, text, "", p, "", "", "", "", "", "", "", "",
+            `TTS FAILED: ${e instanceof Error ? e.message : "error"}`, ""]));
+          continue;
+        }
         const filename = `${lang}/${p}-${i + 1}.mp3`;
         await writeFile(resolve(out, filename), clip.bytes);
         estimatedSpent += clip.usd;
         for (const recognizer of providers) {
-          const stt = await transcribe(clip.bytes, clip.seconds, lang, recognizer);
+          let stt: Awaited<ReturnType<typeof transcribe>>;
+          try { stt = await transcribe(clip.bytes, clip.seconds, lang, recognizer); } catch (e) {
+            await appendFile(csv, csvRow([lang, i + 1, text, filename, p, clip.model, clip.ttfbMs, "", "", recognizer, "",
+              "", "", `STT FAILED: ${e instanceof Error ? e.message : "error"}`, ""]));
+            continue;
+          }
           estimatedSpent += stt.usd;
           await appendFile(csv, csvRow([
             lang, i + 1, text, filename, p, clip.model, clip.ttfbMs, clip.usd.toFixed(6), clip.seconds.toFixed(3),
