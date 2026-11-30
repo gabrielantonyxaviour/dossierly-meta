@@ -10,10 +10,9 @@ import { sourceLetter, type LetterDelivery } from "./source-letter";
 import type { CaseStore } from "./store";
 import { warsawToday } from "./warsaw";
 
-/** Called inside the case transaction, including lookup, so concurrent corrections update one deadline. */
-export function recordDelivery(store: CaseStore, { documentId, delivery }: LetterDelivery) {
-  const row = store.get("documents", documentId);
-  const doc = sourceLetter({ documents: row ? [row] : [] }, documentId);
+export function resolveDelivery(
+  doc: ReturnType<typeof sourceLetter>, delivery: LetterDelivery["delivery"], today: string,
+) {
   const fields = doc.extractedFields;
   const family = authorityForLetter(fields.authorityFamily, fields.office || fields.sender, fields.legalBasis);
   if (family !== "tax" && "channel" in delivery && delivery.channel === "e_urzad_skarbowy") {
@@ -27,7 +26,7 @@ export function recordDelivery(store: CaseStore, { documentId, delivery }: Lette
   let computed;
   try {
     computed = rule && computeAuthorityDeadline(family, {
-      ...rule, start, letterDate, legalBasis: fields.legalBasis, today: warsawToday(),
+      ...rule, start, letterDate, legalBasis: fields.legalBasis, today,
     });
   } catch (e) {
     if (!(e instanceof DeadlineInputError)) throw e;
@@ -35,6 +34,16 @@ export function recordDelivery(store: CaseStore, { documentId, delivery }: Lette
   }
   if (!computed || !rule) throw new ApiError(400, "The letter has no usable deadline rule.", "no_deadline_rule");
 
+  return { family, rule, computed };
+}
+
+/** Called inside the case transaction, including lookup, so concurrent corrections update one deadline. */
+export function recordDelivery(store: CaseStore, { documentId, delivery }: LetterDelivery) {
+  const row = store.get("documents", documentId);
+  const doc = sourceLetter({ documents: row ? [row] : [] }, documentId);
+  const { family, rule, computed } = resolveDelivery(doc, delivery, warsawToday());
+  const fields = doc.extractedFields;
+  const received = receipt(delivery);
   const existing = store.list("deadlines").find((d) => d.triggeredBy === documentId);
   const id = existing?.id ?? (doc.source === "scan" && /^doc_lk_[A-Za-z0-9]{8,40}$/.test(documentId)
     ? documentId.replace(/^doc_/, "ddl_") : `ddl_${crypto.randomUUID()}`);
@@ -49,7 +58,8 @@ export function recordDelivery(store: CaseStore, { documentId, delivery }: Lette
 
   const evidence = { ...rule, delivery: received };
   store.patch("documents", documentId, doc.taxEvidence || family === "tax"
-    ? { taxEvidence: { asks: [], requestedDocumentIds: [], ...doc.taxEvidence, deadline: evidence } } : { deadlineEvidence: evidence });
+    ? { taxEvidence: { asks: [], requestedDocumentIds: [], ...doc.taxEvidence, deadline: evidence } }
+    : { deadlineEvidence: evidence });
   for (const task of store.list("tasks")) {
     if (task.letterId === documentId && task.origin === "email" && task.status === "open"
       && isDeliveryConfirmation(task.title)) {

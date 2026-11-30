@@ -13,7 +13,11 @@ export type PageId = (typeof PAGE_IDS)[number];
 export const ENTITY_KINDS = ["document", "deadline", "task", "appointment", "event", "stage"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
+export const CASE_TABS = ["timeline", "dates", "documents", "tasks"] as const;
+export const NAV_PAGES = PAGE_IDS.filter(id => id !== "other");
+
 export interface PageDef {
+  tabs?: readonly string[];
   id: PageId;
   /** Route patterns under /app; `:x` matches one segment. Query and hash are ignored. */
   routes: readonly string[];
@@ -30,7 +34,7 @@ const def = (id: PageId, routes: readonly string[], entity?: EntityKind): PageDe
 
 export const PAGES: Record<PageId, PageDef> = {
   home: def("home", ["/app"]),
-  case: def("case", ["/app/case", "/app/case/review"]),
+  case: { ...def("case", ["/app/case", "/app/case/review"]), tabs: CASE_TABS },
   letter: def("letter", ["/app/case/documents/:id"], "document"),
   deadline: def("deadline", ["/app/case/deadlines/:id"], "deadline"),
   residence: def("residence", ["/app/residence/:stage"], "stage"),
@@ -49,7 +53,8 @@ export const isPageId = (v: unknown): v is PageId =>
 
 const matches = (route: string, parts: string[]): boolean => {
   const want = route.split("/").filter(Boolean);
-  return want.length === parts.length && want.every((seg, i) => seg.startsWith(":") || seg === parts[i]);
+  return want.length === parts.length && want.every((seg, i) =>
+    seg.startsWith(":") ? /^[A-Za-z0-9_-]{1,64}$/.test(parts[i]!) : seg === parts[i]);
 };
 
 /** The page id for a browser path such as "/app/case/documents/doc_1?tab=x". Anything unlisted is "other". */
@@ -60,4 +65,17 @@ export function pageForPath(path: string): PageId {
     if (PAGES[id].routes.some((route) => matches(route, parts))) return id;
   }
   return "other";
+}
+
+export const NAV_ROUTE = /^\/app(\/[A-Za-z0-9_-]+)*(\?tab=(timeline|dates|documents|tasks))?$/;
+
+export function routeFor(page: PageId, { tab, id }: { tab?: string; id?: string } = {}): string | null {
+  const def = PAGES[page];
+  let route = def.routes[0];
+  if (!route || (tab !== undefined && !def.tabs?.includes(tab))) return null;
+  if (def.entity) {
+    if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+    route = route.replace(/:[a-z]+/, id);
+  }
+  return tab ? `${route}?tab=${tab}` : route;
 }

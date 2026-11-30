@@ -8,14 +8,17 @@ import type { CaseSnapshot } from "../case/types";
 import { buildExtras } from "./blocks";
 import { LINE_KEYS, resolverFor } from "./fixed-lines";
 import { runGuards, type GuardCtx } from "./guards";
+import type { GuideState } from "./guide/gate";
+import { applyG9 } from "./guards/g9-guide";
 import { wrongReplyScript } from "./guards/reply-script";
 import type { Ledger } from "./ledger";
 import { protectedTerms } from "./masking";
 import { renderTokens } from "./render";
-import type { Block, Ref, Suggestion } from "./schema";
+import type { Block, Ref, Suggestion, UiAction } from "./schema";
 
 export interface Finished {
   text: string;
+  ui_actions?: UiAction[];
   blocks: Block[];
   refs: Ref[];
   suggestions: Suggestion[];
@@ -31,13 +34,15 @@ export function finishReply(args: {
   locale: Locale;
   toolsUsed: Set<string>;
   deadlineId?: string;
+  guide?: GuideState;
 }): Finished {
   const { raw, masker, ledger, snapshot, locale, toolsUsed } = args;
   const rendered = renderTokens(masker.restore(raw.normalize("NFC")), ledger, locale);
   const resolve = resolverFor(locale);
-  if (wrongReplyScript(raw, locale)) {
-    return { text: resolve(LINE_KEYS.nothingLeft), blocks: [], refs: [], suggestions: [], trims: [] };
-  }
+  const guide = args.guide;
+  const actions = guide && !guide.menu ? guide.actions : [];
+  const motion = guide ? { ui_actions: actions } : {};
+  const wrongLanguage = wrongReplyScript(raw, locale);
   const base = {
     locale,
     ledger,
@@ -46,9 +51,17 @@ export function finishReply(args: {
     decisionOutcome: snapshot.profile.decision?.outcome,
   };
   const provisional = buildExtras(ledger, snapshot, rendered, toolsUsed);
-  const ctx: GuardCtx = { ...base, blockCount: provisional.blocks.length };
-  const guarded = runGuards(rendered.text, ctx);
-  if (guarded.emptied) return { text: guarded.text, blocks: [], refs: [], suggestions: [], trims: guarded.trims };
+  const pointing = actions.some(a => a.type === "point");
+  const ctx: GuardCtx = { ...base, blockCount: provisional.blocks.length, pointing };
+  const guarded = runGuards(wrongLanguage ? "" : rendered.text, ctx);
+  const stepEmpty = guide?.intent.kind === "step" && guarded.emptied && guarded.lines.includes(LINE_KEYS.nothingLeft);
+  const text = guide ? applyG9(stepEmpty ? "" : guarded.text, guide, resolve) : guarded.text;
+  const preview = ledger.previews.at(-1);
+  const suggestions = guide?.menu ?? [];
+  const refusedMove = guide && ((guide.refusals.includes("not_in_case") && !actions.length) ||
+    (guide.intent.kind === "where" && guide.refusals.length > 0 && !pointing));
+  if (guide?.menu || (guarded.emptied && !preview) || refusedMove)
+    return { text, blocks: [], refs: [], suggestions, ...motion, trims: guarded.trims };
   const firstOpen = guarded.lines.includes(LINE_KEYS.typedDate)
     ? snapshot.deadlines.filter((d) => d.status === "open").sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
     : undefined;
@@ -59,7 +72,8 @@ export function finishReply(args: {
     toolsUsed,
     args.deadlineId ?? firstOpen?.id,
   );
-  return { text: guarded.text, ...extras, trims: guarded.trims };
+  return { ...extras, text: preview ? [text, resolve("line.preview_not_saved")].join("\n") : text,
+    suggestions: guide?.intent.kind === "step" ? [] : extras.suggestions, ...motion, trims: guarded.trims };
 }
 
 /**

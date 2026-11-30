@@ -1,6 +1,6 @@
 import { assistantError, assistantGate, withinBurst, type AssistantCtx } from "@/lib/assistant/route";
 import { TURN } from "@/lib/assistant/limits";
-import { turnInputSchema, type TurnInput } from "@/lib/assistant/schema";
+import { basicTurnInputSchema, turnInputSchema, type TurnInput } from "@/lib/assistant/schema";
 import { runTurn, toTurnError, TurnError } from "@/lib/assistant/turn";
 import { boundedJson } from "@/lib/server/request";
 
@@ -14,7 +14,8 @@ async function prepare(req: Request, ctx: AssistantCtx): Promise<{ input: TurnIn
   try {
     if (!(await withinBurst(ctx, "turn")))
       return { early: new TurnError("Too many questions at once. Try again in a moment.", "rate_limited", 429) };
-    return { input: await boundedJson(req, turnInputSchema, TURN.maxBodyBytes) };
+    const schema = ctx.guide ? turnInputSchema : basicTurnInputSchema;
+    return { input: await boundedJson(req, schema, TURN.maxBodyBytes) };
   } catch {
     // Too large, not JSON, or not the shape of a turn: one plain code for all of them.
     return { early: new TurnError("Invalid request", "invalid", 400) };
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
     try {
       if ("early" in prepared) throw prepared.early;
       const final = await runTurn(
-        { env: ctx.env, userId: ctx.userId, accountId: ctx.accountId, plan: ctx.plan, sample: ctx.sample, signal },
+        { ...ctx, signal },
         prepared.input,
         (stage) => send("stage", stage),
       );

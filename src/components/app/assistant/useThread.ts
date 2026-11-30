@@ -2,11 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/lib/i18n/client";
 import { useActivePerson } from "../people/usePeople";
-import { assistantApi, runTurn, type Final, type Message, type OriginPage } from "./api";
+import { assistantApi, runTurn, type Final, type Message, type OriginPage, type TurnInput } from "./api";
 import { mila, type PageContext } from "./store";
+import { useGuideEnabled } from "./MilaProvider";
+import { visibleTargets } from "./guide/dom";
+import { walkthrough } from "./guide/walkthrough-store";
 
 export type Pending = { text: string; stage: { key: string; params?: Record<string, string> } | null };
 export type Failure = { code: string; text: string };
+export type TurnExtra = Pick<TurnInput, "route_choice" | "walkthrough">;
 
 /* A turn that outlived the section that sent it (the sheet closed mid-answer): the next open reads the chat after it saves. */
 let settling: Promise<unknown> | null = null;
@@ -18,6 +22,7 @@ let settling: Promise<unknown> | null = null;
 export function useThread(threadId: string | null, origin: "page" | "sheet") {
   const locale = useLocale();
   const person = useActivePerson();
+  const guide = useGuideEnabled();
   const [messages, setMessages] = useState<Message[]>([]);
   const [shownId, setShownId] = useState<string | null>(null);
   const [originPage, setOriginPage] = useState<OriginPage | null>(null);
@@ -26,6 +31,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leftToday, setLeftToday] = useState<number | null>(null);
   const [again, setAgain] = useState(0);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
   const gen = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const shown = useRef<string | null>(null);
@@ -70,17 +76,19 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
 
   const loading = !!threadId && shownId !== threadId && !missing && failure?.code !== "load";
 
-  const send = useCallback(async (text: string, page: PageContext | null) => {
+  const send = useCallback(async (text: string, page: PageContext | null, extra: TurnExtra = {}) => {
     const clean = text.trim();
     if (!clean || pending) return;
     const mine = gen.current;
+    const walk = guide && walkthrough.get();
     const ctl = new AbortController();
     abort.current = ctl;
     setFailure(null);
     setPending({ text: clean, stage: null });
     const run = runTurn({
       thread_id: missing ? undefined : threadId ?? undefined, text: clean, origin, mode: "chat", locale,
-      page_context: page ?? undefined,
+      page_context: page ? { ...page, targets: guide ? visibleTargets() : undefined } : undefined,
+      ...(walk ? { walkthrough: { id: walk.id, step: walk.step } } : {}), ...(guide ? extra : {}),
     }, { stage: (k, params) => { if (gen.current === mine) setPending({ text: clean, stage: { key: k, params } }); } },
     ctl.signal);
     const done = run.then(() => null, () => null);
@@ -96,8 +104,9 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       setMessages((m) => [...(missing ? [] : m),
         { id: userId ?? `u${Date.now()}`, role: "user", text: clean, page: page?.page, createdAt: now },
         { id: botId ?? `a${Date.now()}`, role: "assistant", text: final.text, blocks: final.blocks, refs: final.refs,
-          suggestions: final.suggestions, createdAt: now }]);
+          suggestions: final.suggestions, ui_actions: final.ui_actions, createdAt: now }]);
       setMissing(false);
+      if (botId) setFresh((s) => new Set(s).add(botId));
       shown.current = tid;
       setShownId(tid);
       if (tid !== threadId) mila.setThread(tid);
@@ -115,7 +124,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       setFailure({ code, text: clean });
       window.dispatchEvent(new Event("dossierly:mila-threads"));
     }
-  }, [threadId, origin, locale, pending, missing]);
+  }, [threadId, origin, locale, pending, missing, guide]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
   const retry = useCallback((page: PageContext | null) => {
@@ -124,6 +133,6 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
     if (text) void send(text, page);
   }, [failure, send]);
 
-  return { messages, loading, missing, pending, failure, leftToday, originPage, send, stop, retry,
+  return { messages, loading, missing, pending, failure, leftToday, originPage, fresh, send, stop, retry,
     clearFailure: () => setFailure(null) };
 }

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
 import { Logo } from "../Logo";
 import { AgentAvatar, AgentOrb, Avatar, ToastProvider } from "@/components/ui";
-import { MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
+import { MilaGuideMount, MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
 import { mila, useMila } from "./assistant/store";
 import { noSheet } from "./assistant/pages";
 import { CaseDataProvider, StaticCaseData, useCaseData } from "./shell/case-data";
@@ -34,7 +34,8 @@ function TabLink({ item, path }: { item: NavItem; path: string }) {
   const t = useT("shell");
   const active = isActive(path, item);
   return (
-    <Link href={item.href} className={`sh-tab${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} className={`sh-tab${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}
+      data-assist-target={item.assist}>
       <Icon name={item.icon} size={23} />
       <span>{t(item.label)}</span>
     </Link>
@@ -45,7 +46,8 @@ function SideLink({ item, path, badge }: { item: NavItem; path: string; badge?: 
   const t = useT("shell");
   const active = isActive(path, item);
   return (
-    <Link href={item.href} className={`sh-side-link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} className={`sh-side-link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}
+      data-assist-target={item.assist}>
       <Icon name={item.icon} size={20} />
       <span>{t(item.label)}</span>
       {!!badge && <span className="sh-count" aria-label={t("unreadCount", { n: badge })}>{badge}</span>}
@@ -129,16 +131,19 @@ function Shell({ children }: { children: React.ReactNode }) {
         {isLegacyRoute(path) ? <LegacyBoundary>{children}</LegacyBoundary> : children}
       </main>
       <MilaMount />
+      <MilaGuideMount />
       {!immersive && <TabBar path={path} />}
     </div>
   );
 }
 
-export function AppShell({ children, assistant = false }: { children: React.ReactNode; assistant?: boolean }) {
+export function AppShell({ children, assistant = false, guide = false }: {
+  children: React.ReactNode; assistant?: boolean; guide?: boolean;
+}) {
   return (
     <CaseDataProvider>
       <ToastProvider>
-        <MilaProvider enabled={assistant}>
+        <MilaProvider enabled={assistant} guide={guide}>
           <Shell>{children}</Shell>
         </MilaProvider>
       </ToastProvider>

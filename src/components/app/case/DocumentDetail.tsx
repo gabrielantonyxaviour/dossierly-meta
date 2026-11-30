@@ -11,6 +11,7 @@ import { AdviserPack } from "./AdviserPack";
 import { LetterSummary } from "./LetterSummary";
 import { LetterDelivery } from "./LetterDelivery";
 import { AskAbout } from "../assistant/AskAbout";
+import { assist } from "../assistant/guide/assist";
 import { useAssistPage } from "../assistant/useAssistPage";
 
 /* Status labels are "case" messages doc_<status>; sources are docSrc_<source>. */
@@ -73,7 +74,7 @@ export function DocumentDetail({ id }: { id: string }) {
 
       {deadlines.length > 0 && (
         <Section title={t("deadlinesStarted")}>
-          <Card flush>{deadlines.map((x) => <Row key={x.id} href={`/app/case/deadlines/${x.id}`} chevron icon="clock" iconBg="var(--deadline-soft)" iconColor="var(--deadline)" title={x.title} sub={`${t("dueOn", { date: dayLabel(x.dueDate) })}${x.computation.rule ? ` · ${x.computation.rule}` : ""}`} />)}</Card>
+          <Card flush {...assist("letter.deadline_card")}>{deadlines.map((x) => <Row key={x.id} href={`/app/case/deadlines/${x.id}`} chevron icon="clock" iconBg="var(--deadline-soft)" iconColor="var(--deadline)" title={x.title} sub={`${t("dueOn", { date: dayLabel(x.dueDate) })}${x.computation.rule ? ` · ${x.computation.rule}` : ""}`} />)}</Card>
         </Section>
       )}
 
@@ -93,7 +94,7 @@ export function DocumentDetail({ id }: { id: string }) {
           : <ButtonLink href="/app/look" variant="primary" icon="scan">{t("addWithLook")}</ButtonLink>}</StickyActionBar>
       ) : (
         <StickyActionBar secondary={readable ? ask : d.kind === "letter" ? <ButtonLink href="/app/look" variant="ghost" icon="scan">{t("lookAgain")}</ButtonLink> : undefined}>
-          {readable ? <ButtonLink href={`/app/look?doc=${encodeURIComponent(d.id)}`} variant="primary" icon="scan">{t("readWithLook")}</ButtonLink> : ask}
+          {readable ? <ButtonLink href={`/app/look?doc=${encodeURIComponent(d.id)}`} variant="primary" icon="scan" {...assist("letter.read_with_look")}>{t("readWithLook")}</ButtonLink> : ask}
         </StickyActionBar>
       )}
     </div>

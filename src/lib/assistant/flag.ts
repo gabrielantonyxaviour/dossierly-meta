@@ -9,9 +9,13 @@ import type { Env } from "../server/env";
 
 export type AssistantMode = "off" | "allow" | "on";
 
-export function assistantMode(env: Pick<Env, "ASSISTANT_MODE">): AssistantMode {
-  const m = String(env.ASSISTANT_MODE ?? "").trim().toLowerCase();
+function modeOf(value?: string): AssistantMode {
+  const m = String(value ?? "").trim().toLowerCase();
   return m === "on" || m === "allow" ? m : "off";
+}
+
+export function assistantMode(env: Pick<Env, "ASSISTANT_MODE">): AssistantMode {
+  return modeOf(env.ASSISTANT_MODE);
 }
 
 /** Entries holding "@" are exact emails; entries starting with "+" match any address whose local part contains them. */
@@ -25,14 +29,19 @@ export function allowedBy(list: string | undefined, email: string | null | undef
   });
 }
 
-/** Whether this account may use the assistant. Pass `email` when it is already known; otherwise it is looked up. */
-export async function assistantEnabled(
-  env: Pick<Env, "ASSISTANT_MODE" | "ASSISTANT_ALLOW" | "DB">,
-  account: { accountId: string; email?: string | null },
-): Promise<boolean> {
-  const mode = assistantMode(env);
-  if (mode === "off") return false;
-  if (mode === "on") return true;
+type Account = { accountId: string; email?: string | null };
+type AllowEnv = Pick<Env, "ASSISTANT_ALLOW" | "DB">;
+
+async function enabledFor(mode: AssistantMode, env: AllowEnv, account: Account): Promise<boolean> {
+  if (mode !== "allow") return mode === "on";
   const email = account.email === undefined ? await verifiedEmail(env as Env, account.accountId) : account.email;
   return allowedBy(env.ASSISTANT_ALLOW, email);
+}
+
+export function assistantEnabled(env: AllowEnv & Pick<Env, "ASSISTANT_MODE">, account: Account): Promise<boolean> {
+  return enabledFor(assistantMode(env), env, account);
+}
+
+export function guideEnabled(env: AllowEnv & Pick<Env, "ASSISTANT_GUIDE">, account: Account): Promise<boolean> {
+  return enabledFor(modeOf(env.ASSISTANT_GUIDE), env, account);
 }

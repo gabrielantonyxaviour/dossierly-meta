@@ -4,10 +4,10 @@ import { LINE_KEYS, resolverFor } from "./fixed-lines";
 import { isAdviceAsk } from "./guards/g2-advice";
 import type { HistoryMessage } from "./schema";
 import { letterFields } from "./tools/letter-fields";
-import type { ToolCtx } from "./tools/types";
+import type { ReadToolCtx } from "./tools/types";
 
 /** Older chats lack a refusal marker. Recognise their saved boundary reply before either half is replayed. */
-export function modelHistory(history: HistoryMessage[], ctx: ToolCtx): ToolMessage[] {
+export function modelHistory(history: HistoryMessage[], ctx: ReadToolCtx): ToolMessage[] {
   const readDocs = new Set<string>();
   const mask = (value: string) => ctx.masker.mask(value);
   const result: ToolMessage[] = [];
