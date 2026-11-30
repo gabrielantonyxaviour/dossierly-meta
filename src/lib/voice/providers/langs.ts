@@ -1,5 +1,5 @@
 import { VOICE_LANGS } from "../protocol";
-import type { SpeechProviderName } from "./types";
+import type { Capability, SpeechProviderName } from "./chain";
 
 const appLanguages = new Set<string>([...VOICE_LANGS, "pl", "ja", "zh"]);
 const indicTts = new Set("bn en gu hi kn ml mr or pa ta te".split(" "));
@@ -7,23 +7,32 @@ const indicStt = new Set([...indicTts, ..."as brx doi kok ks mai mni ne sa sat s
 
 const languageSets = {
   openai: { stt: appLanguages, tts: appLanguages },
-  // In addition to Google's published lists, the 2026-11-30 bake-off measured Tamil clip/live STT
-  // and independently transcribed Gemini's generated Ukrainian audio against the reference sentence.
-  gemini: { stt: appLanguages, tts: appLanguages },
+  gemini: {
+    stt: new Set([...appLanguages].filter(lang => lang !== "ta")),
+    tts: new Set([...appLanguages].filter(lang => lang !== "uk")),
+  },
   elevenlabs: { stt: appLanguages, tts: appLanguages },
   sarvam: { stt: indicStt, tts: indicTts },
 };
 
-function baseLanguage(lang: string) {
+export function baseLanguage(lang: string) {
   const base = lang.trim().toLowerCase().split(/[-_]/)[0];
   return base === "od" ? "or" : base;
 }
 
-export function supportsLanguage(name: SpeechProviderName, lang: string, cap: "stt" | "tts") {
-  return !lang || languageSets[name][cap].has(baseLanguage(lang));
+export function supportsLanguage(name: SpeechProviderName, lang: string, cap: Capability) {
+  const kind = cap.startsWith("stt") ? "stt" : "tts";
+  return (!lang || lang === "auto") ? kind === "stt" : languageSets[name][kind].has(baseLanguage(lang));
+}
+
+export function spokenLanguage(lang: string, text: string) {
+  if (lang && lang !== "auto") return baseLanguage(lang);
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta";
+  return /[\u0900-\u097F]/.test(text) ? "hi" : "en";
 }
 
 export function sarvamLanguage(lang: string, live = false) {
+  if (lang === "auto") return lang;
   const code = baseLanguage(lang);
   return (code === "or" && !live ? "od" : code) + "-IN";
 }
