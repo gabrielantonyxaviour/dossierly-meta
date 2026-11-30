@@ -63,8 +63,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
         signal: input.signal,
         body: JSON.stringify({
           model: cfg.model, text: text.data, language_code: sarvamLanguage(input.lang),
-          speaker: logicalVoice(env, "sarvam", input.role, input.lang)
-            ?? (input.role === "official" ? "simran_en_customer" : "shubh_enhi_ads"),
+          speaker: logicalVoice(env, "sarvam", input.role, input.lang) ?? sarvamDefaultVoice(input.role, input.lang),
           output_audio_codec: codec, speech_sample_rate: input.format === "ulaw_8000" ? 8000 : 16000,
         }),
       });
@@ -101,4 +100,16 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
       }
     },
   };
+}
+
+/*
+ * Native bulbul:v4 personas per language. An English persona reading Tamil or Hindi sounds badly wrong (HSE's
+ * listening test, 30 Nov 2026). Override per language with VOICE_SARVAM_VOICE_DEFAULT_TA / _HI.
+ */
+const NATIVE_VOICES: Record<string, string> = { ta: "gokul_ta_narration", hi: "ritu_hi_customer" };
+
+export function sarvamDefaultVoice(role: string, lang: string): string {
+  const native = NATIVE_VOICES[lang.toLowerCase().split("-")[0]];
+  if (native) return native;
+  return role === "official" ? "simran_en_customer" : "shubh_enhi_ads";
 }

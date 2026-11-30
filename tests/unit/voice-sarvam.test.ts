@@ -85,3 +85,11 @@ it("delivers complete PCM16 samples when HTTP splits a sample between chunks", a
   }
   expect(chunks).toEqual([[1, 2], [3, 4]]);
 });
+
+it("reads Tamil and Hindi with native Sarvam personas, never an English one", async () => {
+  const { sarvamDefaultVoice } = await import("../../src/lib/voice/providers/sarvam");
+  expect(sarvamDefaultVoice("agent", "ta")).toBe("gokul_ta_narration");
+  expect(sarvamDefaultVoice("official", "ta-IN")).toBe("gokul_ta_narration");
+  expect(sarvamDefaultVoice("agent", "hi")).toBe("ritu_hi_customer");
+  expect(sarvamDefaultVoice("agent", "en")).toBe("shubh_enhi_ads");
+});
