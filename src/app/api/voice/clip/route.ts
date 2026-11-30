@@ -1,6 +1,7 @@
+import { voiceConfig } from "@/lib/voice/providers/override";
 import { z } from "zod";
 import { TEST_LINES } from "@/lib/voice/clips";
-import type { SpeechProviderName } from "@/lib/voice/providers/chain";
+import { logicalVoice, type SpeechProviderName } from "@/lib/voice/providers/chain";
 import { getTtsProvider } from "@/lib/voice/providers";
 import { collectAudio, TtsError } from "@/lib/voice/server/tts";
 import { pcm16Wav } from "@/lib/voice/wav";
@@ -21,16 +22,18 @@ export async function GET(req: Request): Promise<Response> {
     const { i } = Query.parse(Object.fromEntries(new URL(req.url).searchParams));
     const env = getEnv();
     const { who, text } = TEST_LINES[i];
-    const tts = getTtsProvider(env);
     const lang = who === "official" ? "pl" : "en";
+    const config = (await voiceConfig(env)).env;
+    const tts = getTtsProvider(config, "READ", lang);
     const voices = {
       openai: who === "official" ? env.OPENAI_VOICE_OFFICIAL || "cedar" : "ash",
-      gemini: who === "official" ? env.GEMINI_VOICE_OFFICIAL || "Charon" : env.GEMINI_VOICE_AGENT || "Sulafat",
+      gemini: who === "official" ? env.GEMINI_VOICE_OFFICIAL || "Charon" : env.GEMINI_VOICE_AGENT || "Kore",
       elevenlabs: who === "official" ? env.ELEVENLABS_OFFICIAL_VOICE_ID ?? "official" : "tester",
       sarvam: who,
     };
     const cacheKey = async (name: SpeechProviderName, model: string) => {
-      const hash = await sha256Hex(JSON.stringify([name, model, voices[name], who, lang, text]));
+      const hash = await sha256Hex(JSON.stringify([name, model,
+        logicalVoice(config, name, who === "official" ? who : "tester", lang) ?? voices[name], who, lang, text]));
       return `voice/clips/${hash.slice(0, 24)}.pcm`;
     };
     let served = tts.preferred(lang);

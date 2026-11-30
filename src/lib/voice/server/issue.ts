@@ -1,3 +1,4 @@
+import { voiceConfig } from "../providers/override";
 /* Mints session tickets for authenticated callers (Next route handlers). */
 import { caseClient } from "../../case/client";
 import type { Env } from "../../server/env";
@@ -37,7 +38,7 @@ export async function issueBrowserTicket(
   }
   const lang = sessionLanguage(env, pref, opts.lang);
   if (!env.SESSION_SECRET) throw new ApiError(503, "Voice sessions are not configured", "voice_unconfigured");
-  if (!getTtsProvider(env).configured) {
+  if (!getTtsProvider((await voiceConfig(env)).env, "CALL", lang).configured) {
     throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
   }
   const s = sessionId();

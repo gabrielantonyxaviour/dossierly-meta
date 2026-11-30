@@ -1,3 +1,4 @@
+import { voiceConfig } from "../voice/providers/override";
 import { z } from "zod";
 import { clipCost } from "../voice/providers/prices";
 import { meterFixed } from "../model/meter";
@@ -41,19 +42,20 @@ export async function transcribeAudio(
   env: Env,
   userId: string,
   input: z.infer<typeof AsrStartSchema>,
-  deps: { fetch?: FetchLike } = {},
+  deps: { fetch?: FetchLike; signal?: AbortSignal } = {},
 ): Promise<AsrView> {
   if (input.audio.length > ASR_MAX_AUDIO) throw new ApiError(413, "That recording is too long. Try a shorter clip.", "too_large");
   if (!looksLikeWav(input.audio)) throw new ApiError(400, "Audio must be a base64 WAV", "invalid_audio");
-  const stt = getSttProvider(env);
+  const config = (await voiceConfig(env)).env;
+  const stt = getSttProvider(config, input.lang);
   if (!stt.configured) throw new ApiError(503, "Speech recognition is offline right now", "asr_offline");
   const wav = fromB64(input.audio);
   const seconds = wav.length / BYTES_PER_SECOND;
   const t0 = Date.now();
   try {
-    const ceiling = Math.max(...stt.status.map(p => clipCost(p.name, Math.max(seconds, 1))));
+    const ceiling = Math.max(...stt.status.map(p => clipCost(p.name, Math.max(seconds, 1), false, config)));
     const out = await meterFixed(env, ceiling + 0.0001, async () => {
-      const value = await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang, userId }, deps.fetch);
+      const value = await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang, userId, signal: deps.signal }, deps.fetch);
       return { value, actualUsd: value.costUsd };
     });
     const ms = Date.now() - t0;
@@ -61,7 +63,7 @@ export async function transcribeAudio(
   } catch (err) {
     if (err instanceof ModelError) {
       if (err.code === "no_key") throw new ApiError(503, "Speech recognition is offline right now", "asr_offline");
-      throw new ApiError(err.status === 429 ? 429 : err.status === 503 ? 503 : 502, err.message, err.code);
+      throw new ApiError([400, 413, 429, 503].includes(err.status) ? err.status : 502, err.message, err.code);
     }
     throw err;
   }

@@ -23,12 +23,13 @@ async function readOverride(kv: KVLike): Promise<Override> {
 
 export async function voiceConfig<T extends object | undefined>(env: T) {
   const kv = voiceKv(env);
-  if (!kv) return { env, override_invalid: false };
+  if (!kv) return { env, override_invalid: false, revision: undefined };
   let entry = cache.get(kv);
   if (!entry || entry.expires <= Date.now()) {
     entry = { expires: Date.now() + 60_000, read: readOverride(kv) };
     cache.set(kv, entry);
   }
   const override = await entry.read;
-  return { env: Object.assign(Object.create(env ?? null), override.values) as T, override_invalid: override.invalid };
+  return { env: Object.assign(Object.create(env ?? null), override.values) as T, revision: override.values,
+    override_invalid: override.invalid };
 }

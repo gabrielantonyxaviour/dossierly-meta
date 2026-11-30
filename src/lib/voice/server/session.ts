@@ -44,7 +44,7 @@ export class VoiceSession {
   constructor(readonly env: VoiceEnv, readonly ticket: Ticket, readonly t: Transport, private onClose: () => void) {
     this.lang = ticket.l;
     this.case = new VoiceCase(env.CASE_DO, ticket.u);
-    this.speaker = new Speaker(getTtsProvider(env), t, {
+    this.speaker = new Speaker(getTtsProvider(env, "CALL", this.lang), t, {
       onFirstAudio: (u) => this.firstAudio(u),
       onError: (m, code) => this.emit({ t: "error", error: m, code: code ?? "tts" }),
     }, ticket.u);
@@ -75,7 +75,7 @@ export class VoiceSession {
     const bilingual = this.mode === "counter" || this.mode === "rehearse";
     const bias = bilingual ? ["pl", this.lang] : [this.lang, "pl"];
     const options = {
-      languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot),
+      lang: this.lang, languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot),
       languagesRequired: bilingual ? bias : [this.lang],
     };
     const asr = getSttProvider(this.env).live(options, {
@@ -93,6 +93,10 @@ export class VoiceSession {
         this.speculate();
       },
       onFinal: (text) => this.onFinal(text),
+      onStreamError: failure => {
+        this.emit({ t: "error", error: ASR_USER_ERROR, code: failure });
+        return !this.closed;
+      },
       onTurnLost: () => {
         this.lastPartial = "";
         this.speechEndAt = null;

@@ -1,51 +1,86 @@
 import { adapterProvider, type EnvLike } from "../../model/roles";
-import { parseChain, type Capability, type SpeechProviderName } from "./chain";
+import { parseChain, SPEECH_PROVIDERS, type Capability, type Feature, type SpeechProviderName } from "./chain";
 import { transcribeChain } from "./clip-chain";
 import { elevenStt, elevenTts } from "./elevenlabs";
 import { geminiStt, geminiTts } from "./gemini";
 import { chainLive } from "./live-chain";
 import { openaiStt, openaiTts } from "./openai";
-import { providerStatus, skipReason } from "./routing";
+import { voiceConfig } from "./override";
+import { providerStatus, skipReason } from "./selection";
 import { sarvamStt, sarvamTts } from "./sarvam";
 import { ttsChainSession } from "./tts-chain";
-import type { SpeechClip, SttProvider, TtsProvider, FetchLike } from "./types";
+import type { SpeechClip, SttProvider, TtsProvider, TtsSession, FetchLike } from "./types";
 
 const sttFactories = { openai: openaiStt, gemini: geminiStt, elevenlabs: elevenStt, sarvam: sarvamStt };
 const ttsFactories = { openai: openaiTts, gemini: geminiTts, elevenlabs: elevenTts, sarvam: sarvamTts };
 
-function candidates<T>(env: EnvLike, cap: Capability, factories: Record<SpeechProviderName, (e: EnvLike) => T>) {
-  const { names, warning } = parseChain(env, cap);
-  const providers = names.map(name => {
-    const scoped = Object.assign(Object.create(env ?? null), { [adapterProvider]: name });
-    return factories[name](scoped);
-  });
-  return { providers, warning };
+function adapters<T>(env: EnvLike, factories: Record<SpeechProviderName, (e: EnvLike) => T>) {
+  return Object.fromEntries(SPEECH_PROVIDERS.map(name =>
+    [name, factories[name](Object.assign(Object.create(env ?? null), { [adapterProvider]: name }))],
+  )) as Record<SpeechProviderName, T>;
 }
 
-function availability<T extends SttProvider | TtsProvider>(providers: T[]) {
-  const status = providers.map(providerStatus);
-  const preferred = providers.find((_, i) => status[i].ok);
-  return { configured: !!preferred, primary: preferred ?? providers[0], status };
+export function capabilityProviders(env: EnvLike, cap: Capability) {
+  return cap.startsWith("stt") ? adapters(env, sttFactories) : adapters(env, ttsFactories);
 }
 
-export function getSttProvider(env: EnvLike) {
-  const { providers, warning } = candidates(env, "stt", sttFactories);
-  const { configured, primary, status } = availability(providers);
+function availability<T extends SttProvider | TtsProvider>(cap: Capability, providers: T[], lang: string) {
+  const status = providers.map(p => providerStatus(p, cap, [lang]));
+  const eligible = providers.filter(p => !skipReason(cap, p, lang === "auto" ? [] : [lang]));
+  const primary = eligible.find(p => providerStatus(p, cap, [lang]).ok) ?? eligible[0] ?? providers[0];
+  return { configured: !!eligible.length, primary, status };
+}
+
+export function getSttProvider(env: EnvLike, lang = "auto") {
+  const all = adapters(env, sttFactories);
+  const { names, warning } = parseChain(env, "stt", lang, "DICTATION");
+  const { configured, primary, status } = availability("stt", names.map(n => all[n]), lang);
   return {
     name: primary.name, model: primary.model, batchModel: primary.batchModel, status, configured, warning,
-    transcribe: (clip: SpeechClip, f?: FetchLike) => transcribeChain(env, providers, clip, f),
-    live: (...args: Parameters<SttProvider["live"]>) => chainLive(env, providers, ...args),
+    async transcribe(clip: SpeechClip, f?: FetchLike) {
+      const config = await voiceConfig(env);
+      const providers = adapters(config.env, sttFactories);
+      const chain = parseChain(config.env, "stt", clip.lang, "DICTATION");
+      return transcribeChain(config.env, chain.names.map(n => providers[n]), clip, f);
+    },
+    live: (...[opts, handlers, userId]: Parameters<SttProvider["live"]>) => chainLive(env, async () => {
+      const config = await voiceConfig(env);
+      const providers = adapters(config.env, sttFactories);
+      const chain = parseChain(config.env, "stt_stream", opts.lang ?? opts.languageBias[0], "CALL");
+      return chain.names.map(n => providers[n]);
+    }, opts, handlers, userId),
   };
 }
 
-export function getTtsProvider(env: EnvLike) {
-  const { providers, warning } = candidates(env, "tts", ttsFactories);
-  const { configured, primary, status } = availability(providers);
-  const openSession = () => ttsChainSession(env, providers);
+export function getTtsProvider(env: EnvLike, feature: Feature = "READ", lang = "auto") {
+  const cap = feature === "CALL" ? "tts_stream" : "tts";
+  const all = adapters(env, ttsFactories);
+  const chain = (language: string) => parseChain(env, cap, language, feature).names.map(n => all[n]);
+  const { configured, primary, status } = availability(cap, chain(lang), lang);
+  const openSession = (): TtsSession => {
+    const sessions = new Map<object | undefined, TtsSession>();
+    let closed = false;
+    return {
+      close() { closed = true; for (const s of sessions.values()) s.close(); sessions.clear(); },
+      async *stream(input) {
+        const config = await voiceConfig(env);
+        if (closed) return;
+        let session = sessions.get(config.revision);
+        if (!session) {
+          const providers = adapters(config.env, ttsFactories);
+          session = ttsChainSession(config.env, l => parseChain(config.env, cap, l, feature).names.map(n => providers[n]),
+            cap, feature);
+          sessions.set(config.revision, session);
+        }
+        yield* session.stream(input);
+      },
+    };
+  };
   return {
-    name: primary.name, model: primary.model, status, configured, warning, openSession,
-    preferred(lang: string) {
-      const p = providers.find(provider => !skipReason("tts", provider, [lang])) ?? primary;
+    name: primary.name, model: primary.model, status, configured, openSession,
+    warning: parseChain(env, cap, lang, feature).warning,
+    preferred(language: string) {
+      const { primary: p } = availability(cap, chain(language), language);
       return { name: p.name, model: p.model };
     },
     async *stream(input: Parameters<TtsProvider["stream"]>[0]) {

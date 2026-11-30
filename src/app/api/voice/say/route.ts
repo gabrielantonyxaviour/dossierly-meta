@@ -1,3 +1,4 @@
+import { voiceConfig } from "@/lib/voice/providers/override";
 import { z } from "zod";
 import { ModelError } from "@/lib/model/types";
 import { AsrStartSchema } from "@/lib/server/asr";
@@ -30,7 +31,7 @@ export async function POST(req: Request): Promise<Response> {
         "retry-after": String(limit.retryAfterSec),
       });
     }
-    const tts = getTtsProvider(env);
+    const tts = getTtsProvider((await voiceConfig(env)).env, "READ", lang);
     if (!tts.configured) throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
     const audio = await collectAudio(tts.stream({
       text, lang, role: "agent", format: "pcm_16000", userId: accountId, signal: req.signal,

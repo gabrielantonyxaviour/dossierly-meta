@@ -1,3 +1,4 @@
+import { voiceConfig } from "../voice/providers/override";
 import { writeCaseCache } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { caseClient } from "../case/client";
@@ -134,7 +135,7 @@ const speechKey = (userId: string, id: string) => `obvoice:${userId}:${id}`;
 
 /** The reply is spoken by a separate streamed request (first audio in ~0.3 s); only this user can fetch it, for 5 minutes. */
 async function queueSpeech(env: Env, userId: string, text: string, lang: string): Promise<string | null> {
-  if (!getTtsProvider(env).configured) return null;
+  if (!getTtsProvider((await voiceConfig(env)).env, "CALL", lang).configured) return null;
   const id = crypto.randomUUID();
   await writeCaseCache(env, userId, speechKey(userId, id), JSON.stringify({ text, lang }), 300);
   return id;
@@ -148,7 +149,7 @@ export async function speechStream(
   if (!raw) return null;
   const { text, lang } = z.object({ text: z.string().max(400), lang: z.string().max(8) }).parse(JSON.parse(raw));
   const abort = new AbortController();
-  const parts = getTtsProvider(env).stream({
+  const parts = getTtsProvider(env, "CALL", lang).stream({
     text, lang, role: "agent", format: "pcm_16000", userId, signal: abort.signal,
   });
   let cancelled = false;
