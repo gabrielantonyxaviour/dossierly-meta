@@ -24,6 +24,9 @@ describe("verbatim voice", () => {
     for (const [a, b] of [["1.20", "120"], ["-2", "2"], ["10 zł", "10 $"], ["Łukasz", "Lukasz"]]) {
       expect(normaliseSpeech(a)).not.toBe(normaliseSpeech(b));
     }
+    expect(normaliseSpeech("− 2 zł")).toBe(normaliseSpeech("-2 zł"));
+    expect(normaliseSpeech("- $2")).not.toBe(normaliseSpeech("$2"));
+    expect(normaliseSpeech("− PLN 2")).not.toBe(normaliseSpeech("PLN 2"));
     expect(normaliseSpeech("two", "pl")).not.toBe(normaliseSpeech("dwa", "pl"));
     expect(requiresVerbatim("Piątego listopada", "pl")).toBe(true);
     expect(requiresVerbatim("Pięć złotych.", "pl")).toBe(true);

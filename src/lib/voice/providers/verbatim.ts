@@ -15,7 +15,9 @@ const numberWords = Object.fromEntries(Object.entries(lists).map(([lang, words])
 
 function tokens(text: string): string[] {
   const clean = text.normalize("NFKC").toLowerCase().replace(/[’']/gu, "").replace(/−/gu, "-");
-  return clean.match(/[-+]?\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[\p{L}\p{M}]+|\p{Sc}|[%‰]/gu) ?? [];
+  // A sign before a currency symbol or separated by whitespace still changes the amount.
+  const signed = clean.replace(/(?<=\p{L})-(?=\p{L})/gu, " ").replace(/([+-])\s*(?=\p{Nd})/gu, "$1");
+  return signed.match(/[-+]?\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[\p{L}\p{M}]+|\p{Sc}|[+%‰-]/gu) ?? [];
 }
 
 export function normaliseSpeech(text: string, lang = "en"): string {
