@@ -1,5 +1,6 @@
 import { ModelError } from "../../model/types";
 import type { EnvLike } from "../../model/roles";
+import { logVoiceFailure } from "../server/user-errors";
 import { SpeechDetector } from "../server/vad";
 import { PcmWindow } from "./pcm-window";
 import { attemptLog } from "./attempts";
@@ -81,12 +82,13 @@ class LiveChain implements LiveAsr {
     const lang = baseLanguage(this.options.lang ?? languages[0] ?? "auto");
     let exclude: SttProvider["name"] | undefined;
     for (;;) {
+      const log = attemptLog(this.env, "stt_stream", "CALL", lang, this.userId);
       const clock = chainDeadline(this.closed.signal);
+      let committed = false;
       try {
         const list = typeof this.providers === "function" ? await clock.race(this.providers()) : this.providers;
         const candidates = list.filter(p => p.name !== exclude);
         const rows = await clock.race(plan(this.env, "stt_stream", candidates, languages));
-        const log = attemptLog(this.env, "stt_stream", "CALL", lang, this.userId);
         let reopen = false;
         let lastError: unknown = unavailable();
         for (const { provider, skip } of rows) {
@@ -97,6 +99,7 @@ class LiveChain implements LiveAsr {
             continue;
           }
           const { error, leg } = await this.attempt(provider, ready, clock);
+          committed = leg.firstEvent !== undefined;
           const failure = failureOf(error);
           const seconds = (leg.live?.sentMs ?? 0) / 1000;
           const completed = this.stopped && leg.connected;
@@ -109,7 +112,7 @@ class LiveChain implements LiveAsr {
           if (this.stopped) return;
           if (terminal(error, failure)) throw error;
           await clock.race(noteFailure(this.env, provider.name, "stt_stream", lang, failure, error));
-          if (leg.firstEvent !== undefined) {
+          if (committed) {
             if (!this.handlers.onStreamError?.(failure)) throw error;
             exclude = provider.name;
             reopen = true;
@@ -119,6 +122,12 @@ class LiveChain implements LiveAsr {
         }
         if (!reopen) throw Object.assign(lastError instanceof ModelError ? lastError : unavailable(),
           { attempts: log.attempts });
+      } catch (error) {
+        if (!committed && !this.stopped) {
+          logVoiceFailure("stt_stream_start_failed", log.attempts.flatMap(({ provider, failure_class }) =>
+            failure_class ? [{ provider, failure_class }] : []));
+        }
+        throw error;
       } finally {
         clock.close();
       }

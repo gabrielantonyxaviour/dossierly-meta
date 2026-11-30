@@ -115,3 +115,17 @@ it("reports one plain error if every remaining provider fails after the initial 
   expect(chain.isOpen).toBe(false);
   chain.close();
 });
+
+it("logs only provider names and failure classes when live startup is exhausted", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const a = recognizer("openai", async () => { throw new TypeError("private connection details"); });
+  const b = recognizer("elevenlabs", async () => { throw new ModelError("private response body", "no_key", 401); });
+  const live = chainLive({}, [a.provider, b.provider], opts, handlers(), "private-account");
+  try {
+    await expect(live.connect()).rejects.toThrow();
+    expect(warn.mock.calls.map(([line]) => JSON.parse(line))).toEqual([{
+      at: "voice", code: "stt_stream_start_failed",
+      failures: [{ provider: "openai", failure_class: "network" }, { provider: "elevenlabs", failure_class: "auth" }],
+    }]);
+  } finally { live.close(); warn.mockRestore(); }
+});
