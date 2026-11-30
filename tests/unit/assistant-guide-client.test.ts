@@ -8,7 +8,10 @@ import { useThread } from "@/components/app/assistant/useThread";
 import { walkthrough } from "@/components/app/assistant/guide/walkthrough-store";
 import * as dom from "@/components/app/assistant/guide/dom";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/app" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/app",
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/components/app/assistant/guide/AssistLayer", () => ({ AssistLayer: () => "guide mounted" }));
 afterEach(() => { walkthrough.end(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
