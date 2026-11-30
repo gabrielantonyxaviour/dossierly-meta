@@ -530,5 +530,15 @@
   "feesSub": "Each person makes two transfers. Knowing who sends them keeps the receipts in one place.",
   "paysYesOther": "Someone else pays",
   "paysYesOtherSub": "A sponsor, family member or university: ask them for both transfer receipts",
-  "startByHintDocs": "Start preparing on {date}: documents and sworn translations can take weeks."
+  "startByHintDocs": "Start preparing on {date}: documents and sworn translations can take weeks.",
+  "check_businessInsurance": "Health insurance in Poland",
+  "check_businessInsuranceSub": "Your ZUS coverage certificate, or a private policy that covers treatment in Poland.",
+  "check_businessRegistration": "Business registration and your role",
+  "check_businessRegistrationSub": "Your CEIDG entry if you trade alone, or the KRS entry and papers showing your role in the company. Add a professional licence if your work needs one.",
+  "check_businessIncome": "Regular personal income",
+  "check_businessIncomeSub": "Tax or income records showing a steady income that covers you and anyone who depends on you.",
+  "check_businessEvidence": "Proof for one business condition (art. 142)",
+  "check_businessEvidenceSub": "One of these: last tax year the business earned at least 12 times the previous year’s average gross monthly wage in its region; or for the past year it has employed two people full time on permanent contracts; or, if neither is true yet, a business plan backed by funds, contracts or investments showing it will.",
+  "check_businessAnnex": "Does your company need to sign Annex 1?",
+  "check_businessAnnexSub": "If you sit on the board, are a managing partner or hold a commercial proxy, the company fills in Annex 1 in MOS. Sole traders skip this."
 }

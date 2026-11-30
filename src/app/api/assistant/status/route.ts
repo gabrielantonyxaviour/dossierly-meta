@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const ctx = await assistantGate(req, { write: false });
-    return json({ enabled: true, leftToday: await questionsLeft(ctx.env, ctx.accountId, ctx.plan).catch(() => null), sample: ctx.sample });
+    const leftToday = await questionsLeft(ctx.env, ctx.accountId, ctx.plan).catch(() => null);
+    return json({ enabled: true, guide: ctx.guide, leftToday, sample: ctx.sample });
   } catch (e) {
     return assistantError(e);
   }

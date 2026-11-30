@@ -41,6 +41,14 @@ describe("residence profile fields", () => {
     expect(p.legalStayUntil).toBe("2027-01-14");
   });
 
+  it("retains an explicitly supplied business name when the applicant changes ground", () => {
+    const s = storeWith(OLD_PROFILE);
+    const profile = s.patchProfile({ permitType: "temporary_residence_business", organisation: "Pracownia Lipa" });
+    expect(profile.organisation).toBe("Pracownia Lipa");
+    expect(s.patchProfile({ employerPays: "yes" }))
+      .toMatchObject({ organisation: "Pracownia Lipa", employerPays: "no" });
+  });
+
   it("accepts the new permit grounds and rejects bad values", () => {
     expect(profilePatchSchema.safeParse({ permitType: "temporary_residence_blue_card" }).success).toBe(true);
     expect(profilePatchSchema.safeParse({ permitType: "temporary_residence_family" }).success).toBe(true);

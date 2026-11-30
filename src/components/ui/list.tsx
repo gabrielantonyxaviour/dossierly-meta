@@ -4,9 +4,9 @@ import { Icon, type IconName } from "../Icon";
 import { cx } from "./primitives";
 
 /** A titled group: heading row with optional action link, then content (usually a flush Card holding Rows). */
-export function Section({ title, action, children, className, id }: { title: ReactNode; action?: { label: string; href?: string; onClick?: () => void }; children: ReactNode; className?: string; id?: string }) {
+export function Section({ title, action, children, className, id, attrs }: { title: ReactNode; action?: { label: string; href?: string; onClick?: () => void }; children: ReactNode; className?: string; id?: string; attrs?: Record<`data-${string}`, string> }) {
   return (
-    <section className={cx("ui-section", className)} aria-labelledby={id}>
+    <section className={cx("ui-section", className)} aria-labelledby={id} {...attrs}>
       <div className="ui-section-head">
         <h2 id={id}>{title}</h2>
         {action && (action.href ? <Link href={action.href}>{action.label}</Link> : <button type="button" onClick={action.onClick}>{action.label}</button>)}
@@ -52,11 +52,13 @@ export function Row({ title, sub, icon, iconBg, iconColor, end, chevron, href, o
 }
 
 /** Segmented tabs (role=tablist). */
-export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[]; label: string }) {
+/** `attrs` carry data-* attributes (Mila's targets) onto the root or one option; the kit never imports the assistant. */
+type DataAttrs = Record<`data-${string}`, string>;
+export function Segmented<T extends string>({ value, onChange, options, label, attrs }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number; attrs?: DataAttrs }[]; label: string; attrs?: DataAttrs }) {
   return (
-    <div className="ui-seg" role="tablist" aria-label={label}>
+    <div className="ui-seg" role="tablist" aria-label={label} {...attrs}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)} {...o.attrs}>
           {o.label}{o.count !== undefined && <span className="ui-count">{o.count}</span>}
         </button>
       ))}

@@ -1,7 +1,7 @@
 import { writeCaseCache } from "@/lib/account/write-case-blob";
 import { z } from "zod";
 import { caseClient } from "../case/client";
-import type { Profile } from "../case/types";
+import { businessProfileDefaults, type Profile } from "../case/types";
 import { maskerFor } from "../mask";
 import { runModel } from "../model";
 import { LANGUAGES, type Language } from "../schemas";
@@ -18,7 +18,7 @@ const outSchema = z.object({
   firstName: n(z.string().trim().min(1).max(60)),
   fullName: n(z.string().trim().min(2).max(120)),
   language: z.string().trim().max(8).catch("en"),
-  reason: z.enum(["study", "work", "family", "other", "unknown"]).catch("unknown"),
+  reason: z.enum(["study", "work", "family", "business", "other", "unknown"]).catch("unknown"),
   city: n(z.string().trim().min(2).max(80)),
 });
 const replySchema = z.object({ reply: z.string().trim().min(2).max(240), language: z.string().trim().max(8).catch("en") });
@@ -27,7 +27,8 @@ const replySchema = z.object({ reply: z.string().trim().min(2).max(240), languag
 const EXTRACT = `You read the speech transcript of a newcomer in Poland introducing themselves at the start of setup (it may contain fillers, false starts and self-corrections). Pull out only what they actually said:
 - firstName and fullName (fullName only if they said a surname), as they would write them.
 - language: ISO code of the language they spoke (en, uk, ru, hi, ta, zh, ja, vi, pl…).
-- reason for living in Poland: study (student, university), work (job, employer), family, other, or unknown.
+- reason for living in Poland: study (student, university), work (job, employer), business (runs their own business),
+  family, other, or unknown.
 - city in Poland if they named one.
 Return only JSON: {"firstName":null,"fullName":null,"language":"en","reason":"unknown","city":null}`;
 
@@ -64,7 +65,13 @@ function profileStore(env: Env, userId: string): { get(): Promise<Profile>; patc
   return { get: async () => (await call<{ profile: Profile }>("snapshot", "GET")).profile, patch: (p) => call<Profile>("profile", "PATCH", p) };
 }
 
-const PERMIT: Record<string, Profile["permitType"]> = { study: "temporary_residence_study", work: "temporary_residence_work", family: "temporary_residence_family", other: "other" };
+const PERMIT: Partial<Record<z.infer<typeof outSchema>["reason"], Profile["permitType"]>> = {
+  study: "temporary_residence_study",
+  work: "temporary_residence_work",
+  family: "temporary_residence_family",
+  business: "temporary_residence_business",
+  other: "other",
+};
 
 export type IntakeResult = { reply: string; language: string; speechId: string | null; profile: Profile; firstName: string | null };
 
@@ -100,7 +107,8 @@ export async function intakeProfile(env: Env, userId: string, transcript: string
   const meta = { firstName: x.firstName, language: lang };
   if (opts.defer) {
     opts.defer(c.patch(patch).catch(() => undefined));
-    return { ...meta, profile: { ...current, ...patch, phone: current.phone } as Profile };
+    const profile = { ...current, ...patch, ...businessProfileDefaults(current, patch), phone: current.phone };
+    return { ...meta, profile };
   }
   return { ...meta, profile: await c.patch(patch) };
 }

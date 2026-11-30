@@ -139,7 +139,7 @@ describe("Decisions · approved and refused", () => {
   });
 });
 
-describe("Business activity · Nadia Rahman", () => {
+describe("Legacy business case saved as Other · Nadia Rahman", () => {
   it("retains the Other ground through the server flow without inferring work documents or fees", async () => {
     await finish(await open(nadia));
   });

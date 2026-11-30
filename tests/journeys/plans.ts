@@ -24,6 +24,9 @@ const documents: Record<PermitType, string[]> = {
   temporary_residence_blue_card: ["insurance", "housing", "contract", "qualifications", "annex"],
   temporary_residence_study: ["insurance", "housing", "university", "means"],
   temporary_residence_family: ["insurance", "housing", "sponsor_card", "income", "civil", "translations"],
+  temporary_residence_business: [
+    "housing", "business_insurance", "business_registration", "business_income", "business_evidence", "business_annex",
+  ],
   other: [],
 };
 

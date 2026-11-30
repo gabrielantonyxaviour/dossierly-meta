@@ -3,7 +3,7 @@ import { daysBetween } from "../case/next-step";
 import { warsawDate, warsawTime } from "../case/warsaw";
 import { citationsIn, type Citation } from "./guards/article-detect";
 import { findAmounts, findDates, type AmountHit, type DateHit } from "./guards/detect";
-import type { CaseItemsBlock, LetterBlock, LawQuoteBlock, Ref } from "./schema";
+import type { Block, CaseItemsBlock, LetterBlock, LawQuoteBlock, Ref } from "./schema";
 
 export type DateSource = {
   kind: "today" | "deadline" | "document" | "appointment" | "fact" | "event" | "user" | "profile" | "engine";
@@ -20,6 +20,8 @@ const date = /^\d{4}-\d\d-\d\d$/;
 
 /** Trusted date tokens and case references belong to this turn and this person's snapshot. */
 export class Ledger {
+  readonly previews: Extract<Block, { type: "deadline_preview" }>[] = [];
+  readonly userDates = new Set<string>();
   readonly dates: LedgerDate[] = [];
   readonly amounts = new Set<number>();
   private foreignAmounts = new Set<string>();
@@ -104,7 +106,14 @@ export class Ledger {
   }
 
   addUserText(text: string): void {
-    this.addFreeText(text, { kind: "user" });
+    for (const hit of findDates(text.normalize("NFC"))) {
+      this.remember(hit, { kind: "user" });
+      if (hit.iso) this.userDates.add(hit.iso);
+    }
+  }
+
+  saidByPerson(iso: string): boolean {
+    return this.userDates.has(iso);
   }
 
   addFreeText(text: string, source: DateSource): void {

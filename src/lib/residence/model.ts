@@ -62,12 +62,17 @@ export const voivodeshipOfCity = (city: string | null | undefined): Voivodeship 
 
 export const DEFAULT_VOIVODESHIP: Voivodeship = "mazowieckie";
 
-/** The four permit grounds with known fee amounts. */
-export const GROUNDS = ["temporary_residence_work", "temporary_residence_blue_card", "temporary_residence_family", "temporary_residence_study"] as const satisfies readonly PermitType[];
+/** The permit grounds with known fee amounts. */
+export const GROUNDS = [
+  "temporary_residence_work", "temporary_residence_blue_card", "temporary_residence_family",
+  "temporary_residence_study", "temporary_residence_business",
+] as const satisfies readonly PermitType[];
 export type Ground = (typeof GROUNDS)[number];
 export const isGround = (p: string | null | undefined): p is Ground => !!p && (GROUNDS as readonly string[]).includes(p);
 
-/** Stamp duty (zł) to the city office at the voivode's seat: 440 for work and Blue Card, 340 for family and study. */
+/** Business stamp duty is 340 zł, standard card issuance is 100 zł. Office for Foreigners, read 2026-11-30:
+ * https://www.gov.pl/attachment/b7e55827-aea1-4cbf-8f8c-d6c1c513d4d4
+ */
 export function stampDuty(p: PermitType | null | undefined): number | null {
   if (!isGround(p)) return null;
   return p === "temporary_residence_work" || p === "temporary_residence_blue_card" ? 440 : 340;

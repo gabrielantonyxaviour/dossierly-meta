@@ -10,6 +10,7 @@ import { useCaseData } from "../shell/case-data";
 import { isMissingPhoto, isPhotoTask, openPhotoTask, photoCheckHref } from "../photo-link";
 import { CaseCalendar } from "./CaseCalendar";
 import { caseDates, type DateItem } from "./calendar-grid";
+import { assist } from "../assistant/guide/assist";
 
 export function DatesTab({ c }: { c: CaseSnapshot }) {
   const t = useT("case");
@@ -63,7 +64,7 @@ export function DocumentsTab({ c }: { c: CaseSnapshot }) {
   return (
     <div className="cs-stack">
       {need.length > 0 && <Section title={t("stillNeeded")}>{<Card flush>{need.map(row)}</Card>}</Section>}
-      <Section title={t("inYourCase")} action={{ label: t("add"), href: "/app/look" }}>{have.length ? <Card flush>{have.map(row)}</Card> : <p className="ui-body">{t("nothingFiled")}</p>}</Section>
+      <Section title={t("inYourCase")} action={{ label: t("add"), href: "/app/look" }} attrs={{ ...assist("case.documents.list") }}>{have.length ? <Card flush>{have.map(row)}</Card> : <p className="ui-body">{t("nothingFiled")}</p>}</Section>
     </div>
   );
 }

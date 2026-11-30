@@ -1,5 +1,6 @@
 /* Date/time formatting for case data. Case dates are Europe/Warsaw calendar days.
    Words and month names follow the interface language; the date arithmetic does not change. */
+import { PERMIT_TYPES } from "@/lib/case/types";
 import { currentTag, tNow } from "@/lib/i18n/current";
 
 const TZ = "Europe/Warsaw";
@@ -53,7 +54,7 @@ export function greeting(now = new Date()): string {
 export const firstName = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] || tNow("time")("there");
 
 const STAGES = ["just_arrived", "preparing_application", "filed", "waiting_decision", "decision_received"];
-const PERMITS = ["temporary_residence_study", "temporary_residence_work", "other", "temporary_residence_blue_card", "temporary_residence_family"];
+const PERMITS: readonly string[] = PERMIT_TYPES;
 
 /** Case stage in the interface language ("" for an unknown stage). */
 export const stageLabel = (stage: string | null | undefined): string =>

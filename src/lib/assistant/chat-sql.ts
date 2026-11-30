@@ -21,6 +21,8 @@ export const Q = {
     VALUES (?, ?, 0, ?, ?, 0, ?, ?, NULL)`,
   updateThread: "UPDATE chat_threads SET title = ?, pinned = ?, archived_at = ?, updated_at = ? WHERE id = ?",
   bumpThread: "UPDATE chat_threads SET title = ?, version = version + 1, updated_at = ? WHERE id = ?",
+  insertNote: `INSERT OR IGNORE INTO chat_messages (id, thread_id, role, content, page, created_at)
+    VALUES (?, ?, 'assistant', ?, NULL, ?)`,
   insertMessage:
     "INSERT INTO chat_messages (id, thread_id, role, content, page, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   deleteMessages: "DELETE FROM chat_messages WHERE thread_id = ?",

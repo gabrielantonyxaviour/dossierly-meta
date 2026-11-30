@@ -1,6 +1,6 @@
 import { chatClient } from "@/lib/assistant/chat-client";
 import { assistantError, assistantGate, json, toThreadDto, withinBurst } from "@/lib/assistant/route";
-import { messagesQuerySchema, threadPatchSchema } from "@/lib/assistant/schema";
+import { withoutGuide, messagesQuerySchema, threadPatchSchema } from "@/lib/assistant/schema";
 import { notInCase } from "@/lib/assistant/store";
 import { ApiError } from "@/lib/server/http";
 import { boundedJson } from "@/lib/server/request";
@@ -20,10 +20,11 @@ async function open(req: Request, write: boolean) {
 /** One chat's newest messages (50), with `nextCursor` for the older ones. 404 not_in_case for any chat that is not this person's. */
 export async function GET(req: Request, { params }: Ctx) {
   try {
-    const { chat } = await open(req, false);
+    const { chat, ctx } = await open(req, false);
     const { cursor } = messagesQuerySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
     const page = await chat.messages((await params).id, cursor);
-    return json({ thread: toThreadDto(page.thread), messages: page.messages, nextCursor: page.nextCursor });
+    const messages = ctx.guide ? page.messages : page.messages.flatMap(withoutGuide);
+    return json({ thread: toThreadDto(page.thread), messages, nextCursor: page.nextCursor });
   } catch (e) {
     return assistantError(e);
   }

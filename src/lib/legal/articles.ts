@@ -1,11 +1,13 @@
+import { businessArticle } from "./business-article";
+
 /*
  * Verbatim official Polish legal text we cite next to every computed deadline.
- * Extracted on 2026-11-04 from the Sejm ELI register (api.sejm.gov.pl); line-break hyphenation of the PDF
+ * Sources and read dates are recorded per entry. Line-break hyphenation of the PDF
  * removed and nothing else changed. Never paraphrase `paragraphs`: they are shown to the user as quotes.
  * KPA = Kodeks postępowania administracyjnego. UoC = ustawa o cudzoziemcach.
  */
 
-export type ArticleId = "kpa41" | "kpa44" | "kpa57" | "kpa64" | "uoc108" | "uoc106f";
+export type ArticleId = "kpa41" | "kpa44" | "kpa57" | "kpa64" | "uoc108" | "uoc106f" | "uoc142";
 
 export interface LegalArticle {
   act: "KPA" | "UoC";
@@ -20,10 +22,14 @@ export interface LegalArticle {
   /** What exactly the text was taken from (consolidated text and any amendment in force). */
   sourceNote: string;
   verified: boolean;
-  verifiedOn: "2026-11-04";
+  verifiedOn: string;
 }
 
-const ARTICLE_DATA: Record<ArticleId, Omit<LegalArticle, "textPl" | "verifiedOn" | "verified"> & { marker: "§" | "ust." }> = {
+type ArticleSource = Omit<LegalArticle, "textPl" | "verifiedOn" | "verified"> & {
+  marker: "§" | "ust.";
+  verifiedOn?: string;
+};
+const ARTICLE_DATA: Record<ArticleId, ArticleSource> = {
   kpa41: {
     act: "KPA",
     article: "41",
@@ -82,6 +88,16 @@ const ARTICLE_DATA: Record<ArticleId, Omit<LegalArticle, "textPl" | "verifiedOn"
     isapUrl: "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20250001691",
     sourceNote: "Kodeks postępowania administracyjnego, tekst jednolity Dz. U. 2025 poz. 1691 (no later amendments found in the Sejm ELI register as of 2026-11-04).",
   },
+  uoc142: {
+    act: "UoC",
+    article: "142",
+    title: "Temporary residence for conducting business activity",
+    marker: "ust.",
+    paragraphs: businessArticle,
+    verifiedOn: "2026-11-30",
+    sourceUrl: "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU20250001079/U/D20251079Lj.pdf",
+    sourceNote: "ISAP consolidated Act on Foreigners, Dz. U. 2025 poz. 1079, art. 142 ust. 1–5, read 2026-11-30.",
+  },
   uoc108: {
     act: "UoC",
     article: "108",
@@ -111,11 +127,11 @@ const ARTICLE_DATA: Record<ArticleId, Omit<LegalArticle, "textPl" | "verifiedOn"
 
 export const ARTICLES: Record<ArticleId, LegalArticle> = Object.fromEntries(
   (Object.entries(ARTICLE_DATA) as Array<[ArticleId, (typeof ARTICLE_DATA)[ArticleId]]>).map(([id, a]) => {
-    const { marker, ...rest } = a;
+    const { marker, verifiedOn = "2026-11-04", ...rest } = a;
     const body = Object.entries(a.paragraphs)
       .map(([n, text]) => (marker === "§" ? `§ ${n}. ${text}` : `${n}. ${text}`))
       .join(" ");
-    return [id, { ...rest, textPl: `Art. ${a.article}. ${body}`, verified: true, verifiedOn: "2026-11-04" as const }];
+    return [id, { ...rest, textPl: `Art. ${a.article}. ${body}`, verified: true, verifiedOn }];
   }),
 ) as Record<ArticleId, LegalArticle>;
 

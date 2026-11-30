@@ -68,7 +68,7 @@ function useGrip(height: () => number) {
 export function MilaSheet() {
   const t = useT("assistant");
   const open = useMila((s) => s.open);
-  const snap = useMila((s) => s.snap);
+  const snap = useMila(mila.effectiveSnap);
   const eye = useMila((s) => s.eye);
   const width = useMila((s) => s.width);
   const threadId = useMila((s) => s.threadId);
@@ -95,7 +95,7 @@ export function MilaSheet() {
 
   return (
     <aside
-      ref={box} className={`as-sheet as-sheet--${isDesk ? (isRoomy ? "dock" : "float") : snap}`} data-assist-sheet=""
+      ref={box} className={`as-sheet as-sheet--${isDesk ? (isRoomy ? "dock" : snap === "min" ? "float as-sheet--tucked" : "float") : snap}`} data-assist-sheet=""
       data-snap={isDesk ? undefined : snap} aria-label={t("sheetAria")} onKeyDown={onKeyDown}
       style={isDesk ? { width: clampWidth(width) }
         : grip.dy ? { transform: `translateY(${Math.max(-80, grip.dy)}px)`, transition: "none" } : undefined}

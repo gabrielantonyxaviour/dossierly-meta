@@ -130,6 +130,11 @@ describe("articles", () => {
     expect(quote("kpa44", "4")).toBe("Doręczenie uważa się za dokonane z upływem ostatniego dnia okresu, o którym mowa w § 1, a pismo pozostawia się w aktach sprawy.");
     expect(() => quote("kpa57", "9")).toThrow();
     expect(ARTICLES.uoc108.textPl).toContain("uważa się za legalny od dnia złożenia wniosku");
-    expect(Object.values(ARTICLES).every((a) => a.verified && a.verifiedOn === "2026-11-04")).toBe(true);
+    const { uoc142, ...earlier } = ARTICLES;
+    expect(Object.values(earlier).every(a => a.verified && a.verifiedOn === "2026-11-04")).toBe(true);
+    expect(uoc142).toMatchObject({ verified: true, verifiedOn: "2026-11-30", article: "142" });
+    expect(Object.keys(uoc142.paragraphs)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(quote("uoc142", "1")).toContain("12-krotność");
+    expect(quote("uoc142", "3")).toContain("komplementariusza");
   });
 });

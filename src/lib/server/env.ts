@@ -101,7 +101,8 @@ export type Env = {
   MODELS_DISABLED?: string;
   /** Mila, the in-app assistant: "off" (default), "allow" (only ASSISTANT_ALLOW) or "on". See src/lib/assistant/flag.ts. */
   ASSISTANT_MODE?: string;
-  /** Secret: comma-separated exact emails or +tag fragments allowed while ASSISTANT_MODE is "allow". */
+  ASSISTANT_GUIDE?: string;
+  /** Shared allow list for the assistant and guide switches. */
   ASSISTANT_ALLOW?: string;
   /** Optional override of the assistant's daily model-spend sub-cap in USD (default 1.5). */
   ASSISTANT_DAILY_USD_CAP?: string;
@@ -111,7 +112,7 @@ const STRING_KEYS = [
   "MODEL_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BRIDGE_SECRET", "SESSION_SECRET",
   "DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_KEY", "JUDGE_CODE", "DODO_PRODUCT_CASE_PASS",
   "DODO_PRODUCT_CREDITS_10", "DODO_PRODUCT_CREDITS_25", "DODO_PRODUCT_FAMILY", "DODO_PRODUCT_ONE_CASE", "DODO_FOUNDING_CODE", "DODO_PRODUCT_HOUSEHOLD_YEAR", "APP_URL",
-  "RESEND_API_KEY", "EMAIL_FROM", "ADMIN_EMAILS", "ASSISTANT_MODE", "ASSISTANT_ALLOW",
+  "RESEND_API_KEY", "EMAIL_FROM", "ADMIN_EMAILS", "ASSISTANT_MODE", "ASSISTANT_GUIDE", "ASSISTANT_ALLOW",
   "COMPOSIO_API_KEY", "COMPOSIO_PROJECT_ID", "COMPOSIO_GMAIL_AUTH_CONFIG_ID", "COMPOSIO_OUTLOOK_AUTH_CONFIG_ID", "COMPOSIO_GOOGLECALENDAR_AUTH_CONFIG_ID", "COMPOSIO_MICROSOFTCALENDAR_AUTH_CONFIG_ID", "COMPOSIO_GMAIL_DISABLED_REASON", "COMPOSIO_GMAIL_TEST_USERS",
 ] as const;
 

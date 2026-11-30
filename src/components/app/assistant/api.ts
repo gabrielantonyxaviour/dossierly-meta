@@ -25,7 +25,7 @@ const send = (url: string, method: string, body?: unknown) => fetch(url, {
 
 export const assistantApi = {
   status: () => send("/api/assistant/status", "GET")
-    .then((r) => json<{ enabled: boolean; leftToday: number | null; sample: boolean }>(r)),
+    .then((r) => json<{ enabled: boolean; guide: boolean; leftToday: number | null; sample: boolean }>(r)),
   threads: (q?: { page?: string; q?: string }) => {
     const p = new URLSearchParams();
     if (q?.page) p.set("page", q.page);
@@ -43,6 +43,8 @@ export const assistantApi = {
 export type TurnInput = {
   thread_id?: string; text: string; page_context?: PageContext & { targets?: string[]; rows?: string[] };
   origin: "page" | "sheet"; mode: "chat"; locale: string;
+  route_choice?: { walkthrough: string; route: "tell" | "fill" | "show" };
+  walkthrough?: { id: string; step: string };
 };
 
 /** One turn over SSE: stage keys while Mila works, then exactly one final or one error. */

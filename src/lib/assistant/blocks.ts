@@ -30,7 +30,8 @@ export function buildExtras(
       continue;
     if (d) named.add(d.id);
   }
-  const blocks: unknown[] = [];
+  const preview = ledger.previews.at(-1);
+  const blocks: unknown[] = preview ? [preview] : [];
 
   const shown = new Set<string>();
   const deadlineIds = new Set(firstDeadlineId ? [firstDeadlineId] : []);
@@ -79,6 +80,9 @@ export function buildExtras(
   });
 
   const suggestions: Suggestion[] = [];
+  if (preview) suggestions.push({ key: "assistant.suggest.save_on_letter", action: {
+    type: "walkthrough", id: "count_deadline", document_id: preview.documentId,
+  } });
   if (letter && !shown.size) suggestions.push({ key: SUGGEST_KEYS.deadlineForLetter });
   if (shown.size && !laws.length) suggestions.push({ key: SUGGEST_KEYS.lawForDeadline });
   if (toolsUsed.has("residence_status") && !shown.size) suggestions.push({ key: SUGGEST_KEYS.whatsNext });

@@ -4,13 +4,14 @@ import type { CaseSnapshot } from "@/lib/case/types";
 import { ButtonLink, Pill } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { longDay, timeLabel } from "../format";
+import { assist } from "../assistant/guide/assist";
 
 /** The single most urgent thing, with a countdown when it is dated. */
 export function NextStepCard({ next, snapshot }: { next: NextStep | null; snapshot: CaseSnapshot }) {
   const t = useT("home");
   if (!next) {
     return (
-      <section className="hm-next hm-next--calm" aria-labelledby="next-title">
+      <section className="hm-next hm-next--calm" aria-labelledby="next-title" {...assist("home.next_step")}>
         <span className="ui-eyebrow">{t("yourNextStep")}</span>
         <h2 id="next-title" className="hm-next-title">{t("nothingUrgent")}</h2>
         <p className="ui-body">{t("nothingUrgentBody")}</p>
@@ -26,7 +27,7 @@ export function NextStepCard({ next, snapshot }: { next: NextStep | null; snapsh
   const ask = encodeURIComponent(t("askNext", { title: next.title }));
   const attach = next.kind === "deadline" || next.kind === "task" || next.kind === "document" ? `&attach=${next.kind}:${next.id}` : "";
   return (
-    <section className={`hm-next${urgent && next.kind !== "appointment" ? " hm-next--urgent" : ""}`} aria-labelledby="next-title">
+    <section className={`hm-next${urgent && next.kind !== "appointment" ? " hm-next--urgent" : ""}`} aria-labelledby="next-title" {...assist("home.next_step")}>
       <div className="hm-next-top">
         <span className="ui-eyebrow">{t("yourNextStep")}</span>
         <Pill tone={next.kind === "deadline" ? (urgent ? "deadline" : "warn") : next.kind === "appointment" ? "official" : "neutral"} dot>

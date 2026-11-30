@@ -44,7 +44,9 @@ describe("residence permit and fee screens", () => {
     const { profile } = snapshot({ permitType: "other" });
     const form = render(h(GroundStep, { profile, onNext: vi.fn(), busy: false }));
     const selected = form.match(/<button[^>]*aria-checked="true"[^>]*>.*?<\/button>/)?.[0];
-    expect(selected).toContain("Something else (business, research, other)");
+    expect(selected).toContain("Other");
+    expect(selected).not.toContain("Business");
+    expect(form).toContain("Business");
   });
 
   it("shows a confirmation instruction on both screens when there is no fee quote", () => {

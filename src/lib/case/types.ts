@@ -17,7 +17,10 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 export const STAGES = ["just_arrived", "preparing_application", "filed", "waiting_decision", "decision_received"] as const;
 /** Appended values only: stored cases keep parsing. "work" is the single permit (pobyt i praca). */
-export const PERMIT_TYPES = ["temporary_residence_study", "temporary_residence_work", "other", "temporary_residence_blue_card", "temporary_residence_family"] as const;
+export const PERMIT_TYPES = [
+  "temporary_residence_study", "temporary_residence_work", "other", "temporary_residence_blue_card",
+  "temporary_residence_family", "temporary_residence_business",
+] as const;
 /** The 8-stage residence case path (0 Start .. 7 Card and after). */
 export const RESIDENCE_STAGES = ["start", "prepare", "file", "waiting", "letter", "visit", "decision", "after"] as const;
 export const SITUATIONS = ["renew", "family", "letter", "first"] as const;
@@ -218,6 +221,20 @@ export const patchSchemas = {
   events: eventSchema.omit({ id: true, createdAt: true }).partial().strict(),
   appointments: appointmentSchema.omit({ id: true, createdAt: true }).partial().strict(),
 } as const;
+
+/** A business case is self-paid. An organisation collected as an employer or university belongs to the old ground. */
+export function businessProfileDefaults(
+  current: Profile, change: Pick<Partial<Profile>, "permitType" | "organisation">,
+) {
+  const ground = change.permitType === undefined ? current.permitType : change.permitType;
+  if (ground !== "temporary_residence_business") return {};
+  const priorOrganisation = current.permitType === "temporary_residence_work" ||
+    current.permitType === "temporary_residence_blue_card" || current.permitType === "temporary_residence_study";
+  return {
+    employerPays: "no" as const,
+    ...(priorOrganisation && change.organisation === undefined ? { organisation: null } : {}),
+  };
+}
 
 export function defaultProfile(): Profile {
   return {

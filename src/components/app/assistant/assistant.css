@@ -202,3 +202,45 @@ button.sh-side-link { border: 0; background: transparent; font: inherit; width: 
   .as-sheet, .as-sheet--dock { animation: none; transition: none; }
   .as-working span { animation: none; }
 }
+
+/* S2 blocks: a counted-but-not-saved deadline, and a finished walkthrough */
+.as-preview { display: grid; gap: 6px; padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; }
+.as-preview-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.as-preview-tag { font-size: var(--t-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--warn);
+  padding: 2px 8px; border-radius: var(--pill); background: var(--warn-soft); }
+.as-preview-head small { font-size: var(--t-xs); color: var(--ink-3); }
+.as-preview-due { font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
+.as-preview-rule { font-size: var(--t-sm); color: var(--ink-2); }
+.as-preview-rule a { color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; }
+.as-preview-steps { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: var(--t-sm); color: var(--ink-2); }
+.as-preview-note { margin: 4px 0 0; font-size: var(--t-xs); color: var(--ink-3); }
+.as-walked { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; }
+.as-walked svg:first-child { color: var(--ok); }
+.as-walked span { flex: 1; }
+.as-walked svg:last-child { transform: rotate(-90deg); color: var(--ink-3); }
+.as-next button.is-route { background: var(--agent-soft); color: var(--agent-ink); font-weight: 600; }
+
+/* Making room for a pointed control: the sheet drops to a handle on phones, the floating panel tucks to a tab. */
+.as-sheet--min { height: calc(28px + env(safe-area-inset-bottom)); overflow: hidden; }
+.as-sheet--min > :not(.as-grip) { visibility: hidden; }
+@media (min-width: 1024px) {
+  .as-sheet--tucked { width: 44px !important; overflow: hidden; }
+  .as-sheet--tucked > * { visibility: hidden; }
+}
+.gd-slot { padding: 0 var(--s-3) 6px; max-width: calc(var(--content) + 2 * var(--gutter)); width: 100%; margin: 0 auto; }
+@media (max-width: 1023px) { .sh:has(.as-sheet--min) .sh-main { padding-bottom: calc(var(--tabbar-h) + 56px); } }
+
+/* A long page chip never widens the composer past the panel (verifier, 30 Nov: 6 px overflow at 1280/1440). */
+.as-chat, .as-composer, .as-box, .as-chips { min-width: 0; }
+.as-box { grid-template-columns: minmax(0, 1fr); }
+.as-chips { overflow: hidden; }
+.as-chip { max-width: 100%; }
+.as-chip > span { min-width: 0; }
+
+/* Nothing in a reply widens the conversation past its panel: long source labels and card titles wrap or cut. */
+.as-thread { grid-template-columns: minmax(0, 1fr); }
+.as-bot-body > *, .as-blocks > * { min-width: 0; max-width: 100%; }
+.as-refs a { max-width: 100%; min-width: 0; }
+.as-refs .ui-pill { max-width: 100%; white-space: normal; line-height: 1.3; padding-top: 4px; padding-bottom: 4px;
+  text-align: left; overflow-wrap: anywhere; }
+.as-letter b, .as-count-body b, .as-items span { overflow-wrap: anywhere; }

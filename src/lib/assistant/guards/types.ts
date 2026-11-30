@@ -10,6 +10,7 @@ export interface GuardCtx {
   resolve: LineResolver;
   /** How many blocks the reply carries (guard G4: "on your screen" is only true next to one). */
   blockCount: number;
+  pointing?: boolean;
   /** Names of the person and household: a sentence holding one is never cut by narration rules (G5). */
   protectedTerms: string[];
   decisionOutcome?: "approved" | "refused";

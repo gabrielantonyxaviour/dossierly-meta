@@ -183,6 +183,7 @@ export function localEnv(): Env {
     APP_ENV: "local",
     MODELS_DISABLED: e.MODELS_DISABLED ?? "",
     ASSISTANT_MODE: e.ASSISTANT_MODE ?? "off",
+    ASSISTANT_GUIDE: e.ASSISTANT_GUIDE ?? "off",
     ASSISTANT_ALLOW: e.ASSISTANT_ALLOW ?? "",
   };
   g.__settlaLocalEnv = local;

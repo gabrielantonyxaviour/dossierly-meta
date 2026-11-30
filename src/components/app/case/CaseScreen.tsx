@@ -11,6 +11,7 @@ import { ReviewEntry } from "../review/ReviewEntry";
 import { DatesTab, DocumentsTab, TasksTab } from "./CaseTabs";
 import { TimelineTab } from "./TimelineTab";
 import "./case.css";
+import { assist } from "../assistant/guide/assist";
 
 const TABS = ["timeline", "dates", "documents", "tasks"] as const;
 type Tab = (typeof TABS)[number];
@@ -42,10 +43,10 @@ export function CaseScreen() {
       <ReviewEntry c={c} always />
       <div className="cs-tabs">
         <Segmented label={t("sections")} value={tab} onChange={setTab} options={[
-          { value: "timeline", label: t("tab_timeline") },
-          { value: "dates", label: t("tab_dates"), count: openDates },
-          { value: "documents", label: t("tab_documents"), count: c.documents.length },
-          { value: "tasks", label: t("tab_tasks"), count: openTasks },
+          { value: "timeline", label: t("tab_timeline"), attrs: assist("case.tab.timeline") },
+          { value: "dates", label: t("tab_dates"), count: openDates, attrs: assist("case.tab.dates") },
+          { value: "documents", label: t("tab_documents"), count: c.documents.length, attrs: assist("case.tab.documents") },
+          { value: "tasks", label: t("tab_tasks"), count: openTasks, attrs: assist("case.tab.tasks") },
         ]} />
       </div>
       <div role="tabpanel" aria-label={t(`tab_${tab}`)}>
