@@ -31,7 +31,7 @@ export function similar(a: string, b: string): boolean {
 
 export class AgentMode implements ModeHandler {
   readonly bargeIn = true;
-  readonly speculate = true;
+  get speculate() { return !this.thread; }
   private history: ChatMessage[] = [];
   private captured: CapturedItem[] = [];
   private reminded = new Set<string>();
@@ -95,9 +95,17 @@ export class AgentMode implements ModeHandler {
     await this.reply(id, cue, signal, true);
   }
 
+  received(u: Utterance) {
+    if (this.thread && !this.ending) this.userTurn(u);
+  }
+
+  private userTurn(u: Utterance) {
+    this.s.emit({ t: "turn", turn: { id: `${u.id}-u`, who: "user", text: u.text, lang: this.s.lang, via: u.via } });
+  }
+
   async utterance(u: Utterance, signal: AbortSignal): Promise<void> {
     if (this.ending) return;
-    this.s.emit({ t: "turn", turn: { id: `${u.id}-u`, who: "user", text: u.text, lang: this.s.lang, via: u.via } });
+    if (!this.thread) this.userTurn(u);
     await this.reply(u.id, u.text, signal, false);
   }
 

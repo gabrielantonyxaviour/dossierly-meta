@@ -15,7 +15,7 @@ import { Speaker } from "./speaker";
 import { previewLocation, type Transport } from "./transport";
 import { MERGE_MS, caseKeywords, shortId, speechKey } from "./util";
 import { modeHandler, type ModeHandler } from "./modes";
-import { side, type Utterance } from "./utterance";
+import { rememberTurn, side, type Utterance } from "./utterance";
 import { ASR_USER_ERROR, TURN_USER_ERROR, userVoiceError } from "./user-errors";
 
 export type VoiceEnv = Record<string, unknown> & {
@@ -43,7 +43,8 @@ export class VoiceSession {
   private ready = false;
   readonly turns: VoiceTurn[] = [];
 
-  constructor(readonly env: VoiceEnv, readonly ticket: Ticket, readonly t: Transport, private onClose: () => void) {
+  constructor(readonly env: VoiceEnv, readonly ticket: Ticket, readonly t: Transport, private onClose: () => void,
+    private waitUntil?: (work: Promise<void>) => void) {
     this.lang = ticket.l;
     this.case = new VoiceCase(env.CASE_DO, ticket.u);
     this.speaker = new Speaker(getTtsProvider(env, "CALL", this.lang), t, {
@@ -52,16 +53,10 @@ export class VoiceSession {
     }, ticket.u);
   }
 
-  get mode() {
-    return this.ticket.m;
-  }
+  get mode() { return this.ticket.m; }
 
   emit(ev: ServerEvent): boolean {
-    if (ev.t === "turn") {
-      const i = this.turns.findIndex((x) => x.id === ev.turn.id);
-      if (i >= 0) this.turns[i] = ev.turn;
-      else this.turns.push(ev.turn);
-    }
+    if (ev.t === "turn") rememberTurn(this.turns, ev.turn);
     return this.t.event(ev) !== false;
   }
 
@@ -121,10 +116,11 @@ export class VoiceSession {
     }
     if (this.closed || this.ending) return;
     const name = this.snapshot?.profile.fullName ?? null;
-    this.emit({
+    const delivered = this.emit({
       t: "ready", sessionId: this.ticket.s, mode: this.mode === "phone" ? "agent" : this.mode,
       userName: name, lang: this.lang, asr: asrOk,
     });
+    if (!delivered) return this.close("socket_closed");
     this.ready = true;
     this.chain = Promise.resolve(this.handler.ready?.()).catch(() => {
       this.emit({ t: "error", code: "chat_unavailable", error: "Could not open this chat.", fatal: true });
@@ -215,6 +211,7 @@ export class VoiceSession {
       if (this.speaker.busy || this.speaker.speaking) this.speaker.cut();
     }
     this.metrics.set(u.id, u.metric);
+    this.handler.received?.(u);
     const ctl = this.enqueue((signal) => this.handler.utterance(u, signal));
     this.last = { u, ctl, at: Date.now() };
     return ctl;
@@ -270,7 +267,10 @@ export class VoiceSession {
   onAudio(pcm: ArrayBuffer): void { this.mic.send(pcm); }
 
   finish(reason: string): Promise<void> {
-    return this.ending ??= this.end(reason);
+    if (this.ending) return this.ending;
+    this.ending = Promise.resolve().then(() => this.end(reason));
+    this.waitUntil?.(this.ending);
+    return this.ending;
   }
 
   private async end(reason: string): Promise<void> {

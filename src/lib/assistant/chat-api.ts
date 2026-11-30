@@ -10,6 +10,7 @@ export interface ChatApi {
     origin: "page" | "sheet" | "call";
     originPage: OriginPage | null;
     title?: string;
+    callSessionId?: string;
   }): Promise<Thread>;
   get(id: string): Promise<Thread>;
   patch(id: string, patch: { title?: string; pinned?: boolean; archived?: boolean }): Promise<Thread>;

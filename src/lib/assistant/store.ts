@@ -127,16 +127,25 @@ export class ChatStore {
     return rows.map(toThread);
   }
 
-  createThread(input: { origin: "page" | "sheet" | "call"; originPage: OriginPage | null; title?: string }): Thread {
-    return this.sql.transactionSync(() => this.insertThread(input));
+  createThread(input: { origin: Thread["origin"]; originPage: OriginPage | null; title?: string;
+    callSessionId?: string }): Thread {
+    return this.sql.transactionSync(() => {
+      const id = input.callSessionId && input.origin === "call" ? `vc_${input.callSessionId}` : undefined;
+      if (id) {
+        this.writable();
+        const existing = this.sql.exec<ThreadRow>(Q.getThread, id)[0];
+        if (existing) return toThread(existing);
+      }
+      return this.insertThread(input, id);
+    });
   }
 
-  private insertThread(input: { origin: Thread["origin"]; originPage: OriginPage | null; title?: string }): Thread {
+  private insertThread(input: { origin: Thread["origin"]; originPage: OriginPage | null; title?: string },
+    id = newId("th")): Thread {
     this.writable();
     if ((this.sql.exec<{ n: number }>(Q.countThreads)[0]?.n ?? 0) >= CHAT.maxThreadsPerPerson) {
       throw new ChatError(409, "There are too many chats. Delete one first.", "chat_limit");
     }
-    const id = newId("th");
     const at = Date.now();
     this.sql.exec(
       Q.insertThread,

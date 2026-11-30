@@ -22,7 +22,8 @@ export class CallThread {
     if (!env.CASE_DO) throw new Error("Chat storage is unavailable");
     this.chat = chatApi(env.CASE_DO.get(env.CASE_DO.idFromName(ticket.u)));
     const threadId = context.threadId ?? (await this.chat.create({
-      origin: "call", originPage: snapshot ? originPageFor(context.page, snapshot) : null, title: "Call with Mila",
+      origin: "call", callSessionId: ticket.s,
+      originPage: snapshot ? originPageFor(context.page, snapshot) : null, title: "Call with Mila",
     })).id;
     const messages = context.threadId ? await this.chat.history(threadId, 12) : [];
     this.threadId = threadId;

@@ -44,3 +44,33 @@ it("seeds the first reply with the most recent twelve messages and skips a greet
   await session.finish("time_limit");
   expect((await chat.messages(thread.id)).messages).toHaveLength(14);
 });
+
+it("saves the final accepted utterance even if the socket closes before its reply starts", async () => {
+  const { chat, create, replies } = await voiceFixture();
+  const s = create();
+  await s.start();
+  await vi.waitFor(() => expect(replies).toHaveBeenCalledTimes(1));
+  s.onClientText(JSON.stringify({ t: "text", text: "Please remember my letter." }));
+  await s.finish("socket_closed");
+  const [thread] = await chat.list();
+  expect((await chat.messages(thread.id)).messages[0].blocks?.[0]).toMatchObject({
+    type: "call", lines: [{ who: "agent" }, { who: "user", text: "Please remember my letter." }],
+  });
+  expect(replies).toHaveBeenCalledTimes(1);
+});
+
+it("reuses the thread and the note key if a call session is reopened", async () => {
+  const { chat, create, replies } = await voiceFixture();
+  const first = create();
+  const again = create();
+  again.ticket.s = first.ticket.s;
+  for (const [index, session] of [first, again].entries()) {
+    await session.start();
+    await vi.waitFor(() => expect(replies).toHaveBeenCalledTimes(index + 1));
+    session.onClientText(JSON.stringify({ t: "text", text: "What should I bring?" }));
+    await session.finish("user_ended");
+  }
+  const threads = await chat.list();
+  expect(threads).toHaveLength(1);
+  expect((await chat.messages(threads[0].id)).messages).toHaveLength(1);
+});

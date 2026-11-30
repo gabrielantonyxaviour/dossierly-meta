@@ -8,7 +8,7 @@ export class VoiceDO extends DurableObject<Record<string, unknown>> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     try {
-      attachVoiceSocket(server as never, request.headers, this.env as never, () => undefined);
+      attachVoiceSocket(server as never, request.headers, this.env, () => undefined, work => this.ctx.waitUntil(work));
     } catch {
       return Response.json({ error: "Bad voice session", code: "bad_ticket" }, { status: 400 });
     }

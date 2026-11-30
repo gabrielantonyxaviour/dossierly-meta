@@ -13,6 +13,7 @@ export interface ModeHandler {
   /** Join a speaker's utterances split by a short pause, while the first is not yet spoken. */
   readonly merge?: boolean;
   onPage?(context: PageContext): void;
+  received?(u: Utterance): void;
   ready?(): Promise<void>;
   open(signal?: AbortSignal): Promise<void>;
   utterance(u: Utterance, signal: AbortSignal): Promise<void>;

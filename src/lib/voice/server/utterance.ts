@@ -16,3 +16,10 @@ export interface Utterance {
   prefix?: string;
   metric: Metric;
 }
+
+/** Interim and corrected captions replace the same turn without disturbing the spoken order. */
+export function rememberTurn(turns: VoiceTurn[], turn: VoiceTurn) {
+  const index = turns.findIndex(t => t.id === turn.id);
+  if (index === -1) turns.push(turn);
+  else turns[index] = turn;
+}

@@ -69,13 +69,15 @@ export async function handleChatRequest(chat: ChatStore, req: Request, parts: st
       return json({ threads: chat.listThreads({ archived: url.searchParams.get("archived") === "1", page, q }) });
     }
     if (m === "POST") {
-      const input = createSchema.parse(await body());
+      const input = createSchema.extend({
+        callSessionId: z.string().regex(/^[0-9a-f-]{32,36}$/i).optional(),
+      }).refine(v => !v.callSessionId || v.origin === "call").parse(await body());
       return json(
         {
           thread: chat.createThread({
             origin: input.origin,
             originPage: input.originPage ?? null,
-            title: input.title,
+            title: input.title, callSessionId: input.callSessionId,
           }),
         },
         201,
