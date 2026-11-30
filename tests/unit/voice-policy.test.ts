@@ -95,7 +95,7 @@ it("retries an empty transcript once on long recordings and accepts silence on s
 
 it.each([
   [429, { error: { code: "insufficient_quota" } }, "quota"],
-  [429, { error: { status: "RESOURCE_EXHAUSTED", details: [{ "@type": "google.rpc.QuotaFailure" }] } }, "quota"],
+  [429, { error: { status: "RESOURCE_EXHAUSTED", details: [{ "@type": "google.rpc.QuotaFailure" }] } }, "rate_limit"],
   [429, { error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, "rate_limit"],
   [402, { error: { code: "insufficient_quota_error" } }, "quota"],
   [401, { detail: { status: "quota_exceeded" } }, "quota"],
@@ -145,4 +145,15 @@ it("propagates a caller abort during a hung adapter and leaves the backup untouc
   await expect(run).rejects.toMatchObject({ name: "AbortError" });
   expect(backup).not.toHaveBeenCalled();
   expect(coolingFor("openai", "stt")).toBeUndefined();
+});
+
+it.each([
+  ["GenerateRequestsPerMinutePerProjectPerModel", "rate_limit"],
+  ["GenerateRequestsPerDayPerProjectPerModel", "quota"],
+  ["billing_credits_exhausted", "quota"],
+])("classifies Gemini quota violation %s", async (quotaId, failure) => {
+  const res = Response.json({ error: { status: "RESOURCE_EXHAUSTED", details: [
+    { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId }] },
+  ] } }, { status: 429 });
+  expect(await upstreamError(res, new Error("Refused"))).toMatchObject({ failure });
 });

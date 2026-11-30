@@ -3,10 +3,19 @@ import { z } from "zod";
 export type Failure = "quota" | "auth" | "rate_limit" | "server" | "timeout" | "network"
   | "unsupported" | "empty" | "bad_input" | "aborted";
 
+const quotaDetail = z.object({
+  reason: z.string().optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
+  violations: z.array(z.object({
+    quotaMetric: z.string().optional(), quotaId: z.string().optional(),
+    subject: z.string().optional(), description: z.string().optional(),
+  })).optional(),
+});
+
 export const rejectionFields = z.object({
   code: z.union([z.string(), z.number()]).optional(), type: z.string().optional(), param: z.string().optional(),
   message: z.string().optional(), status: z.string().optional(),
-  details: z.array(z.object({ "@type": z.string().optional(), reason: z.string().optional() })).optional(),
+  details: z.array(quotaDetail).optional(),
 });
 const rejection = z.object({ error: rejectionFields.optional(), detail: rejectionFields.optional() });
 const quota = /insufficient_quota|quota_exceeded|credit_balance_exhausted|character_limit|out_of_credits/i;
@@ -37,8 +46,15 @@ export function responseFailure(status: number, payload: unknown): Failure {
   if (status === 400 && (detail?.details?.some(d => d.reason === "API_KEY_INVALID")
     || detail?.code === "API_KEY_INVALID" || (detail?.status === "INVALID_ARGUMENT"
       && /api key (?:not valid|is invalid)/i.test(detail.message ?? "")))) return "auth";
-  if (status === 402 || quota.test(ids) || (status === 429 && detail?.details?.some(d =>
-    /QuotaFailure|QUOTA_EXCEEDED/i.test([d["@type"], d.reason].join(" "))))) return "quota";
+  if (status === 429 && detail?.status === "RESOURCE_EXHAUSTED") {
+    const dailyOrBilling = /daily|per[ _/-]?day|billing|credit[ _-]?(?:balance|exhaust)|1\/d\b/i;
+    const exhausted = detail.details?.some(d => [
+      d.reason, d.metadata?.quota_metric, d.metadata?.quota_limit, d.metadata?.quota_unit,
+      ...(d.violations ?? []).flatMap(v => [v.quotaMetric, v.quotaId, v.subject, v.description]),
+    ].some(value => value && dailyOrBilling.test(value)));
+    return exhausted ? "quota" : "rate_limit";
+  }
+  if (status === 402 || quota.test(ids)) return "quota";
   const message = detail?.message ?? "";
   const unsupported = /(?:model|language|voice|parameter).{0,80}(?:not supported|unsupported|not found|invalid)/i;
   if (status === 400 && (/unsupported|model_not_found|invalid_voice|language_not_supported/i.test(ids)
