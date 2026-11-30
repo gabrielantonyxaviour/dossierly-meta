@@ -18,6 +18,8 @@ type State = {
   open: boolean; snap: Snap; yielded: GuideSnap | null; snapRevision: number;
   threadId: string | null; page: ScreenPage | null; eye: boolean; width: number;
   draft: string; nonce: number;
+  /** The typed draft is sent on arrival (hold to talk on a call), not only typed in. */
+  autoSend: boolean;
 };
 
 const OPEN_KEY = "dossierly:mila:open";
@@ -31,7 +33,7 @@ const read = <T,>(get: () => T, fallback: T): T => { try { return get() ?? fallb
 const write = (fn: () => void) => { try { fn(); } catch { /* storage blocked: conveniences only */ } };
 
 let state: State = { open: false, snap: "half", yielded: null, snapRevision: 0,
-  threadId: null, page: null, eye: true, width: 400, draft: "", nonce: 0 };
+  threadId: null, page: null, eye: true, width: 400, draft: "", nonce: 0, autoSend: false };
 let hydrated = false;
 let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
@@ -73,7 +75,7 @@ export const mila = {
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
   open(opts: { draft?: string; threadId?: string | null } = {}) {
     if (!state.open && typeof document !== "undefined") opener = document.activeElement as HTMLElement | null;
-    set({ open: true, ...(opts.draft !== undefined ? { draft: opts.draft, nonce: state.nonce + 1 } : {}),
+    set({ open: true, ...(opts.draft !== undefined ? { draft: opts.draft, nonce: state.nonce + 1, autoSend: false } : {}),
       ...(opts.threadId !== undefined ? { threadId: opts.threadId } : {}) });
     persist();
   },
@@ -82,9 +84,11 @@ export const mila = {
     if (opener?.isConnected) opener.focus(); // focus goes back to what opened Mila
     opener = null;
   },
-  clearDraft() { if (state.draft) set({ draft: "" }); },
+  clearDraft() { if (state.draft || state.autoSend) set({ draft: "", autoSend: false }); },
+  /** Opens Mila and sends a question as if typed (words from hold to talk). */
+  ask(text: string) { mila.open(); set({ draft: text, nonce: state.nonce + 1, autoSend: true }); },
   /** Types a question into the composer without sending it. */
-  seed(draft: string) { set({ draft, nonce: state.nonce + 1 }); },
+  seed(draft: string) { set({ draft, nonce: state.nonce + 1, autoSend: false }); },
   toggle() { if (state.open) mila.close(); else mila.open(); },
   setSnap(snap: Snap) { set({ snap, yielded: null, snapRevision: state.snapRevision + 1 }); },
   effectiveSnap: (s: State): GuideSnap => s.yielded ?? s.snap,
@@ -114,7 +118,7 @@ export const mila = {
 };
 
 const server: State = { open: false, snap: "half", yielded: null, snapRevision: 0,
-  threadId: null, page: null, eye: true, width: 400, draft: "", nonce: 0 };
+  threadId: null, page: null, eye: true, width: 400, draft: "", nonce: 0, autoSend: false };
 export function useMila<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(mila.subscribe, () => pick(mila.get()), () => pick(server));
 }

@@ -7,6 +7,8 @@ import { clampWidth, mila, PANEL_MAX, PANEL_MIN, useMila, type Snap } from "./st
 import { ThreadList } from "./ThreadList";
 import { useCurrentPage } from "./useAssistPage";
 import { usePrompts } from "./usePrompts";
+import { CallView } from "./call/CallView";
+import { useMilaCall } from "./call/MilaCallProvider";
 
 const media = (q: string) => ({
   subscribe: (l: () => void) => { const m = window.matchMedia(q); m.addEventListener("change", l); return () => m.removeEventListener("change", l); },
@@ -77,7 +79,9 @@ export function MilaSheet() {
   const [view, setView] = useState<"chat" | "chats">("chat");
   const box = useRef<HTMLElement>(null);
   const grip = useGrip(() => box.current?.offsetHeight ?? 400);
+  const call = useMilaCall();
   if (!open) return null;
+  const onCall = !!call?.screen;
 
   const resize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -112,13 +116,18 @@ export function MilaSheet() {
         <AgentAvatar size={22} state="still" />
         <b>{t("name")}</b>
         <span className="as-head-grow" />
+        {call && (
+          <IconButton small icon="phone" label={call.active ? t("callOpen") : t("callStart")}
+            className={call.active ? "as-head-live" : undefined}
+            onClick={() => { setView("chat"); if (call.active) call.showScreen(true); else call.open(); }} />
+        )}
         <IconButton small icon={eye ? "look" : "lock"} label={eye ? t("eyeOn") : t("eyeOff")} onClick={() => mila.setEye(!eye)} />
         <IconButton small icon="chat" label={t("chats")} onClick={() => setView(view === "chats" ? "chat" : "chats")} />
         <IconButton small icon="plus" label={t("newChat")} onClick={() => { mila.setThread(null); setView("chat"); }} />
         <IconLink small icon="external" label={t("openFull")} href={threadId ? `/app/chat?t=${encodeURIComponent(threadId)}` : "/app/chat"} />
         <IconButton small icon="close" label={t("close")} onClick={() => mila.close()} />
       </header>
-      {view === "chats"
+      {onCall ? <CallView /> : view === "chats"
         ? <ThreadList compact onPick={(id) => { mila.setThread(id); setView("chat"); }} />
         : <ChatSection origin="sheet" empty={<SheetEmpty />} />}
     </aside>

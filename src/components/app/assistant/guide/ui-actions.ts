@@ -80,6 +80,16 @@ export function startWalkthrough(id: string, documentId: string | undefined, pus
   }
 }
 
+/** Actions that arrive live from a voice call (pointing, navigating, starting a walkthrough), run once each. */
+export function runLiveActions(actions: unknown, key: string, push: (route: string) => void) {
+  const thread = mila.get().threadId;
+  void runner.run(actions, { key: `${getActivePerson()}:${key}`, fresh: true }, {
+    place: currentPlace, push, followChat: () => mila.open({ threadId: thread }),
+    available: id => !!findTarget(id), point: target => pointer.show({ target }),
+    start: (id, doc) => startWalkthrough(id, doc, push, thread),
+  });
+}
+
 export function useRunUiActions(actions: unknown, { key, fresh }: Message) {
   const router = useRouter();
   useEffect(() => {

@@ -9,6 +9,7 @@ import { Logo } from "../Logo";
 import { AgentAvatar, AgentOrb, Avatar, ToastProvider } from "@/components/ui";
 import { MilaGuideMount, MilaMount, MilaProvider, useMilaDocked, useMilaEnabled } from "./assistant/MilaProvider";
 import { mila, useMila } from "./assistant/store";
+import { useTalkClick } from "./assistant/call/MilaCallProvider";
 import { noSheet } from "./assistant/pages";
 import { CaseDataProvider, StaticCaseData, useCaseData } from "./shell/case-data";
 import type { CaseSnapshot } from "@/lib/case/types";
@@ -72,6 +73,7 @@ function AskItem({ item, path }: { item: NavItem; path: string }) {
 }
 
 function Sidebar({ path }: { path: string }) {
+  const talk = useTalkClick();
   const t = useT("shell");
   const { holder } = useCaseData();
   const unread = useUnread();
@@ -84,7 +86,7 @@ function Sidebar({ path }: { path: string }) {
         <hr />
         {SIDE_MORE.map((n) => <SideLink key={n.href} item={n} path={path} badge={n.href === "/app/notifications" ? unread : undefined} />)}
       </nav>
-      <Link href="/app/call" className="sh-talk">
+      <Link href="/app/call" className="sh-talk" onClick={talk}>
         <AgentOrb size={36} icon="phone" />
         <span><b>{t("talkTitle")}</b><small>{t("talkSub")}</small></span>
       </Link>

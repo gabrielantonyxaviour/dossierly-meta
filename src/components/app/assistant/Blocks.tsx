@@ -95,6 +95,31 @@ function Walked({ b }: { b: Extract<Block, { type: "walkthrough_done" }> }) {
     : <div className="as-block as-walked">{body}</div>;
 }
 
+const dur = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const ACTION_ICON = { task: "task", deadline: "calendar", reminder: "bell" } as const;
+
+/** The saved record of a voice call: duration, what Mila showed and did, the transcript behind a toggle. */
+function CallCard({ b }: { b: Extract<Block, { type: "call" }> }) {
+  const t = useT("assistant");
+  return (
+    <div className="as-block as-call">
+      <div className="as-call-head"><Icon name="phone" size={15} /><b>{t("callCardTitle")}</b><small className="ui-num">{dur(b.durationSec)}</small></div>
+      {(b.shown.length > 0 || b.actions.length > 0) && (
+        <ul>
+          {b.shown.map((x, i) => <li key={`s${i}`}><Icon name="look" size={13} /> {t("callCardShowed", { label: x.label })}</li>)}
+          {b.actions.map((x, i) => <li key={`a${i}`}><Icon name={ACTION_ICON[x.kind]} size={13} /> {x.title}</li>)}
+        </ul>
+      )}
+      {b.lines.length > 0 && (
+        <details>
+          <summary>{t("callCardTranscript")}</summary>
+          <ol>{b.lines.map((l, i) => <li key={i}><b>{l.who === "agent" ? t("name") : t("callYou")}</b>{l.text}</li>)}</ol>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function Blocks({ blocks }: { blocks?: Block[] }) {
   if (!blocks?.length) return null;
   return (
@@ -107,6 +132,7 @@ export function Blocks({ blocks }: { blocks?: Block[] }) {
           case "letter": return <Letter key={i} b={b} />;
           case "deadline_preview": return <Preview key={i} b={b} />;
           case "walkthrough_done": return <Walked key={i} b={b} />;
+          case "call": return <CallCard key={i} b={b} />;
           default: return null;
         }
       })}

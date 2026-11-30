@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { tNow } from "@/lib/i18n/current";
 import { AgentCall } from "./AgentCall";
 import { VoiceScreen } from "./Screen";
+import { useMilaCall } from "@/components/app/assistant/call/MilaCallProvider";
 
 /** Onboarding's server-written opening line for the welcome call, from the current case. */
 function useWelcomeScript(on: boolean): { script: string | null; error: string | null; retry: () => void } {
@@ -35,6 +36,14 @@ export function CallScreen({ welcome = false }: { welcome?: boolean }) {
   const router = useRouter();
   const close = () => (history.length > 1 ? router.back() : router.push("/app"));
   const { script, error, retry } = useWelcomeScript(welcome);
+  const mila = useMilaCall();
+  // With Mila on, Talk is a call with her beside the page: hand over and go back to where the person was.
+  useEffect(() => {
+    if (welcome || !mila) return;
+    if (!mila.active) mila.open(); else mila.showScreen(true);
+    close();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!welcome && mila) return null;
   if (!welcome) return <AgentCall mode="agent" immersive autoStart onClose={close} />;
   if (!script) {
     return (

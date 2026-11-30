@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useTalkClick } from "../assistant/call/MilaCallProvider";
 import { daysBetween, warsawDate, warsawToday } from "@/lib/case/next-step";
 import type { CaseSnapshot } from "@/lib/case/types";
 import { ButtonLink, Card, CheckCircle, Pill, Row, Section, useToast } from "@/components/ui";
@@ -21,10 +22,11 @@ const ACTIONS: { href: string; icon: IconName; key: string }[] = [
 
 export function QuickActions() {
   const t = useT("home");
+  const talk = useTalkClick();
   return (
     <nav className="hm-actions" aria-label={t("quickActions")}>
       {ACTIONS.map((a) => (
-        <Link key={a.href} href={a.href} className="hm-action">
+        <Link key={a.href} href={a.href} className="hm-action" onClick={a.href === "/app/call" ? talk : undefined}>
           <span className="hm-action-icon"><Icon name={a.icon} size={22} /></span>
           <b>{t(a.key)}</b>
           <small>{t(`${a.key}Sub`)}</small>

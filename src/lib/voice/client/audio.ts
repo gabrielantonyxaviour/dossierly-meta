@@ -39,8 +39,34 @@ export class Player {
   private ends = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   current: string | null = null;
+  /** Everything played passes through here, so a voice ring can read how loud the agent is right now. */
+  private out: AudioNode;
+  private meter: AnalyserNode | null = null;
+  private buf = new Float32Array(1024);
 
-  constructor(private ctx: AudioContext, private onDone: (id: string) => void, private onIdle: () => void) {}
+  constructor(private ctx: AudioContext, private onDone: (id: string) => void, private onIdle: () => void) {
+    this.out = ctx.destination;
+    try {
+      const a = ctx.createAnalyser();
+      a.fftSize = 1024;
+      a.smoothingTimeConstant = 0.1;
+      a.connect(ctx.destination);
+      this.meter = a;
+      this.out = a;
+    } catch { /* no analyser here: playback goes straight out and the level reads 0 */ }
+  }
+
+  /** Loudness of what is playing now, 0–1 on a speech scale (about -58 dB silent, -14 dB full). */
+  level(): number {
+    const a = this.meter;
+    if (!a || !this.active) return 0;
+    if (this.buf.length !== a.fftSize) this.buf = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(this.buf);
+    let sum = 0;
+    for (let i = 0; i < this.buf.length; i++) sum += this.buf[i]! * this.buf[i]!;
+    const rms = Math.sqrt(sum / this.buf.length);
+    return rms > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(rms) + 58) / 44)) : 0;
+  }
 
   get active(): boolean {
     return this.sources.size > 0 || this.ctx.currentTime < this.next;
@@ -55,7 +81,7 @@ export class Player {
     for (let i = 0; i < n; i++) ch[i] = view.getInt16(i * 2, true) / 0x8000;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.ctx.destination);
+    src.connect(this.out);
     const at = Math.max(this.ctx.currentTime + 0.04, this.next);
     src.start(at);
     this.next = at + buf.duration;

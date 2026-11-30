@@ -7,6 +7,8 @@ import { useActivePerson, firstNameOf } from "../people/usePeople";
 import { useCaseData } from "../shell/case-data";
 import type { PageContext } from "./store";
 import { usePageLabel } from "./usePrompts";
+import { MicButton } from "./call/MicButton";
+import { useMilaCall } from "./call/MilaCallProvider";
 
 const online = {
   subscribe: (l: () => void) => {
@@ -21,6 +23,8 @@ export function MilaComposer(p: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; onStop: () => void; busy: boolean;
   chip: PageContext | null; onDropChip: () => void; prompts: string[]; onPrompt: (q: string) => void;
   leftToday: number | null; locked: boolean; focusKey: string; onEscape?: () => void;
+  /** Dictated words, added to the box (never sent by themselves). */
+  onDictated: (text: string) => void;
 }) {
   const t = useT("assistant");
   const label = usePageLabel();
@@ -28,6 +32,7 @@ export function MilaComposer(p: {
   const { people } = useCaseData().directory;
   const isOnline = useSyncExternalStore(online.subscribe, online.get, () => true);
   const ta = useRef<HTMLTextAreaElement>(null);
+  const call = useMilaCall();
   const viewed = person !== "me" ? people?.find((x) => x.id === person) : undefined;
   const other = viewed?.name ? firstNameOf(viewed.name) : null;
 
@@ -88,6 +93,13 @@ export function MilaComposer(p: {
         <div className="as-box-row">
           {p.leftToday !== null && p.leftToday <= 3 && <span className="as-left">{t("leftToday", { n: p.leftToday })}</span>}
           <span className="as-grow" />
+          <MicButton onText={p.onDictated} disabled={!isOnline || p.busy} />
+          {call && (
+            <button type="button" className="as-tool" disabled={!isOnline} aria-label={call.active ? t("callOpen") : t("callStart")}
+              onClick={() => (call.active ? call.showScreen(true) : call.open())}>
+              <Icon name="phone" size={18} />
+            </button>
+          )}
           {p.busy
             ? <button type="button" className="as-send as-send--stop" onClick={p.onStop} aria-label={t("stop")}><Icon name="stop" size={15} /></button>
             : <button type="submit" className="as-send" disabled={!p.value.trim() || !isOnline} aria-label={t("send")}><Icon name="send" size={18} /></button>}

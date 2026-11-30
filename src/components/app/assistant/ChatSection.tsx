@@ -94,6 +94,7 @@ export function ChatSection({ origin, empty, booting = false }: {
   const eye = useMila((s) => s.eye);
   const seed = useMila((s) => s.draft);
   const nonce = useMila((s) => s.nonce);
+  const autoSend = useMila((s) => s.autoSend);
   const chat = useThread(threadId, origin);
   const prompts = usePrompts(page?.page);
   const label = usePageLabel();
@@ -123,6 +124,12 @@ export function ChatSection({ origin, empty, booting = false }: {
     setDraft("");
     void chat.send(text, context, a?.type === "route" ? { route_choice: { walkthrough: a.walkthrough, route: a.route } } : {});
   };
+  // Words from hold to talk arrive to be sent, not only typed in.
+  useEffect(() => {
+    if (!autoSend || !seed.trim()) return;
+    const id = setTimeout(() => ask(seed.trim()), 0);
+    return () => clearTimeout(id);
+  }, [nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const messages = guide ? chat.messages : chat.messages.flatMap(withoutGuide);
   const asked = new Set(chat.messages.filter((m) => m.role === "user").map((m) => m.text));
   const opening = booting || chat.loading || chat.failure?.code === "load";
@@ -162,6 +169,7 @@ export function ChatSection({ origin, empty, booting = false }: {
         prompts={fresh ? prompts.filter((p) => !asked.has(p)) : []} onPrompt={ask}
         leftToday={chat.leftToday} locked={chat.leftToday === 0}
         focusKey={`${threadId}:${nonce}`} onEscape={origin === "sheet" ? () => mila.close() : undefined}
+        onDictated={(said) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${said}` : said))}
       />
     </div>
   );

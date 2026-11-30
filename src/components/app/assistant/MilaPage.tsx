@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n/client";
 import { firstName } from "../format";
 import { useCaseData } from "../shell/case-data";
 import { ChatSection } from "./ChatSection";
+import { CallView } from "./call/CallView";
+import { useMilaCall } from "./call/MilaCallProvider";
 import { mila, useMila } from "./store";
 import { ThreadList } from "./ThreadList";
 
@@ -48,6 +50,7 @@ export function MilaPage() {
     if (now !== want) router.replace(want, { scroll: false });
   }, [threadId, router]);
 
+  const call = useMilaCall();
   const pick = (id: string) => { mila.setThread(id); setRail(false); };
   const fresh = () => { mila.setThread(null); setRail(false); };
   return (
@@ -61,6 +64,8 @@ export function MilaPage() {
         <div className="as-page-actions">
           <IconButton className="as-page-menu" icon="chat" label={t("chatsMenu")} onClick={() => setRail(true)} />
           <IconButton icon="plus" label={t("newChat")} onClick={fresh} />
+          {call && <IconButton icon="phone" label={call.active ? t("callOpen") : t("callStart")}
+            onClick={() => (call.active ? call.showScreen(true) : call.open())} />}
         </div>
       </header>
       <div className="as-page-body">
@@ -68,7 +73,8 @@ export function MilaPage() {
           <Button className="as-rail-new" variant="secondary" icon="plus" onClick={fresh}>{t("newChat")}</Button>
           <ThreadList onPick={pick} />
         </aside>
-        <ChatSection origin="page" empty={<PageEmpty />} booting={!!wanted && wanted !== threadId} />
+        {call?.screen ? <div className="as-page-call"><CallView /></div>
+          : <ChatSection origin="page" empty={<PageEmpty />} booting={!!wanted && wanted !== threadId} />}
       </div>
       <Sheet open={rail} onClose={() => setRail(false)} title={t("chats")}>
         <Button variant="secondary" icon="plus" block onClick={fresh}>{t("newChat")}</Button>

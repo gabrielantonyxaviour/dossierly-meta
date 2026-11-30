@@ -9,6 +9,8 @@ import { noSheet } from "./pages";
 import { mila, useMila } from "./store";
 import "./assistant.css";
 import { AssistLayer } from "./guide/AssistLayer";
+import { MilaCallProvider } from "./call/MilaCallProvider";
+import { CallWindow } from "./call/CallWindow";
 
 const GuideEnabled = createContext(false);
 export const useGuideEnabled = () => useContext(GuideEnabled);
@@ -86,7 +88,9 @@ export function MilaProvider({ enabled, guide, children }: { enabled: boolean; g
   const on = enabled && !off;
   return (
     <Enabled.Provider value={on}>
-      <GuideEnabled.Provider value={on && guide}>{children}{on && <Shortcuts />}</GuideEnabled.Provider>
+      <GuideEnabled.Provider value={on && guide}>
+        {on ? <MilaCallProvider>{children}<Shortcuts /><CallWindow /></MilaCallProvider> : children}
+      </GuideEnabled.Provider>
     </Enabled.Provider>
   );
 }

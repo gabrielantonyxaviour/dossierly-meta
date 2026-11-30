@@ -10,6 +10,7 @@ import { announceCaseChange } from "@/components/app/shell/case-data";
 import { TEST_LINES, TEST_LINES_VERSION } from "../clips";
 import { frames, Mic, Player } from "./audio";
 import type { AgentCall, AgentCallOptions, CallStatus, IntakeResult } from "./types";
+import { smoothedLevels } from "./levels";
 
 export type { AgentCall, AgentCallOptions, CallStatus, IntakeResult } from "./types";
 
@@ -36,6 +37,7 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
   const [lang, setLang] = useState(opts.lang ?? "en");
   const [clipBusy, setClipBusy] = useState(false);
   const [micWaiting, setMicWaiting] = useState(false);
+  const [connectedAt, setConnectedAt] = useState<number | null>(null);
 
   const ws = useRef<WebSocket | null>(null);
   const ctx = useRef<AudioContext | null>(null);
@@ -44,6 +46,7 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
   const audioRate = useRef(16000);
   const mutedRef = useRef(false);
   const clipping = useRef(false);
+  const micLevel = useRef(0);
   const optsRef = useRef(opts);
   useEffect(() => {
     optsRef.current = opts;
@@ -76,6 +79,7 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
     switch (ev.t) {
       case "ready":
         setStatus("live");
+        setConnectedAt(Date.now());
         setUserName(ev.userName);
         setLang(ev.lang);
         break;
@@ -133,12 +137,15 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
         setStatus("ended");
         announceCaseChange();
         break;
+      default:
+        optsRef.current.onExtra?.(ev);
     }
   }, []);
 
   const start = useCallback(async () => {
     if (ws.current) return;
     setStatus("connecting");
+    setConnectedAt(null);
     setError(null);
     setTurns([]);
     setCoach([]);
@@ -160,6 +167,7 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
       try {
         await m.start((pcm, lvl) => {
           setLevel(lvl);
+          micLevel.current = mutedRef.current || !(lvl > 0) ? 0 : Math.min(1, Math.max(0, (20 * Math.log10(lvl) + 58) / 44));
           if (clipping.current) return;
           const silent = mutedRef.current || (gate && player.current?.active);
           send(silent ? new ArrayBuffer(pcm.byteLength) : pcm);
@@ -174,7 +182,8 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
       const res = await fetch("/api/voice/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode: optsRef.current.mode, lang: optsRef.current.lang, script: optsRef.current.script }),
+        body: JSON.stringify({ ...(optsRef.current.extras?.() ?? {}), mode: optsRef.current.mode, lang: optsRef.current.lang,
+          script: optsRef.current.script }),
       });
       const data = (await res.json().catch(() => ({}))) as { path?: string; lang?: string; error?: string };
       if (!res.ok || !data.path) throw new Error(data.error ?? "Could not start the call");
@@ -262,6 +271,11 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
     }
   }, []);
 
+  const sendPage = useCallback((context: unknown) => { if (context) send(JSON.stringify({ t: "page", context })); }, []);
+
+  const [levels] = useState(smoothedLevels);
+  useEffect(() => levels.bind(() => player.current?.level() ?? 0, () => micLevel.current), [levels]);
+
   const dismissDoc = useCallback((docId: string) => setDocs((d) => d.filter((x) => x.docId !== docId)), []);
 
   useEffect(() => () => {
@@ -269,5 +283,6 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
     teardown();
   }, [teardown]);
 
-  return { status, error, turns, partial, speaking, level, muted, metrics, coach, docs, captured, feedback, intake, userName, lang, clipBusy, micWaiting, start, stop, sendText, setMuted, playClip, dismissDoc };
+  return { status, error, turns, partial, speaking, level, muted, metrics, coach, docs, captured, feedback, intake, userName, lang,
+    clipBusy, micWaiting, start, stop, sendText, setMuted, playClip, dismissDoc, sendPage, levels, connectedAt };
 }
