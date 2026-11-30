@@ -1,10 +1,12 @@
-import type { speechProvider } from "../../model/roles";
+import type { SpeechProviderName } from "./chain";
 import type { FetchLike } from "../../model/net";
 
 export type { FetchLike };
-export type SpeechProviderName = ReturnType<typeof speechProvider>;
+export type { SpeechProviderName };
 
 export interface SpeechClip {
+  signal?: AbortSignal;
+  userId?: string;
   bytes: Uint8Array;
   format: "wav" | "mp3";
   lang?: string;
@@ -12,6 +14,7 @@ export interface SpeechClip {
 }
 
 export interface AsrOptions {
+  languagesRequired?: string[];
   languageBias: string[];
   keywords: string[];
 }
@@ -22,7 +25,8 @@ export interface AsrHandlers {
   /** Position of the last speech sample in the input stream, if known. */
   onSpeechEnd(audioMs: number | null): void;
   onFinal(text: string, turnId: string): void;
-  onError(message: string): void;
+  onError(message: string, status?: number): void;
+  onTurnLost?(): void;
   onClose(): void;
 }
 
@@ -49,6 +53,10 @@ export interface SttProvider extends SpeechProvider {
 }
 
 export interface SpeechInput {
+  /** Provider audio arrived, even if verification still holds it back. */
+  onFirstAudio?(): void;
+  onUsage?(costUsd: number): void;
+  onServed?(provider: SpeechProviderName, model: string): void;
   text: string;
   lang: string;
   role: "agent" | "official" | "tester";

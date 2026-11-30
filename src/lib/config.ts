@@ -27,7 +27,7 @@ export const META_BASE_URL = "https://api.meta.ai/v1";
 export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
 /** Who provides a model. Routing is per role and per content origin (see resolveRole). */
-export type Provider = "meta" | "anthropic" | "elevenlabs" | "openai";
+export type Provider = "meta" | "anthropic" | import("./voice/providers/chain").SpeechProviderName;
 /**
  * Where the content of a call came from. "user" is a real person's letters, photos, messages, voice or case data;
  * "demo" is the fictional demo persona and generated sample letters; "eval" is the evaluation harness.

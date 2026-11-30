@@ -3,6 +3,7 @@ import {
   OPENAI_STT_LIVE_MODEL, OPENAI_STT_MODEL, OPENAI_TTS_MODEL, ROLE_DEFAULTS, USER_ROLE_DEFAULTS, USER_TASK_MODEL,
   type ContentOrigin, type ModelTask, type Provider, type ReasoningEffort, type Role, type Route,
 } from "../config";
+import { parseChain, type SpeechProviderName } from "../voice/providers/chain";
 import { assertProviderAllowed, normaliseOrigin, providerAllowed } from "./gate";
 
 export type EnvLike = object | undefined;
@@ -43,13 +44,23 @@ export function openAiBatchModel(env: EnvLike): string {
   return read(env, "OPENAI_STT_MODEL") || OPENAI_STT_MODEL;
 }
 
-export function speechProvider(role: SpeechService, env: EnvLike): "openai" | "elevenlabs" {
-  const serviceVar = role === "asr" ? "VOICE_STT_PROVIDER" : "VOICE_TTS_PROVIDER";
-  return read(env, serviceVar).toLowerCase() === "elevenlabs" ? "elevenlabs" : "openai";
+export function speechProvider(role: SpeechService, env: EnvLike): SpeechProviderName {
+  return parseChain(env, role === "asr" ? "stt" : "tts").names[0];
 }
 
 function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, scope: string): RoleConfig {
-  if (speechProvider(role, env) === "openai") {
+  const provider = speechProvider(role, env);
+  if (provider === "gemini" || provider === "sarvam") {
+    const gemini = provider === "gemini";
+    const model = role === "asr"
+      ? (gemini ? read(env, "GEMINI_STT_LIVE_MODEL") || "gemini-3.5-transcribe-live" : "saaras:v4")
+      : (gemini ? read(env, "GEMINI_TTS_MODEL") || "gemini-3.8-flash-lite-tts" : "bulbul:v4-flash");
+    return {
+      name: role, origin, provider, effort: "minimal", model, apiKey: provider.toUpperCase() + "_API_KEY",
+      baseUrl: gemini ? "https://generativelanguage.googleapis.com" : "https://api.sarvam.ai",
+    };
+  }
+  if (provider === "openai") {
     return {
       name: role, origin, provider: "openai", effort: "minimal", apiKey: "OPENAI_API_KEY",
       baseUrl: OPENAI_BASE_URL,

@@ -60,6 +60,15 @@ export type Env = {
   OPENAI_VOICE_AGENT?: string;
   OPENAI_VOICE_OFFICIAL?: string;
   VOICE_TEXT_ONLY_LANGS?: string;
+  VOICE_STT_CHAIN?: string;
+  VOICE_TTS_CHAIN?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_STT_MODEL?: string;
+  GEMINI_STT_LIVE_MODEL?: string;
+  GEMINI_TTS_MODEL?: string;
+  GEMINI_VOICE_AGENT?: string;
+  GEMINI_VOICE_OFFICIAL?: string;
+  SARVAM_API_KEY?: string;
   VOICE_STT_PROVIDER?: string;
   VOICE_TTS_PROVIDER?: string;
   /** Deprecated deployment setting. User content is always blocked from Meta. */

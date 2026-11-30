@@ -29,7 +29,9 @@ describe("speech provider selection", () => {
     expect(error).toBeUndefined();
     expect(config.env).toHaveProperty("larinova");
     for (const worker of [config, ...Object.values(config.env)]) {
-      expect(worker.vars).toMatchObject(switched);
+      expect(worker.vars).toMatchObject({
+        VOICE_STT_CHAIN: "openai,gemini,elevenlabs,sarvam", VOICE_TTS_CHAIN: "openai,gemini,elevenlabs,sarvam",
+      });
     }
   });
 
