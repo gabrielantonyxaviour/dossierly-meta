@@ -11,6 +11,10 @@ it("matches Sarvam speech capabilities including locale subtags and omits unsupp
   expect(supportsLanguage("sarvam", "pl", "stt")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "tts")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "stt")).toBe(true);
+  expect(supportsLanguage("gemini", "ta", "stt")).toBe(false);
+  expect(supportsLanguage("gemini", "ta", "tts")).toBe(true);
+  expect(supportsLanguage("gemini", "uk", "stt")).toBe(true);
+  expect(supportsLanguage("gemini", "uk", "tts")).toBe(false);
 });
 
 it("uploads a clip with a documented model, locale, and JSON vocabulary field", async () => {

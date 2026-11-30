@@ -52,16 +52,16 @@ it("writes one measurement per configured provider/language/lane and never repea
   await runBakeoff();
   const rows = (await readFile(join(output(), "results-chain.csv"), "utf8")).trimEnd().split("\n").slice(1);
   expect(rows).toHaveLength(60);
-  expect(rows.filter(s => s.endsWith('"ok"'))).toHaveLength(39);
+  expect(rows.filter(s => s.endsWith('"ok"'))).toHaveLength(36);
   expect(rows.filter(s => s.endsWith('"not_configured"'))).toHaveLength(15);
-  expect(rows.filter(s => s.endsWith('"unsupported_language"'))).toHaveLength(6);
-  expect(state.utterances).toBe(13);
+  expect(rows.filter(s => s.endsWith('"unsupported_language"'))).toHaveLength(9);
+  expect(state.utterances).toBe(12);
   const ceiling = rows.reduce((sum, row) => sum + Number(row.split('","').at(-2)), 0);
   expect(ceiling).toBeGreaterThan(0);
   expect(ceiling).toBeLessThanOrEqual(0.5);
   expect((await readFile(join(output(), "ta/gemini-chain.wav"))).toString("ascii", 0, 4)).toBe("RIFF");
   await expect(runBakeoff()).rejects.toMatchObject({ code: "EEXIST" });
-  expect(state.utterances).toBe(13);
+  expect(state.utterances).toBe(12);
 });
 
 it("records refusals, skips repeat attempts and still benchmarks STT on shared audio", async () => {
@@ -71,7 +71,7 @@ it("records refusals, skips repeat attempts and still benchmarks STT on shared a
   const rows = (await readFile(join(output(), "results-chain.csv"), "utf8")).trimEnd().split("\n");
   expect(rows.filter(s => s.endsWith('"refused_http_429"'))).toHaveLength(1);
   expect(rows.filter(s => s.endsWith('"skipped_refused_http_429"'))).toHaveLength(4);
-  expect(state.reads).toBe(13);
+  expect(state.reads).toBe(12);
   expect(rows.some(s => s.startsWith('"openai","ta","clip"') && s.endsWith('"ok"'))).toBe(true);
   expect(rows.some(s => s.startsWith('"gemini","ta","tts"') && s.endsWith('"ok"'))).toBe(true);
 });
