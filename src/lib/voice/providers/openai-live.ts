@@ -54,7 +54,8 @@ export class OpenAiRealtime implements LiveAsr {
     const generation = ++this.generation;
     await primeVoiceBudget(this.env);
     assertVoiceAllowed(this.env);
-    const res = await this.upgradeFetch(`${this.cfg.baseUrl}/v1/realtime?intent=transcription`, {
+    const upgrade = this.upgradeFetch; // unbound: Workers' fetch throws when called as a method
+    const res = await upgrade(`${this.cfg.baseUrl}/v1/realtime?intent=transcription`, {
       headers: { Upgrade: "websocket", Authorization: `Bearer ${this.cfg.apiKey}` }, signal: this.controller.signal,
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;

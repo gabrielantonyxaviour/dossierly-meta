@@ -44,7 +44,8 @@ export class SarvamLive implements LiveAsr {
       encoding: "linear16", sample_rate: "16000", mode: "verbatim", endpointing: "manual", stream_type: "fast",
     });
     // Send vocabulary in-band so case terms do not appear in URLs.
-    const res = await this.f(this.cfg.baseUrl + "/speech-to-text-realtime/ws?" + params, {
+    const f = this.f; // unbound: Workers' fetch throws when called as a method
+    const res = await f(this.cfg.baseUrl + "/speech-to-text-realtime/ws?" + params, {
       headers: { Upgrade: "websocket", "api-subscription-key": this.cfg.apiKey }, signal: this.abort.signal,
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;

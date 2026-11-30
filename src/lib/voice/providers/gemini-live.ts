@@ -55,7 +55,8 @@ export class GeminiLive implements LiveAsr {
   }
 
   private async setup(key: string, signal: AbortSignal) {
-    const res = await this.request(endpoint, { signal, headers: { Upgrade: "websocket", "x-goog-api-key": key } });
+    const request = this.request; // unbound: Workers' fetch throws when called as a method
+    const res = await request(endpoint, { signal, headers: { Upgrade: "websocket", "x-goog-api-key": key } });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
     if (!ws) {
       throw await upstreamError(res, geminiFailure(res.status));
