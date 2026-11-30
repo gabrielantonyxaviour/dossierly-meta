@@ -8,30 +8,20 @@ import { clientEventSchema, type ServerEvent, type VoiceTurn } from "../protocol
 import type { Ticket } from "../token";
 import { ModelError } from "../../model/types";
 import { getSttProvider, getTtsProvider } from "../providers";
-import type { LiveAsr } from "../providers/types";
+import { Microphone } from "./microphone";
 import { TurnClock, type Metric } from "./metrics";
 import { VoiceCase, type CaseNamespace } from "./case";
 import { Speaker } from "./speaker";
 import type { Transport } from "./transport";
-import { MERGE_MS, caseKeywords, looksPolish, shortId, speechKey } from "./util";
+import { MERGE_MS, caseKeywords, shortId, speechKey } from "./util";
 import { modeHandler, type ModeHandler } from "./modes";
-import { ASR_RECONNECTING, ASR_USER_ERROR, logAsrFailure, TURN_USER_ERROR, userVoiceError } from "./user-errors";
+import { side, type Utterance } from "./utterance";
+import { ASR_USER_ERROR, TURN_USER_ERROR, userVoiceError } from "./user-errors";
 
-export type VoiceEnv = Record<string, unknown> & { CASE_DO?: CaseNamespace; ELEVENLABS_API_KEY?: string; MODEL_API_KEY?: string; ELEVENLABS_DAILY_CHAR_CAP?: string };
-export type Via = NonNullable<VoiceTurn["via"]>;
-
-const side = (u: Utterance) => u.as ?? (looksPolish(u.text) ? "official" : "user");
-
-export interface Utterance {
-  id: string;
-  text: string;
-  via: Via;
-  /** Forced attribution (typed text or the test-official clip). */
-  as?: "user" | "official";
-  /** Held words this turn continues (a pause mid-sentence), already included in `text`. */
-  prefix?: string;
-  metric: Metric;
-}
+export type VoiceEnv = Record<string, unknown> & {
+  CASE_DO?: CaseNamespace; ELEVENLABS_API_KEY?: string; MODEL_API_KEY?: string; ELEVENLABS_DAILY_CHAR_CAP?: string;
+};
+export type { Utterance, Via } from "./utterance";
 
 export class VoiceSession {
   readonly case: VoiceCase;
@@ -39,7 +29,7 @@ export class VoiceSession {
   readonly lang: string;
   snapshot: CaseSnapshot | null = null;
   caseText = "";
-  private asr: LiveAsr | null = null;
+  private mic = new Microphone();
   private handler!: ModeHandler;
   private chain: Promise<void> = Promise.resolve();
   private turnAbort: AbortController | null = null;
@@ -80,10 +70,15 @@ export class VoiceSession {
     } catch {
       this.caseText = "CASE: not available right now.";
     }
+    if (this.closed) return;
     this.handler = modeHandler(this);
-    const bias = this.mode === "counter" || this.mode === "rehearse" ? ["pl", this.lang] : this.lang === "pl" ? ["pl"] : [this.lang, "pl"];
-    const options = { languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot) };
-    this.asr = getSttProvider(this.env).live(options, {
+    const bilingual = this.mode === "counter" || this.mode === "rehearse";
+    const bias = bilingual ? ["pl", this.lang] : [this.lang, "pl"];
+    const options = {
+      languageBias: [...new Set(bias)], keywords: caseKeywords(this.snapshot),
+      languagesRequired: bilingual ? bias : [this.lang],
+    };
+    const asr = getSttProvider(this.env).live(options, {
       onSpeechStart: () => {
         this.speechSource = this.source;
         this.emit({ t: "asr", phase: "start" });
@@ -92,40 +87,45 @@ export class VoiceSession {
       onPartial: (text) => this.onPartial(text),
       onSpeechEnd: (audioMs) => {
         // True speech end = now minus the audio we have already streamed past it.
-        const lag = audioMs !== null && this.asr ? Math.max(0, this.asr.sentMs - audioMs) : 0;
+        const lag = audioMs !== null ? Math.max(0, this.mic.sentMs - audioMs) : 0;
         this.speechEndAt = Date.now() - lag;
         this.emit({ t: "asr", phase: "end" });
         this.speculate();
       },
       onFinal: (text) => this.onFinal(text),
-      onError: (m) => { logAsrFailure(m); this.emit({ t: "error", error: ASR_USER_ERROR, code: "asr" }); },
-      onClose: () => {
-        if (!this.closed) this.emit({ t: "error", error: ASR_RECONNECTING, code: "asr_closed" });
-        if (!this.closed) void this.reconnectAsr();
+      onTurnLost: () => {
+        this.lastPartial = "";
+        this.speechEndAt = null;
+        this.spec?.ctl.abort();
+        if (this.spec) this.speaker.cut();
+        this.spec = null;
       },
+      onError: () => this.emit({ t: "error", error: ASR_USER_ERROR, code: "asr" }),
+      onClose: () => {},
     }, this.ticket.u);
     let asrOk = true;
-    this.lastAudioAt = Date.now();
-    this.startKeepalive();
     try {
-      await this.asr.connect();
+      await this.mic.connect(asr);
     } catch (e) {
       asrOk = false;
-      this.emit({ t: "error", error: userVoiceError(e, ASR_USER_ERROR, (x) => x instanceof ModelError), code: e instanceof ModelError ? e.code : "asr_unavailable" });
+      this.emit({
+        t: "error", error: userVoiceError(e, ASR_USER_ERROR, (x) => x instanceof ModelError),
+        code: e instanceof ModelError ? e.code : "asr_unavailable",
+      });
     }
+    if (this.closed) return;
     const name = this.snapshot?.profile.fullName ?? null;
-    this.emit({ t: "ready", sessionId: this.ticket.s, mode: this.mode === "phone" ? "agent" : this.mode, userName: name, lang: this.lang, asr: asrOk });
+    this.emit({
+      t: "ready", sessionId: this.ticket.s, mode: this.mode === "phone" ? "agent" : this.mode,
+      userName: name, lang: this.lang, asr: asrOk,
+    });
     this.enqueue(() => this.handler.open());
-    // Previews: which Cloudflare location runs this session (provider availability differs by region).
-    if (this.env.APP_ENV !== "production") void fetch("https://cloudflare.com/cdn-cgi/trace").then((r) => r.text()).then((t) => this.emit({ t: "debug", info: { colo: /colo=(\w+)/.exec(t)?.[1] ?? "?", loc: /loc=(\w+)/.exec(t)?.[1] ?? "?" } })).catch(() => undefined);
+    // Preview diagnostics include the Cloudflare location.
+    if (this.env.APP_ENV !== "production") void fetch("https://cloudflare.com/cdn-cgi/trace")
+      .then(r => r.text()).then(t => this.emit({ t: "debug", info: {
+        colo: /colo=(\w+)/.exec(t)?.[1] ?? "?", loc: /loc=(\w+)/.exec(t)?.[1] ?? "?",
+      } })).catch(() => undefined);
   }
-  private reconnects = 0;
-  private async reconnectAsr(): Promise<void> {
-    if (this.reconnects++ > 3 || !this.asr) return;
-    await new Promise((r) => setTimeout(r, 500 * this.reconnects));
-    if (!this.closed) await this.asr.connect().catch(() => undefined); // failure already reported
-  }
-
   /** Partial transcript: captions, and barge-in for conversational modes. */
   private onPartial(text: string): void {
     this.lastPartial = text;
@@ -142,7 +142,8 @@ export class VoiceSession {
   /** More speech within MERGE_MS of the last turn, before its audio started: hold that turn to merge or resend it. */
   private holdForMore(): void {
     const l = this.last;
-    if (!this.handler?.merge || !l || Date.now() - l.at > MERGE_MS || l.ctl.signal.aborted || this.metrics.get(l.u.id)?.totalMs !== undefined) return;
+    if (!this.handler?.merge || !l || l.ctl.signal.aborted || Date.now() - l.at > MERGE_MS) return;
+    if (this.metrics.get(l.u.id)?.totalMs !== undefined) return;
     this.last = null;
     l.ctl.abort();
     this.speaker.cut();
@@ -158,7 +159,7 @@ export class VoiceSession {
     const id = shortId();
     const metric = { turnId: id, t0: this.speechEndAt ?? Date.now(), asrMs: 0 };
     this.metrics.set(id, metric);
-    const u: Utterance = { id, text, via: this.t.kind === "twilio" ? "phone" : this.speechSource, as: this.speechSource === "clip" ? "official" : undefined, metric };
+    const u = this.spokenUtterance(id, text, metric);
     const ctl = this.submit(u);
     this.spec = { u: this.last?.u ?? u, key: speechKey(text), ctl };
   }
@@ -173,15 +174,22 @@ export class VoiceSession {
       if (speechKey(text) === spec.key) return;
       spec.ctl.abort();
       this.speaker.cut();
-      this.submit({ ...spec.u, text: `${spec.u.prefix ?? ""}${text}`, metric: { ...spec.u.metric, asrMs: now - spec.u.metric.t0 } });
+      this.submit({ ...spec.u, text: `${spec.u.prefix ?? ""}${text}`,
+        metric: { ...spec.u.metric, asrMs: now - spec.u.metric.t0 } });
       return;
     }
     const id = shortId();
-    const metric = { turnId: id, t0: this.speechEndAt ?? now, asrMs: this.speechEndAt ? now - this.speechEndAt : undefined };
+    const metric = { turnId: id, t0: this.speechEndAt ?? now,
+      asrMs: this.speechEndAt ? now - this.speechEndAt : undefined };
     this.speechEndAt = null;
     this.metrics.set(id, metric);
-    const u: Utterance = { id, text, via: this.t.kind === "twilio" ? "phone" : this.speechSource, as: this.speechSource === "clip" ? "official" : undefined, metric };
+    const u = this.spokenUtterance(id, text, metric);
     this.submit(u);
+  }
+
+  private spokenUtterance(id: string, text: string, metric: Metric): Utterance {
+    return { id, text, metric, via: this.t.kind === "twilio" ? "phone" : this.speechSource,
+      as: this.speechSource === "clip" ? "official" : undefined };
   }
 
   submit(input: Utterance): AbortController {
@@ -190,7 +198,8 @@ export class VoiceSession {
     this.carry = null;
     if (c && c.id !== u.id) {
       // Same speaker carried on: one turn, one translation. Otherwise the held turn goes first, on its own.
-      if (side(c) === side(u)) u = { ...u, id: c.id, text: `${c.text} ${u.text}`, prefix: `${c.text} `, metric: { ...u.metric, turnId: c.id } };
+      if (side(c) === side(u)) u = { ...u, id: c.id, text: `${c.text} ${u.text}`,
+        prefix: `${c.text} `, metric: { ...u.metric, turnId: c.id } };
       else this.submit(c);
     }
     if (this.handler.bargeIn) {
@@ -211,7 +220,8 @@ export class VoiceSession {
       try {
         await fn(ctl.signal);
       } catch (e) {
-        if (!ctl.signal.aborted) this.emit({ t: "error", error: userVoiceError(e, TURN_USER_ERROR, (x) => x instanceof ModelError), code: "turn_failed" });
+        if (!ctl.signal.aborted) this.emit({ t: "error", code: "turn_failed",
+          error: userVoiceError(e, TURN_USER_ERROR, (x) => x instanceof ModelError) });
       }
     });
     if (this.handler?.bargeIn) this.turnAbort = ctl;
@@ -249,35 +259,22 @@ export class VoiceSession {
     else if (ev.t === "interrupt") this.interrupt();
     else if (ev.t === "played") this.speaker.played();
     else if (ev.t === "finish") void this.finish("user_ended");
-    else if (ev.t === "debug" && this.env.APP_ENV !== "production") this.emit({ t: "debug", info: { asr: this.asr?.state, ...this.asr?.stats, audioIn: this.audioIn, source: this.source } });
+    else if (ev.t === "debug" && this.env.APP_ENV !== "production") {
+      this.emit({ t: "debug", info: { ...this.mic.stats, source: this.source } });
+    }
     else if (ev.t === "text") {
       const id = shortId();
       this.submit({ id, text: ev.text, via: "text", as: ev.as, metric: this.newMetric(id) });
     }
   }
 
-  private audioIn = 0;
-  private lastAudioAt = 0;
-  private keepalive: ReturnType<typeof setInterval> | null = null;
-  onAudio(pcm: ArrayBuffer): void {
-    this.audioIn++;
-    this.lastAudioAt = Date.now();
-    this.asr?.send(pcm);
-  }
-
-  /** The speech service drops idle streams: when the caller's frames stall (mic prompt, muted tab), feed silence. */
-  private startKeepalive(): void {
-    this.keepalive = setInterval(() => {
-      if (this.closed || !this.asr?.isOpen) return;
-      if (Date.now() - this.lastAudioAt > 400) this.asr.send(new ArrayBuffer(400 * 32));
-    }, 400);
-  }
+  onAudio(pcm: ArrayBuffer): void { this.mic.send(pcm); }
 
   async finish(reason: string): Promise<void> {
     if (this.closed) return;
     await this.chain.catch(() => undefined);
     try {
-      await this.handler.finish();
+      await this.handler?.finish();
     } catch {
       /* summary is best-effort */
     }
@@ -287,9 +284,8 @@ export class VoiceSession {
   close(reason = "closed"): void {
     if (this.closed) return;
     this.closed = true;
-    if (this.keepalive) clearInterval(this.keepalive);
     this.turnAbort?.abort();
-    this.asr?.close();
+    this.mic.close();
     this.speaker.close();
     this.emit({ t: "ended", reason });
     this.t.close(1000, reason);

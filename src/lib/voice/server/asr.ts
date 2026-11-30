@@ -5,6 +5,9 @@
  * (commit_strategy=vad): `partial_transcript` events are captions and the early turn start, `committed_transcript`
  * is the final. Protocol: https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
  */
+import { z } from "zod";
+import { ModelError } from "../../model/types";
+import { PcmWindow } from "../providers/pcm-window";
 import { resolveRole, type EnvLike } from "../../model/roles";
 import { assertVoiceAllowed, bookAsrAudio, primeVoiceBudget } from "./meter";
 import { SpeechDetector } from "./vad";
@@ -19,22 +22,27 @@ export const VAD_SILENCE_SECS = 0.6;
 
 /** The service takes ISO 639-1 codes, which are the app's codes. Unknown codes fall back to auto-detection. */
 export function scribeLanguage(bias: string[]): string | null {
-  const codes = [...new Set(bias.map((l) => l.trim().toLowerCase().split("-")[0]).filter((l) => /^[a-z]{2,3}$/.test(l)))];
+  const primary = bias.map(l => l.trim().toLowerCase().split("-")[0]);
+  const codes = [...new Set(primary.filter(l => /^[a-z]{2,3}$/.test(l)))];
   return codes.length === 1 ? codes[0] : null;
 }
 
 /** Keyterms: at most 50 characters and 5 words, none of < > { } [ ] \ (ElevenLabs rejects them). */
-/** ElevenLabs Scribe rejects any keyterm over 20 characters and the whole session with it, so a longer phrase is split into its words. */
+/** Scribe rejects the whole session for terms over 20 characters. Split longer phrases into words. */
 export const KEYTERM_MAX = 20;
 export function scribeKeyterms(keywords: string[]): string[] {
   const clean = (k: string) => k.trim().replace(/\s+/g, " ");
-  const ok = (k: string) => k.length >= 2 && k.length <= KEYTERM_MAX && k.split(" ").length <= 5 && !/[<>{}[\]\\]/.test(k);
+  const ok = (k: string) => k.length >= 2 && k.length <= KEYTERM_MAX
+    && k.split(" ").length <= 5 && !/[<>{}[\]\\]/.test(k);
   const parts = keywords.map(clean).flatMap((k) => (k.length > KEYTERM_MAX ? k.split(" ") : [k]));
   return [...new Set(parts.filter(ok))].slice(0, 40);
 }
 
 export function realtimeUrl(base: string, model: string, opts: AsrOptions): string {
-  const q = new URLSearchParams({ model_id: model, audio_format: "pcm_16000", commit_strategy: "vad", vad_silence_threshold_secs: String(VAD_SILENCE_SECS) });
+  const q = new URLSearchParams({
+    model_id: model, audio_format: "pcm_16000", commit_strategy: "vad",
+    vad_silence_threshold_secs: String(VAD_SILENCE_SECS),
+  });
   const lang = scribeLanguage(opts.languageBias);
   if (lang) q.set("language_code", lang);
   for (const k of scribeKeyterms(opts.keywords)) q.append("keyterms", k);
@@ -49,14 +57,22 @@ function toBase64(buf: ArrayBuffer): string {
 }
 
 /** Server messages that end the stream (the service closes it) versus warnings that leave it running. */
-const FATAL = new Set(["auth_error", "quota_exceeded", "unaccepted_terms", "session_time_limit_exceeded", "resource_exhausted", "queue_overflow", "transcriber_error"]);
+const FATAL = new Set([
+  "auth_error", "quota_exceeded", "unaccepted_terms", "session_time_limit_exceeded", "resource_exhausted",
+  "queue_overflow", "transcriber_error",
+]);
 const SOFT = new Set(["commit_throttled", "insufficient_audio_activity", "warning", "chunk_size_exceeded"]);
 
+const message = z.object({
+  message_type: z.string().optional(), type: z.string().optional(), text: z.string().optional(),
+});
 export class ElevenAsr implements LiveAsr {
   private ws: WS | null = null;
   private closed = false;
+  private controller = new AbortController();
   private ready = false;
-  private queue: ArrayBuffer[] = [];
+  private queue = new PcmWindow();
+  private handshake?: ReturnType<typeof setTimeout>;
   private vad = new SpeechDetector();
   private started = false;
   private ended = false;
@@ -68,7 +84,7 @@ export class ElevenAsr implements LiveAsr {
   constructor(private env: EnvLike, private opts: AsrOptions, private h: AsrHandlers) {}
 
   get state(): string {
-    return `${this.closed ? "closed" : this.ready ? "ready" : this.ws ? "handshaking" : "none"} q${this.queue.length}`;
+    return this.closed ? "closed" : this.ready ? "ready" : this.ws ? "handshaking" : "none";
   }
 
   get isOpen(): boolean {
@@ -78,49 +94,56 @@ export class ElevenAsr implements LiveAsr {
   async connect(): Promise<void> {
     const cfg = resolveRole("asr", this.env);
     if (cfg.provider !== "elevenlabs" || !cfg.apiKey) throw new Error("Speech recognition is not configured");
+    await primeVoiceBudget(this.env);
     assertVoiceAllowed(this.env);
-    void primeVoiceBudget(this.env);
-    this.closed = false;
+    if (this.closed) return;
     this.ready = false;
-    this.queue = [];
+    this.queue.clear();
     this.sentMs = 0;
     this.vad.reset();
     this.started = this.ended = false;
-    const res = await fetch(realtimeUrl(cfg.baseUrl, cfg.model, this.opts), { headers: { Upgrade: "websocket", "xi-api-key": cfg.apiKey } });
+    const res = await fetch(realtimeUrl(cfg.baseUrl, cfg.model, this.opts), {
+      headers: { Upgrade: "websocket", "xi-api-key": cfg.apiKey }, signal: this.controller.signal,
+    });
     const ws = (res as Response & { webSocket?: WS | null }).webSocket;
-    if (!ws) throw new Error(`Speech service refused the connection (${res.status})`);
+    if (!ws) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new ModelError("Speech service refused the connection", "provider_unavailable", res.ok ? 502 : res.status);
+    }
     ws.accept?.();
+    if (this.closed) {
+      ws.close();
+      return;
+    }
     this.ws = ws;
-    ws.addEventListener("message", (ev: MessageEvent) => this.onMessage(ev.data));
-    ws.addEventListener("close", (ev: CloseEvent) => {
-      this.stats.last = `close ${ev.code} ${ev.reason}`.slice(0, 200);
-      this.finish();
-    });
-    ws.addEventListener("error", (ev: Event) => {
-      this.stats.last = `error ${(ev as ErrorEvent).message ?? ""}`.slice(0, 200);
-      this.finish();
-    });
+    this.handshake = setTimeout(() => {
+      if (this.ready || this.closed) return;
+      this.h.onError("Speech connection timed out", 504);
+      this.close();
+    }, 10_000);
+    ws.addEventListener("message", (ev: MessageEvent) => { if (!this.closed) this.onMessage(ev.data); });
+    ws.addEventListener("close", () => { this.stats.last = "close"; this.finish(); });
+    ws.addEventListener("error", () => { this.stats.last = "error"; this.close(); });
   }
 
   private flush(): void {
+    clearTimeout(this.handshake);
     this.ready = true;
-    for (const f of this.queue.splice(0)) this.sendChunk(f);
+    for (const frame of this.queue.frames()) this.send(frame);
+    this.queue.clear();
   }
 
   private onMessage(data: unknown): void {
     this.stats.received++;
     if (typeof data !== "string") return;
-    let e: Record<string, unknown>;
-    try {
-      e = JSON.parse(data);
-    } catch {
-      return;
-    }
-    const type = String(e.message_type ?? e.type ?? "");
-    const text = typeof e.text === "string" ? e.text.trim() : "";
-    if (type !== "partial_transcript") this.stats.last = data.slice(0, 200);
+    let parsed;
+    try { parsed = message.safeParse(JSON.parse(data)); } catch { return; }
+    if (!parsed.success) return;
+    const type = parsed.data.message_type ?? parsed.data.type ?? "";
+    const text = parsed.data.text?.trim() ?? "";
+    this.stats.last = type.slice(0, 80);
     if (type === "session_started") return this.flush();
-    if (!this.ready && type) this.flush();
+    if (!this.ready && (type === "partial_transcript" || type === "committed_transcript")) this.flush();
     if (type === "partial_transcript") {
       if (!text) return;
       this.startSpeech();
@@ -133,9 +156,12 @@ export class ElevenAsr implements LiveAsr {
       }
       this.started = this.ended = false;
     } else if (FATAL.has(type)) {
-      this.h.onError(typeof e.error === "string" ? e.error : typeof e.message === "string" ? e.message : "Speech recognition error");
+      const status = type === "auth_error" ? 401 : type === "quota_exceeded" ? 429
+        : type === "unaccepted_terms" ? 403 : 502;
+      this.h.onError("Speech recognition failed", status);
     } else if (type && !SOFT.has(type) && /error|invalid|limit|rate_limited/.test(type)) {
-      this.h.onError(typeof e.error === "string" ? e.error : "Speech recognition error");
+      if (type === "rate_limited") this.h.onError("rate_limit_exceeded", 429);
+      else this.h.onError("Speech recognition failed", 502);
     }
   }
 
@@ -154,6 +180,11 @@ export class ElevenAsr implements LiveAsr {
 
   send(pcm: ArrayBuffer): void {
     if (!this.ws || this.closed) return;
+    if (!this.ready) {
+      this.queue.push(pcm);
+      return;
+    }
+    if (!this.sendChunk(pcm)) return;
     this.sentMs += pcm.byteLength / 32;
     const ev = this.vad.push(pcm);
     if (ev?.type === "start") {
@@ -161,27 +192,25 @@ export class ElevenAsr implements LiveAsr {
       this.startSpeech();
     }
     else if (ev?.type === "end") this.endSpeech(this.sentMs - ev.silenceMs);
-    if (!this.ready) {
-      if (this.queue.length < 40) this.queue.push(pcm);
-      else this.stats.dropped++;
-      return;
-    }
-    this.sendChunk(pcm);
   }
 
-  private sendChunk(pcm: ArrayBuffer): void {
+  private sendChunk(pcm: ArrayBuffer): boolean {
     try {
-      this.ws?.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: toBase64(pcm), commit: false, sample_rate: 16000 }));
+      this.ws?.send(JSON.stringify({
+        message_type: "input_audio_chunk", audio_base_64: toBase64(pcm), commit: false, sample_rate: 16000,
+      }));
       this.stats.sent++;
+      return true;
     } catch {
-      this.finish();
+      this.close();
+      return false;
     }
   }
 
   close(): void {
-    if (!this.ws || this.closed) return;
+    if (this.closed) return;
     try {
-      this.ws.close(1000, "done");
+      this.ws?.close(1000, "done");
     } catch {
       /* already gone */
     }
@@ -191,6 +220,9 @@ export class ElevenAsr implements LiveAsr {
   private finish(): void {
     if (this.closed) return;
     this.closed = true;
+    this.controller.abort();
+    clearTimeout(this.handshake);
+    this.queue.clear();
     void bookAsrAudio(this.env, this.sentMs);
     this.h.onClose();
   }

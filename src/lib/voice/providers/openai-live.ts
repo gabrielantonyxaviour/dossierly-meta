@@ -13,11 +13,12 @@ const TRANSCRIPT = "conversation.item.input_audio_transcription.";
 const event = z.object({
   type: z.string(),
   item_id: z.string().optional(),
+  error: z.object({ code: z.string().optional(), type: z.string().optional() }).optional(),
   content_index: z.number().optional(),
   delta: z.string().optional(),
   transcript: z.string().optional(),
 });
-const MAX_BUFFER = 32_000 * 3; // three seconds of mic input during the handshake
+const MAX_BUFFER = 320_000; // includes replay during a fallback handshake
 
 /** https://developers.openai.com/api/docs/guides/realtime-transcription */
 export class OpenAiRealtime implements LiveAsr {
@@ -25,6 +26,7 @@ export class OpenAiRealtime implements LiveAsr {
   private generation = 0;
   private ready = false;
   private stopped = false;
+  private controller = new AbortController();
   private pcm = new RealtimePcm();
   private queue: ArrayBuffer[] = [];
   private queuedBytes = 0;
@@ -52,12 +54,12 @@ export class OpenAiRealtime implements LiveAsr {
     await primeVoiceBudget(this.env);
     assertVoiceAllowed(this.env);
     const res = await this.upgradeFetch(`${this.cfg.baseUrl}/v1/realtime?intent=transcription`, {
-      headers: { Upgrade: "websocket", Authorization: `Bearer ${this.cfg.apiKey}` },
+      headers: { Upgrade: "websocket", Authorization: `Bearer ${this.cfg.apiKey}` }, signal: this.controller.signal,
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
     if (!ws) {
       await res.body?.cancel().catch(() => undefined);
-      throw new ModelError("Speech service refused the connection", "provider_unavailable", 502);
+      throw new ModelError("Speech service refused the connection", "provider_unavailable", res.ok ? 502 : res.status);
     }
     ws.accept();
     if (generation !== this.generation) {
@@ -71,7 +73,10 @@ export class OpenAiRealtime implements LiveAsr {
     this.vad.reset();
     const hints = transcriptionHints(this.opts.languageBias, this.opts.keywords);
     const handshakeTimeout = setTimeout(() => {
-      if (!this.ready && this.ws === ws) this.disconnect();
+      if (!this.ready && this.ws === ws) {
+        this.h.onError("Speech connection timed out", 504);
+        this.disconnect();
+      }
     }, 10_000);
     ws.addEventListener("message", (ev: MessageEvent) => {
       if (this.ws !== ws) return;
@@ -138,7 +143,10 @@ export class OpenAiRealtime implements LiveAsr {
       return;
     }
     if (e.type === "error") {
-      this.h.onError("Speech recognition failed");
+      const code = e.error?.code ?? e.error?.type;
+      const status = code === "invalid_api_key" ? 401 : code === "permission_denied" ? 403
+        : code === "insufficient_quota" || code === "rate_limit_exceeded" ? 429 : 502;
+      this.h.onError(code === "rate_limit_exceeded" ? code : "Speech recognition failed", status);
       this.disconnect();
       return;
     }
@@ -170,6 +178,7 @@ export class OpenAiRealtime implements LiveAsr {
   close() {
     this.generation++;
     this.stopped = true;
+    this.controller.abort();
     this.disconnect();
   }
 }

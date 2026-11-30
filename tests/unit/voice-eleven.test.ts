@@ -134,7 +134,7 @@ describe("realtime Scribe client", () => {
     expect(ev).toEqual([]);
     ws.emit({ message_type: "quota_exceeded", error: "No credits" });
     ws.emit({ message_type: "auth_error", error: "bad key" });
-    expect(ev).toEqual(["error:No credits", "error:bad key"]);
+    expect(ev).toEqual(["error:Speech recognition failed", "error:Speech recognition failed"]);
   });
 
   it("is not configured without a key, and closes cleanly", async () => {
