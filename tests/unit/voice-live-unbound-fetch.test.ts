@@ -19,7 +19,7 @@ const adapters = {
 afterEach(() => vi.unstubAllGlobals());
 
 for (const name of SPEECH_PROVIDERS) {
-  it.each(["clip", "live", "tts"] as const)(name + " %s reaches the transport with a Workers-style fetch", async cap => {
+  it.each(["clip", "live", "tts"] as const)(name + " %s calls Workers-style fetch unbound", async cap => {
     const respond = vi.fn(async () => new Response(null, { status: 503 }));
     const request = workersLikeFetch(respond);
     vi.stubGlobal("fetch", request);

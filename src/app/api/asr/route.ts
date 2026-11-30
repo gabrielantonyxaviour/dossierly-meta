@@ -13,8 +13,12 @@ export async function POST(req: Request) {
     const { userId, accountId } = await requirePerson(req);
     const env = getEnv();
     const rl = await rateLimit(env, accountId, "asr", 30, 60);
-    if (!rl.ok) return jsonError(429, "Too many requests. Try again shortly.", "rate_limited", { "retry-after": String(rl.retryAfterSec) });
-    if (Number(req.headers.get("content-length")) > ASR_MAX_AUDIO + 1000) return jsonError(413, "That recording is too long. Try a shorter clip.", "too_large");
+    if (!rl.ok) return jsonError(429, "Too many requests. Try again shortly.", "rate_limited", {
+      "retry-after": String(rl.retryAfterSec),
+    });
+    if (Number(req.headers.get("content-length")) > ASR_MAX_AUDIO + 1000) {
+      return jsonError(413, "That recording is too long. Try a shorter clip.", "too_large");
+    }
     const body = await readJson(req, AsrStartSchema);
     const result = await transcribeAudio(env, userId, body, { signal: req.signal });
     return Response.json(result, { headers: { "cache-control": "no-store" } });

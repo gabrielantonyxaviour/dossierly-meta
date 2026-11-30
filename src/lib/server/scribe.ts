@@ -1,4 +1,5 @@
 // ElevenLabs Scribe for recorded audio clips.
+import { z } from "zod";
 import { voiceIdentifier } from "../voice/providers/chain";
 import { upstreamError } from "../voice/providers/http-failure";
 import { scribeKeyterms } from "../voice/server/asr";
@@ -7,6 +8,8 @@ import { resolveRole, type EnvLike } from "../model/roles";
 import { ModelError } from "../model/types";
 import type { FetchLike } from "../model/net";
 export type { FetchLike };
+
+const transcript = z.object({ text: z.string(), language_code: z.string().nullable().catch(null).optional() });
 
 const read = (env: EnvLike, k: string): string => {
   const v = (env as Record<string, unknown> | undefined)?.[k];
@@ -31,7 +34,8 @@ function fail(status: number): ModelError {
   if (status === 413) return new ModelError("That recording is too large", "bad_request", 413);
   if (status === 429) return new ModelError("Speech recognition is busy. Try again shortly.", "rate_limited", 429);
   if (status === 402) return new ModelError("Speech recognition is out of quota right now", "rate_limited", 429);
-  return new ModelError("The speech service returned an error", status >= 500 ? "provider_unavailable" : "bad_request", status >= 500 ? 502 : 400);
+  return new ModelError("The speech service returned an error",
+    status >= 500 ? "provider_unavailable" : "bad_request", status >= 500 ? 502 : 400);
 }
 
 /** Recorded clips default to 16 kHz WAV. The bake-off supplies MP3. */
@@ -56,7 +60,7 @@ export async function transcribeFile(
   if (!res.ok) {
     throw await upstreamError(res, fail(res.status));
   }
-  const json = (await res.json().catch(() => null)) as { text?: unknown; language_code?: unknown } | null;
-  if (!json || typeof json.text !== "string") throw new ModelError("The speech service returned an error", "model_error", 502);
-  return { text: json.text.trim(), model, language: typeof json.language_code === "string" ? json.language_code : null };
+  const result = transcript.safeParse(await res.json().catch(() => null));
+  if (!result.success) throw new ModelError("The speech service returned an error", "model_error", 502);
+  return { text: result.data.text.trim(), model, language: result.data.language_code ?? null };
 }

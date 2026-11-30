@@ -19,7 +19,8 @@ export type PlanKind = "free" | "one_case" | "household_year" | "judge";
 export type Plan = { kind: PlanKind; creditsLeft: number; expiresAt?: string | null; family?: boolean };
 export type Me = {
   userId: string; plan: Plan; freeLetterUsed: boolean;
-  planChosen?: boolean; lettersUsed?: number; freeLetters?: number; activeCase?: "own" | "sample"; accountKind?: "email" | "passkey" | "device";
+  planChosen?: boolean; lettersUsed?: number; freeLetters?: number;
+  activeCase?: "own" | "sample"; accountKind?: "email" | "passkey" | "device";
 };
 
 export type Status = {
@@ -62,7 +63,9 @@ export type LetterLink = {
 export type Citation = { url: string; title: string; quote: string };
 export type ChecklistItem = { item: string; status: "have" | "missing" | "check"; citation: Citation };
 export type HubChange = { title: string; summary: string; url: string; detectedAt: string };
-export type PrepareResult = { checklist: ChecklistItem[]; phrases: { local: string; user: string }[]; changes: HubChange[] };
+export type PrepareResult = {
+  checklist: ChecklistItem[]; phrases: { local: string; user: string }[]; changes: HubChange[];
+};
 export type TraceStep = { step: string; tool?: string; ms: number };
 export type AgentTask<R = unknown> = {
   id: string;
