@@ -69,12 +69,16 @@ export class TwilioTransport implements Transport {
   readonly format = "ulaw_8000" as const;
   readonly kind = "twilio" as const;
   streamSid: string | null = null;
+  private markSequence = 0;
+  private pendingMark: string | null = null;
   /** Events a phone cannot show are kept for the call summary instead. */
   readonly log: ServerEvent[] = [];
 
   constructor(private ws: Sock) {}
 
   event(ev: ServerEvent): void {
+    if (ev.t === "audio_start") this.pendingMark = null;
+    if (ev.t === "audio_end") this.mark();
     if (ev.t === "turn" || ev.t === "captured" || ev.t === "metric") this.log.push(ev);
   }
 
@@ -90,8 +94,10 @@ export class TwilioTransport implements Transport {
   }
 
   /** Twilio replays a mark when everything before it has played. */
-  mark(name: string): void {
+  private mark(): void {
     if (!this.streamSid) return;
+    const name = `played-${++this.markSequence}`;
+    this.pendingMark = name;
     try {
       this.ws.send(JSON.stringify({ event: "mark", streamSid: this.streamSid, mark: { name } }));
     } catch {
@@ -99,7 +105,15 @@ export class TwilioTransport implements Transport {
     }
   }
 
+  /** Twilio also echoes marks for cleared audio. Accept only the newest outstanding playback boundary. */
+  played(streamSid: string | undefined, name: string | undefined): boolean {
+    if (!name || streamSid !== this.streamSid || name !== this.pendingMark) return false;
+    this.pendingMark = null;
+    return true;
+  }
+
   clear(): void {
+    this.pendingMark = null;
     if (!this.streamSid) return;
     try {
       this.ws.send(JSON.stringify({ event: "clear", streamSid: this.streamSid }));

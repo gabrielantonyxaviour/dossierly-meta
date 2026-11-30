@@ -1,7 +1,15 @@
 /* Binds a server-side WebSocket (browser or Twilio) to a VoiceSession. Used by worker/voice-do.ts. */
+import { z } from "zod";
 import { ticketSchema } from "../token";
 import { VoiceSession, type VoiceEnv } from "./session";
 import { BrowserTransport, TwilioTransport, ulaw8kToPcm16k } from "./transport";
+
+const TwilioMessage = z.object({
+  event: z.string(), streamSid: z.string().optional(),
+  start: z.object({ streamSid: z.string().optional() }).optional(),
+  media: z.object({ payload: z.string(), track: z.string().optional() }).optional(),
+  mark: z.object({ name: z.string() }).optional(),
+});
 
 type ServerSocket = WebSocket & { accept(): void };
 
@@ -46,9 +54,9 @@ export function attachVoiceSocket(ws: ServerSocket, headers: Headers, env: Voice
       return;
     }
     if (typeof data !== "string") return;
-    let m: { event?: string; start?: { streamSid?: string }; streamSid?: string; media?: { payload?: string; track?: string } };
+    let m: z.infer<typeof TwilioMessage>;
     try {
-      m = JSON.parse(data);
+      m = TwilioMessage.parse(JSON.parse(data));
     } catch {
       return;
     }
@@ -60,6 +68,8 @@ export function attachVoiceSocket(ws: ServerSocket, headers: Headers, env: Voice
       const bin = atob(m.media.payload);
       const u = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       session.onAudio(ulaw8kToPcm16k(u));
+    } else if (m.event === "mark" && tw.played(m.streamSid, m.mark?.name)) {
+      session.speaker.played();
     } else if (m.event === "stop") {
       void session.finish("caller_hung_up");
     }
