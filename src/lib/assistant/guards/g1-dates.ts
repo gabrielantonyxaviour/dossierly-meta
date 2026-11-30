@@ -19,7 +19,8 @@ export function formatDay(iso: string, locale: string): string {
 
 export function formatDaysLeft(days: number, locale: string): string {
   if (!relatives.has(locale)) {
-    relatives.set(locale, new Intl.RelativeTimeFormat(isLocale(locale) ? LOCALE_TAGS[locale] : locale, { numeric: "auto" }));
+    const tag = isLocale(locale) ? LOCALE_TAGS[locale] : locale;
+    relatives.set(locale, new Intl.RelativeTimeFormat(tag, { numeric: "auto" }));
   }
   return relatives.get(locale)!.format(days, "day");
 }

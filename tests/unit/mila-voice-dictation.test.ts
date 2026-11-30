@@ -21,7 +21,8 @@ it("maps profile languages to ASR's dictation languages", () => {
 });
 
 it("posts just audio and language to ASR", async () => {
-  const fetch = vi.fn().mockResolvedValue(Response.json({ status: "done", text: "Добрий день", ms: 12, model: "fake" }));
+  const body = { status: "done", text: "Добрий день", ms: 12, model: "fake" };
+  const fetch = vi.fn().mockResolvedValue(Response.json(body));
   vi.stubGlobal("fetch", fetch);
   await api.asrTranscribe("fixture", "uk");
   const [url, init] = fetch.mock.calls[0];

@@ -20,7 +20,7 @@ export interface ModeHandler {
   /** Live partial transcript (Counter: pull up a named document before the sentence ends). */
   partial?(text: string): void;
   /** Writes the session summary to the case timeline. */
-  finish(): Promise<void>;
+  finish(endedAt?: number): Promise<void>;
 }
 
 export function modeHandler(s: VoiceSession): ModeHandler {

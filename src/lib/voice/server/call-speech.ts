@@ -14,6 +14,12 @@ import { screenClaim } from "./call-screen";
 
 const guards: [GuardId, Guard][] = [["G8", g8Placeholders], ["G2", g2Advice], ["G3", g3Claims], ["G7", g7Money]];
 
+// In spoken English "by the eighteenth" is a date without a month or year for the ledger to verify.
+const ordinal = "(?:(?:twenty|thirty)[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|" +
+  "tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|" +
+  "twentieth|thirtieth|\\d{1,2}(?:st|nd|rd|th))";
+const partialDay = new RegExp(`\\b(?:by|until|on|before|after|due|deadline is) (?:the )?${ordinal}\\b`, "iu");
+
 function trimmed(guard: GuardId) {
   // eslint-disable-next-line no-console -- Only a fixed stage and guard id go to Workers observability.
   console.info("assistant_voice_trim", { guard });
@@ -56,7 +62,8 @@ export function speechGuard(snapshot: CaseSnapshot | null, lang: string) {
       if ("drop" in result) return trimmed(id);
       sentence = result.text;
     }
-    if (!weekdayMatches(sentence, ledger)) return trimmed("G1");
+    if (!weekdayMatches(sentence, ledger) || (partialDay.test(sentence) && !findDates(sentence).length))
+      return trimmed("G1");
     const date = guardDates(sentence, ledger, lang);
     return "drop" in date ? trimmed("G1") : date.text;
   };

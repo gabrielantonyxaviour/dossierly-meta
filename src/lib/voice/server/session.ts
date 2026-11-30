@@ -52,7 +52,6 @@ export class VoiceSession {
       onError: (m, code) => this.emit({ t: "error", error: m, code: code ?? "tts" }),
     }, ticket.u);
   }
-
   get mode() { return this.ticket.m; }
 
   emit(ev: ServerEvent): boolean {
@@ -268,18 +267,19 @@ export class VoiceSession {
 
   finish(reason: string): Promise<void> {
     if (this.ending) return this.ending;
-    this.ending = Promise.resolve().then(() => this.end(reason));
+    const endedAt = Date.now();
+    this.ending = Promise.resolve().then(() => this.end(reason, endedAt));
     this.waitUntil?.(this.ending);
     return this.ending;
   }
 
-  private async end(reason: string): Promise<void> {
+  private async end(reason: string, endedAt: number): Promise<void> {
     if (this.closed) return;
     if (this.mode === "agent") this.interrupt();
     this.mic.close();
     await this.chain.catch(() => undefined);
     try {
-      await this.handler?.finish();
+      await this.handler?.finish(endedAt);
     } catch {
       this.emit({ t: "error", code: "call_save", error: "Could not save the call summary." });
     }

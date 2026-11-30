@@ -68,7 +68,8 @@ export class AgentMode implements ModeHandler {
     const cards = this.thread ? "\nHeld article ids: " + heldArticles().map(id => id.replace(" ", "").toLowerCase())
       .join(", ") : "";
     return [agentSystem(this.s.lang, this.kind, !!this.thread), `Local time now: ${now} (Warsaw).`,
-      this.masker?.mask(this.s.caseText) ?? this.s.caseText, reason, cards, this.page?.prompt()].filter(Boolean).join("\n");
+      this.masker?.mask(this.s.caseText) ?? this.s.caseText, reason, cards, this.page?.prompt(),
+    ].filter(Boolean).join("\n");
   }
 
   async open(signal: AbortSignal = new AbortController().signal): Promise<void> {
@@ -92,7 +93,7 @@ export class AgentMode implements ModeHandler {
         : this.kind === "welcome"
           ? "(Call connected. Greet the user and start walking them through what you found in their case.)"
           : "(Call connected. Greet the user in one short sentence and ask what they need.)";
-    await this.reply(id, cue, signal, true);
+    await this.reply(id, cue, signal);
   }
 
   received(u: Utterance) {
@@ -106,10 +107,10 @@ export class AgentMode implements ModeHandler {
   async utterance(u: Utterance, signal: AbortSignal): Promise<void> {
     if (this.ending) return;
     if (!this.thread) this.userTurn(u);
-    await this.reply(u.id, u.text, signal, false);
+    await this.reply(u.id, u.text, signal);
   }
 
-  private async reply(id: string, input: string, signal: AbortSignal, cue: boolean): Promise<void> {
+  private async reply(id: string, input: string, signal: AbortSignal): Promise<void> {
     const messages: ChatMessage[] = [...this.history.slice(-16), { role: "user", content: input }];
     for (const [i, m] of messages.entries()) {
       if (this.masker && typeof m.content === "string") messages[i] = { ...m, content: this.masker.mask(m.content) };
@@ -117,6 +118,7 @@ export class AgentMode implements ModeHandler {
     const guard = this.thread && speechGuard(this.s.snapshot, this.s.lang);
     let said = "";
     let shown = false;
+    let refusedShow = false;
     const guide = this.page?.forReply(input);
     const speak = (raw: string, delivered = false) => {
       if (signal.aborted) return;
@@ -146,10 +148,10 @@ export class AgentMode implements ModeHandler {
         if (visual && this.s.emit({ t: "visual", ...visual })) {
           this.thread.shown.push({ kind: visual.block.type, label: visual.label });
           shown = true;
-        }
+        } else refusedShow = true;
       },
     });
-    const confirmation = shown && screenConfirmation[this.s.lang];
+    const confirmation = shown && !refusedShow && screenConfirmation[this.s.lang];
     if (confirmation) speak(confirmation, true);
     this.s.speaker.end(id);
     if (signal.aborted) {
@@ -161,7 +163,6 @@ export class AgentMode implements ModeHandler {
     // Keep the action lines in history so the model knows they are done and does not repeat them.
     const acts = ["TASK", "DEADLINE", "REMIND"].flatMap((k) => (res.fields[k] ? res.fields[k].split("\n").map((l) => `${k}: ${l}`) : []));
     this.history.push({ role: "assistant", content: [`SAY: ${said}`, ...acts].join("\n") });
-    void cue;
     const fields = this.masker?.restoreDeep(res.fields) ?? res.fields;
     await this.actions(id, fields);
     await this.remind(id, fields);
@@ -237,9 +238,9 @@ export class AgentMode implements ModeHandler {
     this.s.emit({ t: "captured", item });
   }
 
-  async finish(): Promise<void> {
+  async finish(endedAt = Date.now()): Promise<void> {
     if (this.thread) {
-      await this.thread.save(this.captured);
+      await this.thread.save(this.captured, endedAt);
       if (this.s.ticket.mila?.sample) return;
     }
     const userTurns = this.s.turns.filter((t) => t.who === "user");

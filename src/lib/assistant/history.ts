@@ -15,7 +15,7 @@ export function modelHistory(history: HistoryMessage[], ctx: ReadToolCtx): ToolM
     const user = history[i]!;
     const answer = history[i + 1]!;
     if (user.role !== "user" || answer.role !== "assistant") continue;
-    if (isAdviceAsk(user.text) || legacyBoundary(answer.text)) continue;
+    if (skipHistoryPair(user.text, answer.text)) continue;
     const text = mask(user.text);
     ctx.ledger.addUserText(text);
     for (const id of [...(answer.documents ?? []), ...(answer.letterId ? [answer.letterId] : [])]) readDocs.add(id);
@@ -28,4 +28,9 @@ export function modelHistory(history: HistoryMessage[], ctx: ReadToolCtx): ToolM
 function legacyBoundary(text: string) {
   const lines = text.split("\n");
   return lines.length === 4 && LOCALES.some((l) => lines[1] === `- ${resolverFor(l)(LINE_KEYS.canDo1)}`);
+}
+
+/** Never replay an advice request or its boundary reply from a legacy thread. */
+export function skipHistoryPair(user: string, assistant: string) {
+  return isAdviceAsk(user) || legacyBoundary(assistant);
 }

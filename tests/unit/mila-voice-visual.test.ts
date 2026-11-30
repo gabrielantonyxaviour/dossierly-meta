@@ -52,3 +52,30 @@ it.each([true, false])("speaks a screen confirmation only after a delivered visu
   expect(order).toEqual(valid ? ["visual", "It's on your screen now."] : []);
   expect(session.turns.map(t => t.text)).toEqual(valid ? ["It's on your screen now."] : []);
 });
+
+it("keeps only delivered visual labels and successfully captured actions in the saved recap", async () => {
+  const { create, events, replies, chat } = await voiceFixture();
+  const session = create();
+  const emit = session.t.event.bind(session.t);
+  vi.spyOn(session.t, "event").mockImplementation(ev => {
+    if (ev.t === "visual" && ev.block.type === "letter") return false;
+    return emit(ev);
+  });
+  await session.start();
+  await vi.waitFor(() => expect(replies).toHaveBeenCalledTimes(1));
+  replies.mockImplementation(async (_env, _args, hooks) => {
+    hooks.onField?.("SHOW", "deadline|ddl_sum");
+    hooks.onField?.("SHOW", "letter|doc_sum");
+    return { model: "fixture", firstTokenMs: 0, fields: { TASK: "Request insurance evidence | Call the office | none" } };
+  });
+  session.onClientText(JSON.stringify({ t: "text", text: "Show the deadline and add a task for insurance." }));
+  await vi.waitFor(() => expect(events.some(e => e.t === "captured")).toBe(true));
+  await session.finish("user_ended");
+  const [thread] = await chat.list();
+  const [message] = (await chat.messages(thread.id)).messages;
+  expect(message.blocks?.[0]).toMatchObject({
+    shown: [{ kind: "countdown", label: "Reply to the summons" }],
+    actions: [{ kind: "task", title: "Request insurance evidence" }],
+  });
+  expect(session.turns.some(t => t.text.includes("on your screen"))).toBe(false);
+});
