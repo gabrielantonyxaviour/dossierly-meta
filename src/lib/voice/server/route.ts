@@ -6,12 +6,14 @@
  */
 import type { D1Like } from "../../server/env";
 import { splitCaseKey } from "../../people/identity";
+import { TEXT_ONLY_MESSAGE, textOnlyLanguages } from "../languages";
 import { verifyTicket, type Ticket } from "../token";
 
 type Env = {
   DB?: D1Like;
   SESSION_SECRET?: string;
   VOICE_DO_LOCATION?: string;
+  VOICE_TEXT_ONLY_LANGS?: string;
   VOICE_DO?: { idFromName(n: string): unknown; get(id: unknown, o?: { locationHint?: string }): { fetch(r: Request): Promise<Response> } };
 };
 
@@ -38,6 +40,7 @@ export async function routeVoice(req: Request, env: Env): Promise<Response | nul
   if (!ticket) return deny(401, "This voice session has expired; start it again", "bad_ticket");
   if (b && ticket.s !== b[1]) return deny(401, "Session mismatch", "bad_ticket");
   if (tw && ticket.m !== "phone") return deny(401, "Not a phone session", "bad_ticket");
+  if (textOnlyLanguages(env).includes(ticket.l)) return deny(409, TEXT_ONLY_MESSAGE, "voice_lang_text_only");
   const { accountId, personId } = splitCaseKey(ticket.u);
   if (personId !== "me" && !await env.DB?.prepare(`SELECT 1 FROM people p JOIN users u ON u.id = p.user_id
     WHERE p.user_id=? AND p.id=? AND p.state='active' AND u.erasing_people=0`).bind(accountId, personId).first()) {

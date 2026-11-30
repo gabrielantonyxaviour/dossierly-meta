@@ -8,7 +8,7 @@ import { dayLabel } from "../../case/context";
 import type { Env } from "../../server/env";
 import { ApiError } from "../../server/http";
 import { signTicket } from "../token";
-import { sessionId, voiceLang } from "./issue";
+import { sessionId, sessionLanguage } from "./issue";
 
 type TwilioEnv = Env & { TWILIO_ACCOUNT_SID?: string; TWILIO_AUTH_TOKEN?: string; TWILIO_FROM_NUMBER?: string; DEMO_CALL_NUMBER?: string; DEMO_CALL_EMAILS?: string };
 
@@ -44,8 +44,10 @@ export async function placeCall(env: Env, args: { accountId: string; userId: str
   } catch {
     /* default language */
   }
+  const lang = sessionLanguage(env, pref);
   const ticket = await signTicket(env.SESSION_SECRET, {
-    u: args.userId, s: sessionId(), m: "phone", l: voiceLang(pref), e: Date.now() + PHONE_TICKET_TTL_MS, r: args.reason.slice(0, 1500),
+    u: args.userId, s: sessionId(), m: "phone", l: lang, e: Date.now() + PHONE_TICKET_TTL_MS,
+    r: args.reason.slice(0, 1500),
   });
   const host = new URL(env.APP_URL).host;
   const twiml = `<Response><Connect><Stream url="wss://${xml(host)}/api/twilio/media/${xml(ticket)}" /></Connect></Response>`;

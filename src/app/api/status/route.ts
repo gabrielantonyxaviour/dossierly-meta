@@ -1,3 +1,4 @@
+import { textOnlyLanguages } from "@/lib/voice/languages";
 import { getSttProvider, getTtsProvider } from "@/lib/voice/providers";
 import { ttsCharsToday } from "@/lib/voice/server/tts-budget";
 import { getBudgets } from "@/lib/server/budget";
@@ -28,6 +29,7 @@ export async function GET() {
     }));
     return Response.json({
       models,
+      voice: { textOnly: textOnlyLanguages(env) },
       // The sandbox bridge is retired; the field stays so older clients keep rendering.
       bridge: { online: false, lastSeen: null, sandboxes: 0 },
       budgets: await getBudgets(env),
