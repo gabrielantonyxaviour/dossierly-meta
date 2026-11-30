@@ -70,3 +70,18 @@ it("uses local VAD to open and finalize turns, and delivers interim and final ev
   expect(h.onFinal).toHaveBeenCalledWith("स्वागत", "sarvam-1");
   client.close();
 });
+
+
+it("delivers complete PCM16 samples when HTTP splits a sample between chunks", async () => {
+  const tts = sarvamTts(env, async () => new Response(new ReadableStream({
+    start(stream) {
+      for (const part of [[1], [2, 3], [4]]) stream.enqueue(Uint8Array.from(part));
+      stream.close();
+    },
+  })));
+  const chunks = [];
+  for await (const chunk of tts.stream({ lang: "hi", role: "agent", text: "स्वागत", format: "pcm_16000" })) {
+    chunks.push([...chunk]);
+  }
+  expect(chunks).toEqual([[1, 2], [3, 4]]);
+});

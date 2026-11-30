@@ -69,6 +69,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
       if (!res.body) throw new ModelError("Empty speech response", "invalid_output", 502);
       const reader = res.body.getReader();
       let first = true;
+      let carry: number | undefined;
       try {
         for (;;) {
           const { done, value } = await reader.read();
@@ -76,8 +77,21 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
           if (!value.length) continue;
           if (first) input.onFirstAudio?.();
           first = false;
-          yield value;
+          if (input.format !== "pcm_16000") {
+            yield value;
+            continue;
+          }
+          let chunk = value;
+          if (carry !== undefined) {
+            chunk = new Uint8Array(value.length + 1);
+            chunk[0] = carry;
+            chunk.set(value, 1);
+          }
+          const length = chunk.length - chunk.length % 2;
+          carry = chunk[length];
+          if (length) yield chunk.subarray(0, length);
         }
+        if (carry !== undefined) throw new ModelError("Incomplete PCM sample", "invalid_output", 502);
         if (first) throw new ModelError("Empty speech response", "invalid_output", 502);
       } finally {
         await reader.cancel().catch(() => undefined);
