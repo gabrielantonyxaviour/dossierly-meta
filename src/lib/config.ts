@@ -88,14 +88,10 @@ export const TASK_ROLE: Record<ModelTask, Role> = {
 };
 
 export const MODEL_SAM = "sam-3.1";
-/*
- * Speech defaults to ElevenLabs. Scribe v3 Live streams (Counter, Talk, phone);
- * Scribe v3 transcribes recorded clips (/api/asr). Override per Worker with MODEL_ASR_MODEL / MODEL_ASR_BATCH_MODEL.
- * Ids and protocol: https://elevenlabs.io/docs/overview/models and
- * https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
- */
-export const OPENAI_STT_MODEL = "gpt-4o-transcribe";
-export const OPENAI_TTS_MODEL = "gpt-4o-mini-tts";
+/** OpenAI handles speech by default. Live and uploaded audio use separate transcription models. */
+export const OPENAI_STT_LIVE_MODEL = "gpt-live-transcribe";
+export const OPENAI_STT_MODEL = "gpt-transcribe";
+export const OPENAI_TTS_MODEL = "gpt-realtime-2.1-mini";
 export const OPENAI_BASE_URL = "https://api.openai.com";
 export const MODEL_ASR = "scribe_v3_live";
 export const MODEL_ASR_BATCH = "scribe_v3";
@@ -125,9 +121,16 @@ export const PRICES: Record<string, { in: number; cached: number; out: number }>
 export const SAM_USD_PER_IMAGE = 2.5 / 1000;
 /** Scribe list price per hour of audio (ElevenLabs API pricing; UNVERIFIED for v3, used only for the model-spend cap). */
 export const ASR_USD_PER_HOUR = 0.4;
-/** UNVERIFIED list-price estimates per audio minute. Check https://developers.openai.com/api/docs/pricing/ */
-export const OPENAI_STT_USD_PER_MINUTE = 0.006;
-export const OPENAI_TTS_USD_PER_MINUTE = 0.015;
+// OpenAI list prices, read 2026-11-30:
+// https://developers.openai.com/api/docs/models/gpt-live-transcribe
+// https://developers.openai.com/api/docs/models/gpt-transcribe
+// https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini
+export const OPENAI_STT_LIVE_USD_PER_MINUTE = 0.017;
+export const OPENAI_STT_USD_PER_MINUTE = 0.0045;
+export const OPENAI_TTS_TEXT_IN_USD_PER_M = 0.60;
+export const OPENAI_TTS_CACHED_TEXT_IN_USD_PER_M = 0.06;
+export const OPENAI_TTS_TEXT_OUT_USD_PER_M = 2.40;
+export const OPENAI_TTS_AUDIO_OUT_USD_PER_M = 20;
 export const SEARCH_USD_PER_CALL = 2.5 / 1000;
 
 export const LANGUAGE_META: Record<

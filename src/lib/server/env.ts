@@ -54,6 +54,12 @@ export type Env = {
   /** Anthropic API key (the default for roles routed to Claude; MODEL_<ROLE>_KEY_ENV can name another variable). */
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
+  OPENAI_STT_LIVE_MODEL?: string;
+  OPENAI_STT_MODEL?: string;
+  OPENAI_TTS_MODEL?: string;
+  OPENAI_VOICE_AGENT?: string;
+  OPENAI_VOICE_OFFICIAL?: string;
+  VOICE_TEXT_ONLY_LANGS?: string;
   VOICE_STT_PROVIDER?: string;
   VOICE_TTS_PROVIDER?: string;
   /** Deprecated deployment setting. User content is always blocked from Meta. */

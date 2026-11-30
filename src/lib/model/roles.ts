@@ -1,6 +1,6 @@
 import {
   ANTHROPIC_BASE_URL, ELEVENLABS_BASE_URL, META_BASE_URL, MODEL_ASR, MODEL_SAM, MODEL_TTS, OPENAI_BASE_URL,
-  OPENAI_STT_MODEL, OPENAI_TTS_MODEL, ROLE_DEFAULTS, USER_ROLE_DEFAULTS, USER_TASK_MODEL,
+  OPENAI_STT_LIVE_MODEL, OPENAI_STT_MODEL, OPENAI_TTS_MODEL, ROLE_DEFAULTS, USER_ROLE_DEFAULTS, USER_TASK_MODEL,
   type ContentOrigin, type ModelTask, type Provider, type ReasoningEffort, type Role, type Route,
 } from "../config";
 import { assertProviderAllowed, normaliseOrigin, providerAllowed } from "./gate";
@@ -39,16 +39,22 @@ function pick(env: EnvLike, up: string, scope: string, name: string): string {
 /** claude-* ids run on Anthropic; muse-*, sam-* and anything else on the Meta-compatible API. */
 const providerOfModel = (model: string): Provider => (/^claude-/i.test(model) ? "anthropic" : "meta");
 
+export function openAiBatchModel(env: EnvLike): string {
+  return read(env, "OPENAI_STT_MODEL") || OPENAI_STT_MODEL;
+}
+
 export function speechProvider(role: SpeechService, env: EnvLike): "openai" | "elevenlabs" {
   const serviceVar = role === "asr" ? "VOICE_STT_PROVIDER" : "VOICE_TTS_PROVIDER";
-  return read(env, serviceVar).toLowerCase() === "openai" ? "openai" : "elevenlabs";
+  return read(env, serviceVar).toLowerCase() === "elevenlabs" ? "elevenlabs" : "openai";
 }
 
 function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, scope: string): RoleConfig {
   if (speechProvider(role, env) === "openai") {
     return {
       name: role, origin, provider: "openai", effort: "minimal", apiKey: "OPENAI_API_KEY",
-      baseUrl: OPENAI_BASE_URL, model: role === "asr" ? OPENAI_STT_MODEL : OPENAI_TTS_MODEL,
+      baseUrl: OPENAI_BASE_URL,
+      model: role === "asr" ? read(env, "OPENAI_STT_LIVE_MODEL") || OPENAI_STT_LIVE_MODEL
+        : read(env, "OPENAI_TTS_MODEL") || OPENAI_TTS_MODEL,
     };
   }
   const scribeModel = pick(env, "ASR", scope, "MODEL");

@@ -1,13 +1,22 @@
 import type { EnvLike, RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
-import { scribeLanguage } from "../server/asr";
+import { z } from "zod";
+import { SpeechDetector } from "../server/vad";
+import { transcriptionHints } from "./transcription-hints";
+import { TranscriptionTurns } from "./openai-turns";
 import { assertVoiceAllowed, bookOpenAiSpeech, primeVoiceBudget } from "../server/meter";
 import { RealtimePcm } from "./openai-audio";
-import type { AsrHandlers, AsrOptions, LiveAsr } from "./types";
+import type { AsrHandlers, AsrOptions, FetchLike, LiveAsr } from "./types";
 
 type Socket = WebSocket & { accept(): void };
-type Turn = { id: string; events: Array<() => void>; done: boolean };
 const TRANSCRIPT = "conversation.item.input_audio_transcription.";
+const event = z.object({
+  type: z.string(),
+  item_id: z.string().optional(),
+  content_index: z.number().optional(),
+  delta: z.string().optional(),
+  transcript: z.string().optional(),
+});
 const MAX_BUFFER = 32_000 * 3; // three seconds of mic input during the handshake
 
 /** https://developers.openai.com/api/docs/guides/realtime-transcription */
@@ -19,8 +28,8 @@ export class OpenAiRealtime implements LiveAsr {
   private pcm = new RealtimePcm();
   private queue: ArrayBuffer[] = [];
   private queuedBytes = 0;
-  private turns: Turn[] = [];
-  private partials = new Map<string, string>();
+  private turns: TranscriptionTurns;
+  private vad = new SpeechDetector();
   private started = 0;
   sentMs = 0;
   readonly stats = { sent: 0, received: 0, dropped: 0, last: "" };
@@ -28,7 +37,10 @@ export class OpenAiRealtime implements LiveAsr {
   constructor(
     private cfg: RoleConfig, private env: EnvLike, private opts: AsrOptions,
     private h: AsrHandlers, private userId?: string,
-  ) {}
+    private upgradeFetch: FetchLike = fetch,
+  ) {
+    this.turns = new TranscriptionTurns(h);
+  }
 
   get isOpen() { return !!this.ws; }
   get state() { return this.ready ? "ready" : this.stopped ? "closed" : "handshaking"; }
@@ -39,7 +51,7 @@ export class OpenAiRealtime implements LiveAsr {
     const generation = ++this.generation;
     await primeVoiceBudget(this.env);
     assertVoiceAllowed(this.env);
-    const res = await fetch(`${this.cfg.baseUrl}/v1/realtime?intent=transcription`, {
+    const res = await this.upgradeFetch(`${this.cfg.baseUrl}/v1/realtime?intent=transcription`, {
       headers: { Upgrade: "websocket", Authorization: `Bearer ${this.cfg.apiKey}` },
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
@@ -56,8 +68,8 @@ export class OpenAiRealtime implements LiveAsr {
     this.started = Date.now();
     this.sentMs = 0;
     this.pcm = new RealtimePcm();
-    const language = scribeLanguage(this.opts.languageBias);
-    const prompt = this.opts.keywords.join(", ");
+    this.vad.reset();
+    const hints = transcriptionHints(this.opts.languageBias, this.opts.keywords);
     const handshakeTimeout = setTimeout(() => {
       if (!this.ready && this.ws === ws) this.disconnect();
     }, 10_000);
@@ -75,8 +87,8 @@ export class OpenAiRealtime implements LiveAsr {
     ws.send(JSON.stringify({
       type: "session.update", session: { type: "transcription", audio: { input: {
         format: { type: "audio/pcm", rate: 24000 },
-        transcription: { model: this.cfg.model, ...(language && { language }), ...(prompt && { prompt }) },
-        turn_detection: { type: "server_vad", silence_duration_ms: 500 },
+        transcription: { model: this.cfg.model, ...hints, delay: "low" },
+        turn_detection: null,
       } } },
     }));
   }
@@ -97,6 +109,13 @@ export class OpenAiRealtime implements LiveAsr {
       if (audio) this.ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio }));
       this.stats.sent++;
       this.sentMs += pcm.byteLength / 32;
+      const activity = this.vad.push(pcm);
+      if (activity?.type === "start") this.turns.start();
+      if (activity?.type === "end") {
+        this.turns.end(this.sentMs - activity.silenceMs);
+        this.ws.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
+      }
+      if (this.turns.overloaded) this.disconnect();
     } catch {
       this.disconnect();
     }
@@ -104,9 +123,11 @@ export class OpenAiRealtime implements LiveAsr {
 
   private message(data: unknown) {
     if (typeof data !== "string") return;
-    let e: Record<string, unknown>;
-    try { e = JSON.parse(data); } catch { return; }
-    if (!e || typeof e.type !== "string") return;
+    let raw: unknown;
+    try { raw = JSON.parse(data); } catch { return; }
+    const parsed = event.safeParse(raw);
+    if (!parsed.success) return;
+    const e = parsed.data;
     this.stats.last = e.type.slice(0, 100);
     this.stats.received++;
     if (e.type === "session.updated") {
@@ -123,34 +144,14 @@ export class OpenAiRealtime implements LiveAsr {
     }
     const id = e.item_id;
     if (typeof id !== "string") return;
-    if (e.type === "input_audio_buffer.speech_started") {
-      this.turns.push({ id, events: [() => this.h.onSpeechStart()], done: false });
-      if (this.turns.length > 32) { this.disconnect(); return; }
-    } else {
-      const turn = this.turns.find(t => t.id === id);
-      if (!turn) return;
-      if (e.type === "input_audio_buffer.speech_stopped") {
-        const end = typeof e.audio_end_ms === "number" ? e.audio_end_ms : null;
-        turn.events.push(() => this.h.onSpeechEnd(end));
-      } else if (e.type === TRANSCRIPT + "delta" && typeof e.delta === "string") {
-        const text = (this.partials.get(id) ?? "") + e.delta;
-        this.partials.set(id, text);
-        turn.events.push(() => this.h.onPartial(text));
-      } else if (e.type === TRANSCRIPT + "completed" || e.type === TRANSCRIPT + "failed") {
-        const text = typeof e.transcript === "string" ? e.transcript.trim() : "";
-        if (text) turn.events.push(() => this.h.onFinal(text, id));
-        if (e.type.endsWith(".failed")) turn.events.push(() => this.h.onError("Speech recognition failed"));
-        this.partials.delete(id);
-        turn.done = true;
-      }
+    if (e.content_index !== undefined && e.content_index !== 0) return;
+    if (e.type === "input_audio_buffer.committed") this.turns.acknowledge(id);
+    if (e.type === TRANSCRIPT + "delta" && e.delta) this.turns.update(id, "delta", e.delta);
+    if (e.type === TRANSCRIPT + "completed" && typeof e.transcript === "string") {
+      this.turns.update(id, "completed", e.transcript);
     }
-    // Completed transcriptions from the service can arrive out of order. VoiceSession handles one turn at a time.
-    while (this.turns.length) {
-      const first = this.turns[0];
-      for (const emit of first.events.splice(0)) emit();
-      if (!first.done) break;
-      this.turns.shift();
-    }
+    if (e.type === TRANSCRIPT + "failed") this.turns.update(id, "failed", "");
+    if (this.turns.overloaded) this.disconnect();
   }
 
   private disconnect() {
@@ -158,11 +159,11 @@ export class OpenAiRealtime implements LiveAsr {
     this.ws = null;
     this.ready = false;
     this.queue.length = this.queuedBytes = 0;
-    this.turns.length = 0;
-    this.partials.clear();
+    this.turns = new TranscriptionTurns(this.h);
     if (!ws) return;
     try { ws.close(); } catch { /* already closed */ }
-    void bookOpenAiSpeech(this.env, "stt", this.sentMs / 1000, this.userId, Date.now() - this.started);
+    void bookOpenAiSpeech(this.env, "live_stt", this.sentMs / 1000, this.userId, Date.now() - this.started,
+      this.cfg.model);
     this.h.onClose();
   }
 
