@@ -31,6 +31,9 @@ describe("verbatim voice", () => {
       ["en", "Pay twenty thousand."], ["pl", "Termin jutro."], ["hi", "कल पचास हजार।"],
       ["uk", "Двадцять тисяч."], ["ta", "நாளை இருபது ஆயிரம்."],
     ]) expect(requiresVerbatim(text, lang)).toBe(true);
+    expect(requiresVerbatim("La cita es el lunes.", "es")).toBe(true);
+    expect(requiresVerbatim("Piątego listopada.", "auto")).toBe(true);
+    expect(requiresVerbatim("Dwieście złotych.", "auto")).toBe(true);
     expect(requiresVerbatim("Your passport, please.")).toBe(false);
   });
 

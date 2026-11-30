@@ -6,6 +6,8 @@
  * Outputs are short, so each push simply re-parses the whole buffer.
  */
 
+import { splitSentences } from "../../assistant/guards/sentences";
+
 const KEY_RE = /^([A-Z][A-Z_]{1,15}):\s?(.*)$/;
 const SENTENCE = /[.?!。？！।]+(?=\s)/g;
 /** First words of a field: a clause break after this many characters already starts speech. */
@@ -34,7 +36,9 @@ export class LineStream {
   private released: number[] = [];
   private done: boolean[] = [];
 
-  constructor(private h: LineHandlers, private speak: Set<string>, private fallbackKey = "SAY") {}
+  constructor(
+    private h: LineHandlers, private speak: Set<string>, private fallbackKey = "SAY", private earlyClause = false,
+  ) {}
 
   get text(): string {
     return this.raw;
@@ -54,7 +58,14 @@ export class LineStream {
     fields.forEach((f, i) => {
       if (this.done[i]) return;
       const complete = final || i < fields.length - 1;
-      if (this.speak.has(f.key) && this.h.onSentence) {
+      if (this.speak.has(f.key) && this.h.onSentence && !this.earlyClause) {
+        // A later date or amount makes the entire sentence critical. Wait for its boundary, including
+        // abbreviated legal references like "art. 12", before the reader decides whether to hold the audio.
+        const sentences = splitSentences(f.value);
+        const count = complete ? sentences.length : Math.max(0, sentences.length - 1);
+        for (let n = this.released[i] ?? 0; n < count; n++) this.h.onSentence(f.key, sentences[n]);
+        this.released[i] = count;
+      } else if (this.speak.has(f.key) && this.h.onSentence) {
         let from = this.released[i] ?? 0;
         const rest = f.value.slice(from);
         let last = 0;

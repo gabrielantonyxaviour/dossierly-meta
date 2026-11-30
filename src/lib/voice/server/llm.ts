@@ -2,7 +2,7 @@
 import type { Role, ReasoningEffort } from "../../config";
 import { estimateInputTokens } from "../../model/cost";
 import { metaChat, metaChatStream, type FetchLike } from "../../model/meta";
-import { resolveRole, type EnvLike } from "../../model/roles";
+import { resolveRole, speechProvider, type EnvLike } from "../../model/roles";
 import { ModelError, type ChatMessage, type Usage } from "../../model/types";
 import { LineStream, type LineHandlers } from "./lines";
 import { assertVoiceAllowed, bookVoiceUsage } from "./meter";
@@ -40,7 +40,7 @@ export async function streamLines(env: EnvLike, a: StreamArgs, h: Partial<LineHa
   const fields: Record<string, string> = {};
   const lines = new LineStream(
     { onField: (k, v) => ((fields[k] = fields[k] ? `${fields[k]}\n${v}` : v), h.onField?.(k, v)), onSentence: h.onSentence },
-    new Set(a.speak),
+    new Set(a.speak), "SAY", speechProvider("tts", env) === "elevenlabs",
   );
   const t0 = Date.now();
   let first: number | null = null;

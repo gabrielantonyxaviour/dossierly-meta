@@ -1,3 +1,5 @@
+import { VOICE_LANGS } from "../protocol";
+
 // Keep decimal separators, signs, dates and currencies intact. Unknown number expressions stay
 // literal so an uncertain reading of a number fails closed.
 const lists: Record<string, string> = {
@@ -21,7 +23,7 @@ export function normaliseSpeech(text: string, lang = "en"): string {
 }
 
 const calendars = new Map<string, Set<string>>();
-const locales = new Set(["pl", "uk", "en", "hi", "ta", "ru", "zh", "ja", "vi"]);
+const locales = new Set<string>([...VOICE_LANGS, "pl", "zh", "ja"]);
 function calendarWords(lang: string): Set<string> {
   const locale = locales.has(lang) ? lang : "en";
   const known = calendars.get(locale);
@@ -35,11 +37,17 @@ function calendarWords(lang: string): Set<string> {
         const date = options.weekday ? Date.UTC(2024, 0, i + 1) : Date.UTC(2024, i, 1);
         for (const part of formatter.formatToParts(date)) {
           if (part.type === "month" || part.type === "weekday") {
-            words.add(part.value.normalize("NFKC").toLowerCase().replace(/\.$/u, ""));
+            // Some locales have multiword weekdays and punctuated abbreviations.
+            for (const word of tokens(part.value)) words.add(word);
           }
         }
       }
     }
+  }
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  for (const offset of [-2, -1, 0, 1, 2]) {
+    const time = relative.format(offset, "day");
+    if (!/\p{Nd}/u.test(time)) for (const word of tokens(time)) words.add(word);
   }
   calendars.set(locale, words);
   return words;
@@ -72,8 +80,9 @@ const unsegmentedDatesOrAmounts = /今日|明日|昨日|今天|明天|昨天|月
 
 export function requiresVerbatim(text: string, lang = "en"): boolean {
   if (/[\p{Nd}\p{Sc}%‰]/u.test(text) || unsegmentedDatesOrAmounts.test(text)) return true;
-  const calendar = calendarWords(lang);
-  return tokens(text).some(word => numberWords[lang]?.has(word) || calendar.has(word)
+  const candidates = locales.has(lang) ? [lang] : [...locales];
+  return tokens(text).some(word => candidates.some(locale => numberWords[locale]?.has(word)
+    || calendarWords(locale).has(word))
     || relativeDays.has(word) || quantityWords.test(word) || scales.some(scale => scale.test(word))
     || currencies.has(word) || currencyRoots.test(word));
 }
