@@ -1,3 +1,4 @@
+import { logicalVoice } from "./chain";
 import { z } from "zod";
 import { resolveRole, type EnvLike } from "../../model/roles";
 import { ModelError } from "../../model/types";
@@ -61,7 +62,8 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
         signal: input.signal,
         body: JSON.stringify({
           model: cfg.model, text: text.data, language_code: sarvamLanguage(input.lang),
-          speaker: input.role === "official" ? "simran_en_customer" : "shubh_enhi_ads",
+          speaker: logicalVoice(env, "sarvam", input.role, input.lang)
+            ?? (input.role === "official" ? "simran_en_customer" : "shubh_enhi_ads"),
           output_audio_codec: codec, speech_sample_rate: input.format === "ulaw_8000" ? 8000 : 16000,
         }),
       });

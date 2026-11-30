@@ -1,3 +1,4 @@
+import { logicalVoice } from "./chain";
 import { describeRole, type EnvLike } from "../../model/roles";
 import { scribeBatchModel, transcribeFile } from "../../server/scribe";
 import { ElevenAsr } from "../server/asr";
@@ -28,7 +29,10 @@ export function elevenTts(env: EnvLike): TtsProvider {
     stream: ({ text, lang, role, format, signal }) => speak(apiKey, {
       text, lang, voice: role === "agent" ? "dossierly" : role,
       format: format === "mp3" ? "mp3_44100_128" : format,
-      signal, model, voices, reserve, release,
+      signal, model, reserve, release, voices: {
+        ...voices, [role === "agent" ? "dossierly" : role]: logicalVoice(env, "elevenlabs", role, lang)
+          ?? voices[role === "agent" ? "dossierly" : role],
+      },
     }),
   };
 }

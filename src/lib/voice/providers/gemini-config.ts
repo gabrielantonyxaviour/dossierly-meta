@@ -22,7 +22,8 @@ export function geminiModel(env: EnvLike, setting: "GEMINI_STT_MODEL" | "GEMINI_
     GEMINI_STT_LIVE_MODEL: /^gemini-[\d.]+-transcribe-live(?:-[\w.-]+)?$/,
     GEMINI_TTS_MODEL: /^gemini-[\w.-]+-tts(?:-[\w.-]+)?$/,
   };
-  const value = geminiSetting(env, setting);
+  const canonical = "VOICE_" + setting.replace("STT_LIVE", "STT_STREAM");
+  const value = geminiSetting(env, canonical) || geminiSetting(env, setting);
   return value && pattern[setting].test(value) ? value : defaults[setting];
 }
 

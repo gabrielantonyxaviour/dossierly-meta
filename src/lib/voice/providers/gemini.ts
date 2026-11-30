@@ -1,3 +1,4 @@
+import { logicalVoice } from "./chain";
 import { z } from "zod";
 import { GEMINI_STT_USD_PER_M, geminiTtsPrices } from "../../config";
 import { ModelError } from "../../model/types";
@@ -99,8 +100,9 @@ export function geminiTts(env: EnvLike, f: FetchLike = fetch, maxOutputTokens?: 
     async *stream(input) {
       if (input.format === "mp3") throw new ModelError("Use PCM for this voice", "bad_request", 400);
       const official = input.role === "official";
-      const voice = geminiSetting(env, official ? "GEMINI_VOICE_OFFICIAL" : "GEMINI_VOICE_AGENT")
-        || (official ? "Charon" : "Sulafat");
+      const voice = logicalVoice(env, "gemini", input.role, input.lang)
+        || geminiSetting(env, official ? "GEMINI_VOICE_OFFICIAL" : "GEMINI_VOICE_AGENT")
+        || (official ? "Charon" : "Kore");
       const controller = new AbortController();
       const signal = input.signal ? AbortSignal.any([controller.signal, input.signal]) : controller.signal;
       try {

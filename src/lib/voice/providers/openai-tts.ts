@@ -1,3 +1,4 @@
+import { logicalVoice } from "./chain";
 import { resolveRole, type EnvLike, type RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
 import { assertVoiceAllowed, bookReaderAttempt, primeVoiceBudget, readerCost } from "../server/meter";
@@ -42,7 +43,7 @@ class Reader implements TtsSession {
   constructor(private env: EnvLike, private cfg: RoleConfig, private options: ReaderOptions) {}
 
   private async connect(input: SpeechInput, signal: AbortSignal) {
-    const voice = voiceFor(this.env, input.role);
+    const voice = logicalVoice(this.env, "openai", input.role, input.lang) ?? voiceFor(this.env, input.role);
     const pcmu = input.format === "ulaw_8000";
     if (this.socket && !this.socket.closed && this.socket.voice === voice && this.socket.pcmu === pcmu) {
       return this.socket;

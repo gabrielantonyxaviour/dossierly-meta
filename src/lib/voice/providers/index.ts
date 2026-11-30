@@ -1,4 +1,4 @@
-import type { EnvLike } from "../../model/roles";
+import { adapterProvider, type EnvLike } from "../../model/roles";
 import { parseChain, type Capability, type SpeechProviderName } from "./chain";
 import { transcribeChain } from "./clip-chain";
 import { elevenStt, elevenTts } from "./elevenlabs";
@@ -16,7 +16,7 @@ const ttsFactories = { openai: openaiTts, gemini: geminiTts, elevenlabs: elevenT
 function candidates<T>(env: EnvLike, cap: Capability, factories: Record<SpeechProviderName, (e: EnvLike) => T>) {
   const { names, warning } = parseChain(env, cap);
   const providers = names.map(name => {
-    const scoped = Object.assign(Object.create(env ?? null), { ["VOICE_" + cap.toUpperCase() + "_CHAIN"]: name });
+    const scoped = Object.assign(Object.create(env ?? null), { [adapterProvider]: name });
     return factories[name](scoped);
   });
   return { providers, warning };

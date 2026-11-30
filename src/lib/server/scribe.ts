@@ -12,7 +12,8 @@ const read = (env: EnvLike, k: string): string => {
   return typeof v === "string" ? v.trim() : "";
 };
 
-export const scribeBatchModel = (env: EnvLike): string => read(env, "MODEL_ASR_BATCH_MODEL") || MODEL_ASR_BATCH;
+export const scribeBatchModel = (env: EnvLike): string =>
+  read(env, "VOICE_ELEVENLABS_STT_MODEL") || read(env, "MODEL_ASR_BATCH_MODEL") || MODEL_ASR_BATCH;
 
 function scribeSettings(env: EnvLike) {
   const cfg = resolveRole("asr", env);

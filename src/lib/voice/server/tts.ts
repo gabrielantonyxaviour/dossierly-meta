@@ -36,7 +36,7 @@ export function ttsSettings(env: Record<string, unknown> | object | undefined): 
   const str = (k: string) => (typeof e[k] === "string" ? (e[k] as string).trim() : "");
   return {
     apiKey: str("ELEVENLABS_API_KEY"),
-    model: str("ELEVENLABS_TTS_MODEL") || TTS_MODEL,
+    model: str("VOICE_ELEVENLABS_TTS_MODEL") || str("ELEVENLABS_TTS_MODEL") || TTS_MODEL,
     voices: { dossierly: str("ELEVENLABS_VOICE_ID") || VOICES.dossierly, official: str("ELEVENLABS_OFFICIAL_VOICE_ID") || VOICES.official, tester: VOICES.tester },
     reserve: (n) => reserveTtsChars(env, n),
     release: (n) => releaseTtsChars(env, n),
