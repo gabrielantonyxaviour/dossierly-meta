@@ -2,7 +2,10 @@
 import type { ChatMessage } from "../../../model/types";
 import type { CapturedItem } from "../../protocol";
 import { heldArticles } from "../../../assistant/tools/article";
-import { screenClaim, screenConfirmation } from "../call-screen";
+import { speechGuard } from "../call-speech";
+import { makeMasker } from "../../../assistant/masking";
+import { Masker } from "../../../mask";
+import { screenConfirmation } from "../call-screen";
 import { callVisual } from "../call-visual";
 import type { PageContext } from "../../../assistant/schema";
 import { CallPage } from "../call-page";
@@ -35,12 +38,14 @@ export class AgentMode implements ModeHandler {
   private ending = false;
 
   private thread?: CallThread;
+  private masker?: Masker;
   private page?: CallPage;
 
   constructor(private s: VoiceSession) {
     const context = s.ticket.mila;
     if (s.mode === "agent" && context) {
       this.thread = new CallThread(s);
+      this.masker = s.snapshot ? makeMasker(s.snapshot) : new Masker();
       if (s.snapshot) this.page = new CallPage(s.snapshot, context.guide, s.lang, context.page);
     }
   }
@@ -63,7 +68,7 @@ export class AgentMode implements ModeHandler {
     const cards = this.thread ? "\nHeld article ids: " + heldArticles().map(id => id.replace(" ", "").toLowerCase())
       .join(", ") : "";
     return [agentSystem(this.s.lang, this.kind, !!this.thread), `Local time now: ${now} (Warsaw).`,
-      this.s.caseText, reason, cards, this.page?.prompt()].filter(Boolean).join("\n");
+      this.masker?.mask(this.s.caseText) ?? this.s.caseText, reason, cards, this.page?.prompt()].filter(Boolean).join("\n");
   }
 
   async open(signal: AbortSignal = new AbortController().signal): Promise<void> {
@@ -98,10 +103,18 @@ export class AgentMode implements ModeHandler {
 
   private async reply(id: string, input: string, signal: AbortSignal, cue: boolean): Promise<void> {
     const messages: ChatMessage[] = [...this.history.slice(-16), { role: "user", content: input }];
+    for (const [i, m] of messages.entries()) {
+      if (this.masker && typeof m.content === "string") messages[i] = { ...m, content: this.masker.mask(m.content) };
+    }
+    const guard = this.thread && speechGuard(this.s.snapshot, this.s.lang);
     let said = "";
     let shown = false;
     const guide = this.page?.forReply(input);
-    const speak = (sentence: string) => {
+    const speak = (raw: string, delivered = false) => {
+      if (signal.aborted) return;
+      const restored = this.masker?.restore(raw) ?? raw;
+      const sentence = guard ? guard(restored, delivered) : restored;
+      if (!sentence) return;
       if (!said) this.s.sentenceReady(id);
       said = said ? `${said} ${sentence}` : sentence;
       this.s.speaker.say(id, sentence, { lang: this.s.lang, side: "user" });
@@ -112,10 +125,7 @@ export class AgentMode implements ModeHandler {
       effort: "minimal", system: this.system(), messages, speak: ["SAY"], signal, maxTokens: 1800,
       wholeSentences: !!this.thread,
     }, {
-      onSentence: (_k, sentence) => {
-        if (signal.aborted || (this.thread && screenClaim(sentence))) return;
-        speak(sentence);
-      },
+      onSentence: (_k, sentence) => speak(sentence),
       onField: (key, value) => {
         if (signal.aborted || !this.thread || !this.s.snapshot) return;
         if (key === "GUIDE" || key === "POINT") {
@@ -132,7 +142,7 @@ export class AgentMode implements ModeHandler {
       },
     });
     const confirmation = shown && screenConfirmation[this.s.lang];
-    if (confirmation && !signal.aborted) speak(confirmation);
+    if (confirmation) speak(confirmation, true);
     this.s.speaker.end(id);
     if (signal.aborted) {
       if (said) this.history.push({ role: "user", content: input }, { role: "assistant", content: `SAY: ${said} [cut off]` });
@@ -144,8 +154,9 @@ export class AgentMode implements ModeHandler {
     const acts = ["TASK", "DEADLINE", "REMIND"].flatMap((k) => (res.fields[k] ? res.fields[k].split("\n").map((l) => `${k}: ${l}`) : []));
     this.history.push({ role: "assistant", content: [`SAY: ${said}`, ...acts].join("\n") });
     void cue;
-    await this.actions(id, res.fields);
-    await this.remind(id, res.fields);
+    const fields = this.masker?.restoreDeep(res.fields) ?? res.fields;
+    await this.actions(id, fields);
+    await this.remind(id, fields);
     if (/^y/i.test(res.fields.END ?? "")) {
       this.ending = true;
       // Hang up once the goodbye has played on the device (phone: no playback report, so the timeout).

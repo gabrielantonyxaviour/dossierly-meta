@@ -1,24 +1,25 @@
-import { LOCALE_TAGS, type Locale } from "@/lib/i18n/locales";
+import { LOCALE_TAGS, isLocale } from "@/lib/i18n/locales";
+import type { Ledger } from "../ledger";
 import { LINE_KEYS } from "../fixed-lines";
 import { findDates, hasUnparsedMonth } from "./date-detect";
 import { uncheckedRelative } from "./relative-dates";
 import { drop, keep, type Guard } from "./types";
 
-const formats = new Map<Locale, Intl.DateTimeFormat>();
-const relatives = new Map<Locale, Intl.RelativeTimeFormat>();
+const formats = new Map<string, Intl.DateTimeFormat>();
+const relatives = new Map<string, Intl.RelativeTimeFormat>();
 
-export function formatDay(iso: string, locale: Locale): string {
+export function formatDay(iso: string, locale: string): string {
   if (!formats.has(locale)) {
-    formats.set(locale, new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    formats.set(locale, new Intl.DateTimeFormat(isLocale(locale) ? LOCALE_TAGS[locale] : locale, {
       day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
     }));
   }
   return formats.get(locale)!.format(new Date(`${iso}T00:00:00Z`)).replace(/\s+р\.$/u, "");
 }
 
-export function formatDaysLeft(days: number, locale: Locale): string {
+export function formatDaysLeft(days: number, locale: string): string {
   if (!relatives.has(locale)) {
-    relatives.set(locale, new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: "auto" }));
+    relatives.set(locale, new Intl.RelativeTimeFormat(isLocale(locale) ? LOCALE_TAGS[locale] : locale, { numeric: "auto" }));
   }
   return relatives.get(locale)!.format(days, "day");
 }
@@ -37,15 +38,15 @@ const attributedToLetter = [
 ];
 
 /** Unverified dates remain attributed. Ambiguous yearless dates are never expanded to an arbitrary year. */
-export const g1Dates: Guard = (sentence, ctx) => {
+export function guardDates(sentence: string, ledger: Ledger, locale: string) {
   const hits = findDates(sentence);
   let out = sentence, remaining = sentence;
   let typed = false;
   for (const h of hits.reverse()) {
-    const known = h.iso ? ctx.ledger.trusted(h.iso) : ctx.ledger.byMonthDay(h.md);
-    const ambiguous = !h.iso && ctx.ledger.monthDayMatches(h.md) > 1;
+    const known = h.iso ? ledger.trusted(h.iso) : ledger.byMonthDay(h.md);
+    const ambiguous = !h.iso && ledger.monthDayMatches(h.md) > 1;
     if (!known && !ambiguous) {
-      const source = ctx.ledger.mentionedBy(h);
+      const source = ledger.mentionedBy(h);
       if (source === "user") typed = true;
       else if (source !== "field" || !(inQuote(sentence, h.start, h.end) || attributedToLetter.some(re =>
         re.test(sentence)))) return drop(LINE_KEYS.dateOnly);
@@ -56,11 +57,13 @@ export const g1Dates: Guard = (sentence, ctx) => {
     const suffix = /^\s+[rр]\.(\.)?/u.exec(tail);
     const end = suffix ? h.end + suffix[0].length : h.end;
     const finalDot = suffix && end === out.length || h.text.endsWith(".") && h.end === out.length;
-    const replacement = formatDay(known.iso, ctx.locale) + (finalDot ? "." : "");
+    const replacement = formatDay(known.iso, locale) + (finalDot ? "." : "");
     out = out.slice(0, h.start) + replacement + out.slice(end);
   }
-  if (hasUnparsedMonth(remaining) || uncheckedRelative(remaining, ctx.ledger, ctx.locale, formatDaysLeft)) {
+  if (hasUnparsedMonth(remaining) || uncheckedRelative(remaining, ledger, locale, formatDaysLeft)) {
     return drop(LINE_KEYS.dateOnly);
   }
   return keep(out, typed ? LINE_KEYS.typedDate : undefined);
-};
+}
+
+export const g1Dates: Guard = (sentence, ctx) => guardDates(sentence, ctx.ledger, ctx.locale);

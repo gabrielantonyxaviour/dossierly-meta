@@ -1,4 +1,3 @@
-import type { Locale } from "@/lib/i18n/locales";
 import type { Ledger } from "../ledger";
 import { normaliseDigits } from "./digits";
 
@@ -30,7 +29,7 @@ const words = [...en, ...hi, ...uk, ...ta, ...plru].join("|");
 const phrase = new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, "giu");
 
 export function uncheckedRelative(
-  sentence: string, ledger: Ledger, locale: Locale, relative: (n: number, locale: Locale) => string,
+  sentence: string, ledger: Ledger, locale: string, relative: (n: number, locale: string) => string,
 ): boolean {
   const text = normaliseDigits(sentence);
   for (const m of text.matchAll(/\byou have (\d+) days? to\b/gi)) {
