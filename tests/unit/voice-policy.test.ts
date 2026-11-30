@@ -88,7 +88,7 @@ it("retries an empty transcript once on long recordings and accepts silence on s
   const empty = async () => ({ ...out, text: "" });
   const backup = vi.fn(async () => out);
   const providers = [recognizer("openai", empty), recognizer("gemini", empty), recognizer("elevenlabs", backup)];
-  await expect(transcribeChain({}, providers, clip)).rejects.toMatchObject({ failure: "empty" });
+  expect(await transcribeChain({}, providers, clip)).toMatchObject({ provider: "gemini", text: "" });
   expect(backup).not.toHaveBeenCalled();
   expect((await transcribeChain({}, providers, { ...clip, durationSec: 0.5 })).text).toBe("");
 });

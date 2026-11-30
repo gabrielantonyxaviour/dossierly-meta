@@ -17,12 +17,15 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
   const timeout = Math.min(60_000, Math.ceil(Math.max(seconds, 0.001) * 20_000 / 60));
   let lastError: unknown;
   let empty = false;
-  for (const { provider: p, skip } of await plan(env, "stt", providers, [lang], clip.needs)) {
+  const rows = await plan(env, "stt", providers, [lang], clip.needs);
+  let remaining = rows.filter(row => !row.skip).length;
+  for (const { provider: p, skip } of rows) {
     clip.signal?.throwIfAborted();
     if (skip) {
       await log(p.name, p.batchModel, { outcome: "skipped", skip_reason: skip });
       continue;
     }
+    remaining--;
     const clock = deadline(timeout, clip.signal);
     const start = Date.now();
     let estimate = 0;
@@ -30,7 +33,8 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
       const out = await clock.race(p.transcribe({ ...clip, lang: lang === "auto" ? undefined : lang,
         signal: clock.signal }, f));
       estimate = out.costUsd ?? clipCost(p.name, seconds, false, env);
-      if (!out.text.trim() && seconds >= 1) {
+      const silent = !out.text.trim();
+      if (silent && seconds >= 1 && !empty && remaining > 0) {
         throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
       }
       const costUsd = estimate;
@@ -40,7 +44,7 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
         audio_sec: seconds, est_cost_usd: costUsd });
       await recordServed(env, "stt", { name: p.name, model: out.model }, clip.userId,
         Date.now() - start, costUsd, clip.bytes.length);
-      return { ...out, provider: p.name, costUsd };
+      return { ...out, text: silent ? "" : out.text, provider: p.name, costUsd };
     } catch (error) {
       const failure = failureOf(error, clip.signal);
       await log(p.name, p.batchModel, { outcome: "failed", failure_class: failure,
