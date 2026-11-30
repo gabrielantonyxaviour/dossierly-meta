@@ -4,8 +4,11 @@
  * flag), and each call's cost is booked against the same daily model cap after it ends, never awaited by the turn.
  */
 import {
-  OPENAI_STT_MODEL, OPENAI_TTS_MODEL, OPENAI_STT_USD_PER_MINUTE, OPENAI_TTS_USD_PER_MINUTE,
+  OPENAI_STT_MODEL, OPENAI_STT_USD_PER_MINUTE, OPENAI_STT_LIVE_USD_PER_MINUTE,
+  OPENAI_TTS_TEXT_IN_USD_PER_M, OPENAI_TTS_AUDIO_OUT_USD_PER_M,
+  OPENAI_TTS_CACHED_TEXT_IN_USD_PER_M, OPENAI_TTS_TEXT_OUT_USD_PER_M,
 } from "../../config";
+import type { ReaderUsage } from "../providers/reader-socket";
 import { recordRun } from "../../server/runs";
 import { asrCostUsd, costUsd, makeRun } from "../../model/cost";
 import { MODELS_OFF_MESSAGE, OVER_BUDGET_MESSAGE, modelsDisabled } from "../../model/meter";
@@ -57,29 +60,52 @@ export async function bookVoiceUsage(env: AnyEnv, model: string, usage: Usage, u
 }
 export const bookAsrAudio = (env: AnyEnv, audioMs: number): Promise<void> => bookVoiceSpend(env, asrCostUsd(audioMs / 1000));
 
-export function openAiSpeechCost(kind: "stt" | "tts", seconds: number): number {
-  const rate = kind === "tts" ? OPENAI_TTS_USD_PER_MINUTE : OPENAI_STT_USD_PER_MINUTE;
+type InputLane = "stt" | "live_stt";
+
+export function openAiSpeechCost(kind: InputLane, seconds: number): number {
+  const rate = kind === "live_stt" ? OPENAI_STT_LIVE_USD_PER_MINUTE : OPENAI_STT_USD_PER_MINUTE;
   return Math.max(0, seconds) * rate / 60;
 }
 
 /** Batch STT already reserves and settles dollars through meterFixed, so it only needs the attributed run. */
 export async function recordOpenAiSpeech(
-  env: AnyEnv, kind: "stt" | "tts", seconds: number, userId?: string, elapsedMs = 0,
+  env: AnyEnv, kind: InputLane, seconds: number, userId?: string, elapsedMs = 0, model = OPENAI_STT_MODEL,
 ): Promise<void> {
   if (!hasDb(env) || seconds <= 0) return;
   await recordRun(asEnv(env), userId ?? null, {
-    provider: "openai", model: kind === "tts" ? OPENAI_TTS_MODEL : OPENAI_STT_MODEL,
+    provider: "openai", model,
     ms: Math.round(elapsedMs), costUsd: openAiSpeechCost(kind, seconds),
     tokensIn: 0, tokensOut: 0, cachedTokens: 0, ranOn: "cloud",
-  }, kind).catch(() => undefined);
+  }, "stt").catch(() => undefined);
 }
 
 export async function bookOpenAiSpeech(
-  env: AnyEnv, kind: "stt" | "tts", seconds: number, userId?: string, elapsedMs = 0,
+  env: AnyEnv, kind: InputLane, seconds: number, userId?: string, elapsedMs = 0, model = OPENAI_STT_MODEL,
 ): Promise<void> {
   await Promise.all([
     bookVoiceSpend(env, openAiSpeechCost(kind, seconds)),
-    recordOpenAiSpeech(env, kind, seconds, userId, elapsedMs),
+    recordOpenAiSpeech(env, kind, seconds, userId, elapsedMs, model),
+  ]);
+}
+
+export function readerCost(usage: ReaderUsage): number {
+  const cached = Math.min(usage.input_tokens, usage.input_token_details?.cached_tokens ?? 0);
+  const audio = usage.output_token_details.audio_tokens;
+  return ((usage.input_tokens - cached) * OPENAI_TTS_TEXT_IN_USD_PER_M + cached * OPENAI_TTS_CACHED_TEXT_IN_USD_PER_M
+    + audio * OPENAI_TTS_AUDIO_OUT_USD_PER_M + (usage.output_tokens - audio) * OPENAI_TTS_TEXT_OUT_USD_PER_M) / 1e6;
+}
+
+/** Every billed attempt gets one run, including rejected readings. Drift is counted without storing either text. */
+export async function bookReaderAttempt(
+  env: AnyEnv, model: string, usage: ReaderUsage, userId: string | undefined, elapsedMs: number, drift: boolean,
+): Promise<void> {
+  const costUsd = readerCost(usage);
+  await Promise.all([
+    bookVoiceSpend(env, costUsd),
+    hasDb(env) && recordRun(asEnv(env), userId ?? null, {
+      provider: "openai", model, ms: elapsedMs, costUsd, tokensIn: usage.input_tokens,
+      tokensOut: usage.output_tokens, cachedTokens: usage.input_token_details?.cached_tokens ?? 0, ranOn: "cloud",
+    }, drift ? "tts_drift" : "tts").catch(() => undefined),
   ]);
 }
 

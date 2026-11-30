@@ -57,6 +57,12 @@ export interface SpeechInput {
   userId?: string;
 }
 
+export interface TtsSession {
+  stream(input: SpeechInput): AsyncGenerator<Uint8Array>;
+  close(): void;
+}
+
 export interface TtsProvider extends SpeechProvider {
+  openSession?(): TtsSession;
   stream(input: SpeechInput): AsyncGenerator<Uint8Array>;
 }
