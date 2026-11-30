@@ -9,7 +9,7 @@ export async function settleLiveLeg(
   env: EnvLike, provider: SttProvider, live: LiveAsr, startedAt: number, transcribed: boolean, userId?: string,
 ): Promise<void> {
   const seconds = live.sentMs / 1000;
-  const cost = clipCost(provider.name, seconds, true);
+  const cost = clipCost(provider.name, seconds, true, env);
   if (provider.name === "gemini" || provider.name === "sarvam") await bookVoiceSpend(env, cost);
   // A provider served the session if it supplied a transcript. Failed upgrades and unconfigured skips did not.
   if (transcribed) await recordServed(env, "live_stt", provider, userId, Date.now() - startedAt, cost);
