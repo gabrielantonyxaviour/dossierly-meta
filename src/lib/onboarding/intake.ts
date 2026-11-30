@@ -40,11 +40,11 @@ Return only JSON: {"reply":"","language":"<ISO code of the language they spoke>"
 /** Same reply as a streamable line format, for the realtime voice session (first sentence goes to TTS as it arrives). */
 export const INTAKE_REPLY_SYSTEM = `${REPLY_RULES}
 Example: "um hello I'm Mei, I work here, I got some letter from the office I don't get" →
-SAY: Hi Mei. Can I look at your email? That's where the office writes to you.
 LANG: en
+SAY: Hi Mei. Can I look at your email? That's where the office writes to you.
 Reply in exactly this line format:
-SAY: <reply>
-LANG: <ISO code of the language they spoke>`;
+LANG: <ISO code of the language they spoke>
+SAY: <reply>`;
 /** The user message for INTAKE_REPLY_SYSTEM and the extraction. */
 export const intakeInput = (transcript: string) => `Transcript: "${transcript.replace(/"/g, "'")}"`;
 

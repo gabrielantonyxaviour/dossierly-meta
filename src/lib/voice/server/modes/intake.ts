@@ -4,6 +4,7 @@
  * onboarding's intakeProfile extracts and saves the profile in parallel; the client gets the profile, and the session
  * ends once the reply has played. Falls back to the one-shot intakeTurn when the streaming exports are absent.
  */
+import { z } from "zod";
 import * as intake from "../../../onboarding/intake";
 import type { Profile } from "../../../case/types";
 import type { Env } from "../../../server/env";
@@ -19,14 +20,13 @@ type Streaming = {
 };
 type OneShot = (e: Env, userId: string, t: string, o?: Defer & { onReply?: (reply: string, language: string) => void }) => ReturnType<typeof intake.intakeTurn>;
 
-/** Worker-tail diagnostics for a reply that produced no speech (error text or the parsed fields, no audio, no PII beyond the transcript's own words). */
-function logMiss(attempt: number, detail: string): void {
-  // eslint-disable-next-line no-console -- worker-tail diagnostics for intake misses (asked for by onboarding)
-  console.warn(JSON.stringify({ at: "voice.intake", attempt, detail: detail.slice(0, 240) }));
+/** Safe reason codes for a reply that produced no speech. */
+function logMiss(attempt: number, code: "stream_failed" | "empty_reply" | "one_shot_failed"): void {
+  // eslint-disable-next-line no-console -- Worker-tail diagnostics for intake misses
+  console.warn(JSON.stringify({ at: "voice.intake", attempt, code }));
 }
 
-/** Not a TTS language code: ElevenLabs detects the reply's language itself (the person may speak any language). */
-const AUTO = "auto";
+const replyLanguage = z.string().trim().toLowerCase().regex(/^[a-z]{2,3}(?:-[a-z]{2})?$/);
 
 export class IntakeMode implements ModeHandler {
   readonly bargeIn = false;
@@ -59,25 +59,31 @@ export class IntakeMode implements ModeHandler {
     const profileOnce = () => m.intakeProfile(this.env, this.s.ticket.u, u.text, this.defer);
     const profileP = profileOnce().catch(() => (signal.aborted ? null : profileOnce())).catch(() => null);
     let said = "";
+    let language = this.s.lang;
     const run = () =>
       streamLines(
         this.s.env,
         { userId: this.s.ticket.u, role: "interpret", effort: "minimal", system: m.INTAKE_REPLY_SYSTEM, messages: [{ role: "user", content: m.intakeInput(u.text) }], speak: ["SAY"], signal, maxTokens: 1200 },
         {
+          onField: (key, value) => {
+            if (key !== "LANG") return;
+            const lang = replyLanguage.safeParse(value);
+            if (lang.success) language = lang.data;
+          },
           onSentence: (_k, sentence) => {
             if (signal.aborted) return;
             if (!said) this.s.sentenceReady(u.id);
             said = said ? `${said} ${sentence}` : sentence;
             this.done = true;
-            this.s.speaker.say(u.id, sentence, { lang: AUTO, side: "user" });
+            this.s.speaker.say(u.id, sentence, { lang: language, side: "user" });
             this.s.emit({ t: "turn", turn: { id: u.id, who: "agent", text: said, lang: this.s.lang, partial: true } });
           },
         },
       );
     let res: Awaited<ReturnType<typeof run>> | null = null;
     for (let attempt = 1; attempt <= 2 && !said && !signal.aborted; attempt++) {
-      res = await run().catch((e) => (logMiss(attempt, e instanceof Error ? e.message : String(e)), null));
-      if (res && !said && !signal.aborted) logMiss(attempt, `no sentence; fields ${JSON.stringify(res.fields).slice(0, 200)}`);
+      res = await run().catch(() => { logMiss(attempt, "stream_failed"); return null; });
+      if (res && !said && !signal.aborted) logMiss(attempt, "empty_reply");
     }
     if (signal.aborted) return; // a speculative turn redone with the final transcript stays silent
     if (said) {
@@ -91,8 +97,8 @@ export class IntakeMode implements ModeHandler {
     // The stream gave nothing twice: the one-shot JSON path (which also saves the profile) before giving up.
     try {
       await this.oneShot(u, signal);
-    } catch (e) {
-      logMiss(3, `one-shot: ${e instanceof Error ? e.message : String(e)}`);
+    } catch {
+      logMiss(3, "one_shot_failed");
       if (!signal.aborted) this.s.emit({ t: "error", error: "Dossierly could not answer just now. Tap the microphone and say it again.", code: "intake_failed" });
     }
   }

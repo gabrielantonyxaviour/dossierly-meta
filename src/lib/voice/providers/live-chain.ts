@@ -41,7 +41,9 @@ class LiveChain implements LiveAsr {
     private handlers: AsrHandlers, private userId?: string,
   ) {}
 
-  get isOpen() { return !!this.active && !this.stopped; }
+  get isOpen() {
+    return !this.stopped && !!this.active?.connected && !this.active.failed && !!this.active.live?.isOpen;
+  }
   get state() { return this.active?.live?.state ?? (this.stopped || this.exhausted ? "closed" : "connecting"); }
   get sentMs() { return this.active?.live?.sentMs ?? 0; }
   get stats() { return this.active?.live?.stats ?? { sent: 0, received: 0, dropped: 0, last: "" }; }
