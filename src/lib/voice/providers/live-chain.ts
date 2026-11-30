@@ -5,6 +5,7 @@ import { PcmWindow } from "./pcm-window";
 import { attemptLog } from "./attempts";
 import { failureOf, terminal } from "./http-failure";
 import { httpStatus, noteFailure, plan } from "./selection";
+import { chainDeadline, type RunClock } from "./deadline";
 import { success } from "./cooldown";
 import { baseLanguage } from "./langs";
 import { clipCost } from "./prices";
@@ -38,6 +39,7 @@ class LiveChain implements LiveAsr {
   private vad = new SpeechDetector();
   private active?: Attempt;
   private opening?: Promise<void>;
+  private closed = new AbortController();
   private stopped = false;
   private exhausted = false;
   private discardUntilSilence = false;
@@ -63,6 +65,7 @@ class LiveChain implements LiveAsr {
         void this.supervise(() => { ready = true; resolve(); }).then(() => {
           if (this.stopped) resolve();
         }, error => {
+          if (this.stopped) { resolve(); return; }
           this.exhausted = true;
           this.audio.clear();
           if (ready) this.handlers.onError("Speech recognition is unavailable");
@@ -78,45 +81,51 @@ class LiveChain implements LiveAsr {
     const lang = baseLanguage(this.options.lang ?? languages[0] ?? "auto");
     let exclude: SttProvider["name"] | undefined;
     for (;;) {
-      const list = typeof this.providers === "function" ? await this.providers() : this.providers;
-      const candidates = list.filter(p => p.name !== exclude);
-      const rows = await plan(this.env, "stt_stream", candidates, languages);
-      const log = attemptLog(this.env, "stt_stream", "CALL", lang, this.userId);
-      let reopen = false;
-      let lastError: unknown = unavailable();
-      for (const { provider, skip } of rows) {
-        if (this.stopped) return;
-        if (skip) {
-          await log(provider.name, provider.model, { outcome: "skipped", skip_reason: skip });
-          continue;
+      const clock = chainDeadline(this.closed.signal);
+      try {
+        const list = typeof this.providers === "function" ? await clock.race(this.providers()) : this.providers;
+        const candidates = list.filter(p => p.name !== exclude);
+        const rows = await clock.race(plan(this.env, "stt_stream", candidates, languages));
+        const log = attemptLog(this.env, "stt_stream", "CALL", lang, this.userId);
+        let reopen = false;
+        let lastError: unknown = unavailable();
+        for (const { provider, skip } of rows) {
+          if (this.stopped) return;
+          clock.signal.throwIfAborted();
+          if (skip) {
+            await clock.race(log(provider.name, provider.model, { outcome: "skipped", skip_reason: skip }));
+            continue;
+          }
+          const { error, leg } = await this.attempt(provider, ready, clock);
+          const failure = failureOf(error);
+          const seconds = (leg.live?.sentMs ?? 0) / 1000;
+          const completed = this.stopped && leg.connected;
+          await clock.race(log(provider.name, provider.model, {
+            outcome: completed ? "ok" : "failed",
+            failure_class: completed ? undefined : this.stopped ? "aborted" : failure,
+            http_status: httpStatus(error), latency_ms: Date.now() - leg.startedAt, first_byte_ms: leg.firstEvent,
+            audio_sec: seconds, est_cost_usd: clipCost(provider.name, seconds, true, this.env),
+          }));
+          if (this.stopped) return;
+          if (terminal(error, failure)) throw error;
+          await clock.race(noteFailure(this.env, provider.name, "stt_stream", lang, failure, error));
+          if (leg.firstEvent !== undefined) {
+            if (!this.handlers.onStreamError?.(failure)) throw error;
+            exclude = provider.name;
+            reopen = true;
+            break;
+          }
+          lastError = error;
         }
-        const { error, leg } = await this.attempt(provider, ready);
-        const failure = failureOf(error);
-        const seconds = (leg.live?.sentMs ?? 0) / 1000;
-        const completed = this.stopped && leg.connected;
-        await log(provider.name, provider.model, {
-          outcome: completed ? "ok" : "failed",
-          failure_class: completed ? undefined : this.stopped ? "aborted" : failure,
-          http_status: httpStatus(error), latency_ms: Date.now() - leg.startedAt, first_byte_ms: leg.firstEvent,
-          audio_sec: seconds, est_cost_usd: clipCost(provider.name, seconds, true, this.env),
-        });
-        if (this.stopped) return;
-        if (terminal(error, failure)) throw error;
-        await noteFailure(this.env, provider.name, "stt_stream", lang, failure, error);
-        if (leg.firstEvent !== undefined) {
-          if (!this.handlers.onStreamError?.(failure)) throw error;
-          exclude = provider.name;
-          reopen = true;
-          break;
-        }
-        lastError = error;
+        if (!reopen) throw Object.assign(lastError instanceof ModelError ? lastError : unavailable(),
+          { attempts: log.attempts });
+      } finally {
+        clock.close();
       }
-      if (!reopen) throw Object.assign(lastError instanceof ModelError ? lastError : unavailable(),
-        { attempts: log.attempts });
     }
   }
 
-  private async attempt(provider: SttProvider, ready: () => void): Promise<{ error: unknown; leg: Attempt }> {
+  private async attempt(provider: SttProvider, ready: () => void, clock: RunClock) {
     let signalFailure!: (e: unknown) => void;
     const failed = new Promise<unknown>(resolve => { signalFailure = resolve; });
     const leg: Attempt = {
@@ -134,6 +143,8 @@ class LiveChain implements LiveAsr {
       },
     };
     this.active = leg;
+    const expired = () => leg.fail(clock.signal.reason);
+    clock.signal.addEventListener("abort", expired, { once: true });
     const timeout = setTimeout(() => leg.fail(new DOMException("Speech connection timed out", "TimeoutError")),
       CONNECT_MS);
     try {
@@ -142,6 +153,7 @@ class LiveChain implements LiveAsr {
         if (acknowledged || leg.failed || this.stopped) return;
         acknowledged = true;
         clearTimeout(timeout);
+        clock.pause();
         const langs = this.options.languagesRequired ?? this.options.languageBias;
         void success(this.env, provider.name, "stt_stream", [...langs, this.options.lang ?? "auto"].map(baseLanguage));
       };
@@ -161,6 +173,8 @@ class LiveChain implements LiveAsr {
       return { error, leg };
     } finally {
       clearTimeout(timeout);
+      clock.signal.removeEventListener("abort", expired);
+      clock.resume();
       this.active = undefined;
       leg.live?.close();
       if (leg.live) void settleLiveLeg(this.env, provider, leg.live, leg.startedAt, leg.transcribed, this.userId);
@@ -235,6 +249,7 @@ class LiveChain implements LiveAsr {
   close(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.closed.abort();
     this.active?.fail(new Error("Closed"));
     this.audio.clear();
     this.handlers.onClose();

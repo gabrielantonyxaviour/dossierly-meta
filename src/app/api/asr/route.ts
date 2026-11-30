@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/server/ratelimit";
 import { requirePerson } from "@/lib/people/request";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 90;
 
 /** One recording in, its transcript out. The audio is never stored. */
 export async function POST(req: Request) {

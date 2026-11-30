@@ -1,5 +1,6 @@
 import { adapterProvider, type EnvLike } from "../../model/roles";
 import { parseChain, SPEECH_PROVIDERS, type Capability, type Feature, type SpeechProviderName } from "./chain";
+import { chainRun, chainStream, type RunClock } from "./deadline";
 import { transcribeChain } from "./clip-chain";
 import { elevenStt, elevenTts } from "./elevenlabs";
 import { geminiStt, geminiTts } from "./gemini";
@@ -37,12 +38,13 @@ export function getSttProvider(env: EnvLike, lang = "auto") {
   const { configured, primary, status } = availability("stt", names.map(n => all[n]), lang);
   return {
     name: primary.name, model: primary.model, batchModel: primary.batchModel, status, configured, warning,
-    async transcribe(clip: SpeechClip, f?: FetchLike) {
+    transcribe: (clip: SpeechClip, f?: FetchLike) => chainRun(clip.signal, async run => {
       const config = await voiceConfig(env);
+      run.signal.throwIfAborted();
       const providers = adapters(config.env, sttFactories);
       const chain = parseChain(config.env, "stt", clip.lang, "DICTATION");
-      return transcribeChain(config.env, chain.names.map(n => providers[n]), clip, f);
-    },
+      return transcribeChain(config.env, chain.names.map(n => providers[n]), clip, f, run);
+    }),
     live: (...[opts, handlers, userId]: Parameters<SttProvider["live"]>) => chainLive(env, async () => {
       const config = await voiceConfig(env);
       const providers = adapters(config.env, sttFactories);
@@ -58,23 +60,28 @@ export function getTtsProvider(env: EnvLike, feature: Feature = "READ", lang = "
   const chain = (language: string) => parseChain(env, cap, language, feature).names.map(n => all[n]);
   const { configured, primary, status } = availability(cap, chain(lang), lang);
   const openSession = (): TtsSession => {
-    const sessions = new Map<object | undefined, TtsSession>();
-    let closed = false;
+    const sessions = new Map<object | undefined, ReturnType<typeof ttsChainSession>>();
+    const closed = new AbortController();
     return {
-      close() { closed = true; for (const s of sessions.values()) s.close(); sessions.clear(); },
-      async *stream(input) {
-        const config = await voiceConfig(env);
-        if (closed) return;
-        let session = sessions.get(config.revision);
-        if (!session) {
-          const providers = adapters(config.env, ttsFactories);
-          const forLanguage = (l: string) => parseChain(config.env, cap, l, feature).names.map(n => providers[n]);
-          session = ttsChainSession(config.env, forLanguage, cap, feature);
-          sessions.set(config.revision, session);
-        }
-        yield* session.stream(input);
+      close() { closed.abort(); for (const s of sessions.values()) s.close(); sessions.clear(); },
+      stream(input) {
+        const parent = input.signal ? AbortSignal.any([closed.signal, input.signal]) : closed.signal;
+        return chainStream(parent, run => stream(input, run));
       },
     };
+
+    async function* stream(input: Parameters<TtsSession["stream"]>[0], run: RunClock) {
+      const config = await voiceConfig(env);
+      run.signal.throwIfAborted();
+      let session = sessions.get(config.revision);
+      if (!session) {
+        const providers = adapters(config.env, ttsFactories);
+        const forLanguage = (l: string) => parseChain(config.env, cap, l, feature).names.map(n => providers[n]);
+        session = ttsChainSession(config.env, forLanguage, cap, feature);
+        sessions.set(config.revision, session);
+      }
+      yield* session.stream(input, run);
+    }
   };
   return {
     name: primary.name, model: primary.model, status, configured, openSession,

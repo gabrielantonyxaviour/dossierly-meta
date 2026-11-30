@@ -1,6 +1,6 @@
 import { ModelError } from "../../model/types";
 import type { EnvLike } from "../../model/roles";
-import { deadline } from "./deadline";
+import { chainRun, deadline, type RunClock } from "./deadline";
 import { attemptLog } from "./attempts";
 import { failureOf, terminal } from "./http-failure";
 import { success } from "./cooldown";
@@ -10,7 +10,13 @@ import { recordServed } from "./routing";
 import { httpStatus, noteFailure, plan } from "./selection";
 import type { FetchLike, SpeechClip, SttProvider } from "./types";
 
-export async function transcribeChain(env: EnvLike, providers: SttProvider[], clip: SpeechClip, f?: FetchLike) {
+export function transcribeChain(env: EnvLike, providers: SttProvider[], clip: SpeechClip, f?: FetchLike,
+  run?: RunClock) {
+  const work = (clock: RunClock) => transcribe(env, providers, { ...clip, signal: clock.signal }, f);
+  return run ? work(run) : chainRun(clip.signal, work);
+}
+
+async function transcribe(env: EnvLike, providers: SttProvider[], clip: SpeechClip, f?: FetchLike) {
   const lang = baseLanguage(clip.lang || "auto");
   const log = attemptLog(env, "stt", "DICTATION", lang, clip.userId);
   const seconds = clip.durationSec ?? clip.bytes.length / 32_000;
@@ -49,6 +55,7 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
       const failure = failureOf(error, clip.signal);
       await log(p.name, p.batchModel, { outcome: "failed", failure_class: failure,
         latency_ms: Date.now() - start, http_status: httpStatus(error), audio_sec: seconds, est_cost_usd: estimate });
+      clip.signal?.throwIfAborted();
       if (terminal(error, failure)) throw error;
       await noteFailure(env, p.name, "stt", lang, failure, error);
       if (empty) throw error;

@@ -22,7 +22,8 @@ const quota = /insufficient_quota|quota_exceeded|credit_balance_exhausted|charac
 
 export function failureOf(error: unknown, signal?: AbortSignal): Failure {
   const e = error as { failure?: Failure; code?: string; name?: string; status?: number } | null;
-  if (signal?.aborted || e?.name === "AbortError") return "aborted";
+  if (signal?.aborted) return signal.reason?.name === "TimeoutError" ? "timeout" : "aborted";
+  if (e?.name === "AbortError") return "aborted";
   if (e?.failure) return e.failure;
   if (e?.name === "TimeoutError") return "timeout";
   if (e?.code === "tts_cap" || quota.test(e?.code ?? "") || e?.status === 402) return "quota";
