@@ -256,7 +256,7 @@
         }
       ],
       "vars": {
-        "ASSISTANT_MODE": "allow",
+        "ASSISTANT_MODE": "on",
         "APP_ENV": "production",
         "APP_URL": "https://dossierly.larinova.com",
         "DEMO_CALL_EMAILS": "",
