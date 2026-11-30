@@ -123,6 +123,7 @@ class Reader implements TtsSession {
         controller.signal.throwIfAborted();
         if (event.type === "response.output_audio.delta" && event.delta) {
           const bytes = Uint8Array.from(atob(event.delta), c => c.charCodeAt(0));
+          if (!received && bytes.byteLength) input.onFirstAudio?.();
           received += bytes.byteLength;
           firstByteMs ??= Date.now() - started;
           const chunk = converter ? converter.push(bytes) : bytes;
