@@ -1,38 +1,39 @@
 import "./assistant-nolive";
-import { expect, it } from "vitest";
-import { geminiStt } from "../../src/lib/voice/providers/gemini";
-import { openaiStt } from "../../src/lib/voice/providers/openai-stt";
-import { sarvamStt } from "../../src/lib/voice/providers/sarvam";
-import type { AsrHandlers, FetchLike, SttProvider } from "../../src/lib/voice/providers/types";
-
-/*
- * Cloudflare Workers' fetch throws "TypeError: Illegal invocation" when it is called as a method of another object
- * (this.upgradeFetch(...)). That broke every live listening session in production on 30 Nov 2026 while the unit
- * tests, which inject plain arrow functions, stayed green. This fake behaves like the Workers fetch.
- */
-function workersLikeFetch(calls: string[]): FetchLike {
-  return function (this: unknown, input: RequestInfo | URL) {
-    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
-    calls.push(String(input));
-    return Promise.resolve(new Response("refused", { status: 503 }));
-  } as FetchLike;
-}
+import { afterEach, expect, it, vi } from "vitest";
+import { adapterProvider } from "@/lib/model/roles";
+import { SPEECH_PROVIDERS } from "@/lib/voice/providers/chain";
+import { elevenStt, elevenTts } from "@/lib/voice/providers/elevenlabs";
+import { geminiStt, geminiTts } from "@/lib/voice/providers/gemini";
+import { openaiStt, openaiTts } from "@/lib/voice/providers/openai";
+import { sarvamStt, sarvamTts } from "@/lib/voice/providers/sarvam";
+import type { AsrHandlers } from "@/lib/voice/providers/types";
+import { workersLikeFetch } from "./helpers/workers-fetch";
 
 const handlers: AsrHandlers = {
   onSpeechStart() {}, onPartial() {}, onSpeechEnd() {}, onFinal() {}, onError() {}, onClose() {},
 };
+const adapters = {
+  openai: [openaiStt, openaiTts], gemini: [geminiStt, geminiTts],
+  elevenlabs: [elevenStt, elevenTts], sarvam: [sarvamStt, sarvamTts],
+} as const;
+afterEach(() => vi.unstubAllGlobals());
 
-const cases: [string, (f: FetchLike) => SttProvider, string][] = [
-  ["openai", f => openaiStt({ OPENAI_API_KEY: "fixture" }, f), "pl"],
-  ["gemini", f => geminiStt({ GEMINI_API_KEY: "fixture" }, f), "pl"],
-  ["sarvam", f => sarvamStt({ SARVAM_API_KEY: "fixture", VOICE_STT_CHAIN: "sarvam" }, f), "hi"],
-];
-
-it.each(cases)("%s live listening reaches the network with a Workers-style fetch", async (_name, make, lang) => {
-  const calls: string[] = [];
-  const live = make(workersLikeFetch(calls)).live({ languageBias: [lang], keywords: [] }, handlers);
-  const error = await live.connect().then(() => null, (e: unknown) => e);
-  live.close();
-  expect(error).not.toBeInstanceOf(TypeError);
-  expect(calls).toHaveLength(1);
-});
+for (const name of SPEECH_PROVIDERS) {
+  it.each(["clip", "live", "tts"] as const)(name + " %s reaches the transport with a Workers-style fetch", async cap => {
+    const respond = vi.fn(async () => new Response(null, { status: 503 }));
+    const request = workersLikeFetch(respond);
+    vi.stubGlobal("fetch", request);
+    const env = { [adapterProvider]: name, [name.toUpperCase() + "_API_KEY"]: "fixture" };
+    const [stt, tts] = adapters[name];
+    if (cap === "clip") {
+      await expect(stt(env).transcribe({ format: "wav", bytes: Uint8Array.of(1) }, request)).rejects.toThrow();
+    } else if (cap === "live") {
+      const live = stt(env, request).live({ languageBias: ["hi"], keywords: [] }, handlers);
+      try { await expect(live.connect()).rejects.toThrow(); } finally { live.close(); }
+    } else {
+      const stream = tts(env).stream({ format: "pcm_16000", role: "agent", text: "Hello", lang: "en" });
+      await expect(stream.next()).rejects.toThrow();
+    }
+    expect(respond).toHaveBeenCalledOnce();
+  });
+}

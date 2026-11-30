@@ -49,7 +49,8 @@ export async function transcribeFile(
   if (args.lang) form.append("language_code", args.lang);
   form.append("tag_audio_events", "false");
   for (const k of scribeKeyterms(args.keyterms ?? [])) form.append("keyterms", k);
-  const res = await (o.fetch ?? fetch)(`${cfg.baseUrl}/v1/speech-to-text`, {
+  const request = o.fetch ?? fetch;
+  const res = await request(`${cfg.baseUrl}/v1/speech-to-text`, {
     method: "POST", headers: { "xi-api-key": cfg.apiKey }, body: form, signal: args.signal,
   });
   if (!res.ok) {
