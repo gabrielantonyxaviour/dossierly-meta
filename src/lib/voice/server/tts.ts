@@ -6,6 +6,7 @@
  * https://elevenlabs.io/docs/overview/models
  */
 import { MODEL_TTS, VOICE_ID_DEFAULT, VOICE_ID_OFFICIAL } from "../../config";
+import { voiceIdentifier } from "../providers/chain";
 import { upstreamError } from "../providers/http-failure";
 import { releaseTtsChars, reserveTtsChars } from "./tts-budget";
 
@@ -36,7 +37,7 @@ export function ttsSettings(env: Record<string, unknown> | object | undefined): 
   const str = (k: string) => (typeof e[k] === "string" ? (e[k] as string).trim() : "");
   return {
     apiKey: str("ELEVENLABS_API_KEY"),
-    model: str("VOICE_ELEVENLABS_TTS_MODEL") || str("ELEVENLABS_TTS_MODEL") || TTS_MODEL,
+    model: voiceIdentifier(env, "VOICE_ELEVENLABS_TTS_MODEL") || str("ELEVENLABS_TTS_MODEL") || TTS_MODEL,
     voices: { dossierly: str("ELEVENLABS_VOICE_ID") || VOICES.dossierly, official: str("ELEVENLABS_OFFICIAL_VOICE_ID") || VOICES.official, tester: VOICES.tester },
     reserve: (n) => reserveTtsChars(env, n),
     release: (n) => releaseTtsChars(env, n),
@@ -95,6 +96,7 @@ export async function* speak(
   }
   if (!res.ok || !res.body) {
     await args.release?.(chars);
+    if (res.ok) throw Object.assign(new TtsError("Speech output was empty", 502), { failure: "empty" });
     const message = res.status === 401 ? "Speech output rejected the key" : "Speech output failed";
     throw await upstreamError(res, new TtsError(message, res.ok ? 502 : res.status));
   }

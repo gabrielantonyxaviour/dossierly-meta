@@ -55,7 +55,8 @@ export async function transcribeAudio(
   try {
     const ceiling = Math.max(...stt.status.map(p => clipCost(p.name, Math.max(seconds, 1), false, config)));
     const out = await meterFixed(env, ceiling + 0.0001, async () => {
-      const value = await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang, userId, signal: deps.signal }, deps.fetch);
+      const value = await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang, userId,
+        signal: deps.signal }, deps.fetch);
       return { value, actualUsd: value.costUsd };
     });
     const ms = Date.now() - t0;

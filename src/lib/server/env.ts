@@ -39,7 +39,12 @@ export interface WorkflowLike {
   create(opts?: { id?: string; params?: unknown }): Promise<{ id: string }>;
 }
 
-export type Env = {
+type VoiceVars = Partial<Record<
+  | `VOICE_${Uppercase<import("../voice/providers/chain").Capability>}_CHAIN${string}`
+  | `VOICE_${Uppercase<import("../voice/providers/chain").SpeechProviderName>}_${string}`
+  | "VOICE_INR_PER_USD", string>>;
+
+export type Env = VoiceVars & {
   DB: D1Like;
   CACHE: KVLike;
   BLOBS: R2Like;

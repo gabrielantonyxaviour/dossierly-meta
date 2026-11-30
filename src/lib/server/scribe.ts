@@ -1,4 +1,5 @@
 // ElevenLabs Scribe for recorded audio clips.
+import { voiceIdentifier } from "../voice/providers/chain";
 import { upstreamError } from "../voice/providers/http-failure";
 import { scribeKeyterms } from "../voice/server/asr";
 import { MODEL_ASR_BATCH } from "../config";
@@ -13,7 +14,7 @@ const read = (env: EnvLike, k: string): string => {
 };
 
 export const scribeBatchModel = (env: EnvLike): string =>
-  read(env, "VOICE_ELEVENLABS_STT_MODEL") || read(env, "MODEL_ASR_BATCH_MODEL") || MODEL_ASR_BATCH;
+  voiceIdentifier(env, "VOICE_ELEVENLABS_STT_MODEL") || read(env, "MODEL_ASR_BATCH_MODEL") || MODEL_ASR_BATCH;
 
 function scribeSettings(env: EnvLike) {
   const cfg = resolveRole("asr", env);
@@ -27,6 +28,7 @@ function scribeSettings(env: EnvLike) {
 /** Maps an ElevenLabs error status to a ModelError with a user-safe message (the provider body is never passed on). */
 function fail(status: number): ModelError {
   if (status === 401 || status === 403) return new ModelError("Speech recognition is offline right now", "no_key", 503);
+  if (status === 413) return new ModelError("That recording is too large", "bad_request", 413);
   if (status === 429) return new ModelError("Speech recognition is busy. Try again shortly.", "rate_limited", 429);
   if (status === 402) return new ModelError("Speech recognition is out of quota right now", "rate_limited", 429);
   return new ModelError("The speech service returned an error", status >= 500 ? "provider_unavailable" : "bad_request", status >= 500 ? 502 : 400);

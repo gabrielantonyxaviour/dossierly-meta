@@ -4,7 +4,7 @@ import {
   type ContentOrigin, type ModelTask, type Provider, type ReasoningEffort, type Role, type Route,
 } from "../config";
 import { GEMINI_HOST, geminiModel } from "../voice/providers/gemini-config";
-import { parseChain, type SpeechProviderName } from "../voice/providers/chain";
+import { parseChain, voiceIdentifier, type SpeechProviderName } from "../voice/providers/chain";
 import { assertProviderAllowed, normaliseOrigin, providerAllowed } from "./gate";
 
 export type EnvLike = object | undefined;
@@ -42,7 +42,7 @@ function pick(env: EnvLike, up: string, scope: string, name: string): string {
 const providerOfModel = (model: string): Provider => (/^claude-/i.test(model) ? "anthropic" : "meta");
 
 export function openAiBatchModel(env: EnvLike): string {
-  return read(env, "VOICE_OPENAI_STT_MODEL") || read(env, "OPENAI_STT_MODEL") || OPENAI_STT_MODEL;
+  return voiceIdentifier(env, "VOICE_OPENAI_STT_MODEL") || read(env, "OPENAI_STT_MODEL") || OPENAI_STT_MODEL;
 }
 
 export const adapterProvider = Symbol("voice adapter");
@@ -58,8 +58,8 @@ function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, sc
   if (provider === "gemini" || provider === "sarvam") {
     const gemini = provider === "gemini";
     const model = gemini ? geminiModel(env, role === "asr" ? "GEMINI_STT_LIVE_MODEL" : "GEMINI_TTS_MODEL")
-      : role === "asr" ? read(env, "VOICE_SARVAM_STT_MODEL") || "saaras:v4"
-        : read(env, "VOICE_SARVAM_TTS_MODEL") || "bulbul:v4-flash";
+      : role === "asr" ? voiceIdentifier(env, "VOICE_SARVAM_STT_MODEL") || "saaras:v4"
+        : voiceIdentifier(env, "VOICE_SARVAM_TTS_MODEL") || "bulbul:v4-flash";
     return {
       name: role, origin, provider, effort: "minimal", model, apiKey: provider.toUpperCase() + "_API_KEY",
       baseUrl: gemini ? GEMINI_HOST : "https://api.sarvam.ai",
@@ -69,8 +69,10 @@ function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, sc
     return {
       name: role, origin, provider: "openai", effort: "minimal", apiKey: "OPENAI_API_KEY",
       baseUrl: OPENAI_BASE_URL,
-      model: role === "asr" ? read(env, "VOICE_OPENAI_STT_STREAM_MODEL") || read(env, "OPENAI_STT_LIVE_MODEL") || OPENAI_STT_LIVE_MODEL
-        : read(env, "VOICE_OPENAI_TTS_MODEL") || read(env, "OPENAI_TTS_MODEL") || OPENAI_TTS_MODEL,
+      model: role === "asr"
+        ? voiceIdentifier(env, "VOICE_OPENAI_STT_STREAM_MODEL") || read(env, "OPENAI_STT_LIVE_MODEL")
+          || OPENAI_STT_LIVE_MODEL
+        : voiceIdentifier(env, "VOICE_OPENAI_TTS_MODEL") || read(env, "OPENAI_TTS_MODEL") || OPENAI_TTS_MODEL,
     };
   }
   const scribeModel = pick(env, "ASR", scope, "MODEL");
@@ -79,8 +81,8 @@ function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, sc
   return {
     name: role, origin, provider: "elevenlabs", effort: "minimal", apiKey: "ELEVENLABS_API_KEY",
     baseUrl: baseUrl.replace(/\/+$/, ""),
-    model: role === "asr" ? read(env, "VOICE_ELEVENLABS_STT_STREAM_MODEL") || liveModel
-      : read(env, "VOICE_ELEVENLABS_TTS_MODEL") || read(env, "ELEVENLABS_TTS_MODEL") || MODEL_TTS,
+    model: role === "asr" ? voiceIdentifier(env, "VOICE_ELEVENLABS_STT_STREAM_MODEL") || liveModel
+      : voiceIdentifier(env, "VOICE_ELEVENLABS_TTS_MODEL") || read(env, "ELEVENLABS_TTS_MODEL") || MODEL_TTS,
   };
 }
 

@@ -68,8 +68,8 @@ export function getTtsProvider(env: EnvLike, feature: Feature = "READ", lang = "
         let session = sessions.get(config.revision);
         if (!session) {
           const providers = adapters(config.env, ttsFactories);
-          session = ttsChainSession(config.env, l => parseChain(config.env, cap, l, feature).names.map(n => providers[n]),
-            cap, feature);
+          const forLanguage = (l: string) => parseChain(config.env, cap, l, feature).names.map(n => providers[n]);
+          session = ttsChainSession(config.env, forLanguage, cap, feature);
           sessions.set(config.revision, session);
         }
         yield* session.stream(input);

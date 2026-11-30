@@ -1,5 +1,6 @@
 import { ModelError } from "../../model/types";
 import type { EnvLike } from "../../model/roles";
+import { voiceIdentifier } from "./chain";
 import { transcriptionHints } from "./transcription-hints";
 
 export const GEMINI_STT_MODEL = "gemini-3.5-transcribe";
@@ -23,7 +24,7 @@ export function geminiModel(env: EnvLike, setting: "GEMINI_STT_MODEL" | "GEMINI_
     GEMINI_TTS_MODEL: /^gemini-[\w.-]+-tts(?:-[\w.-]+)?$/,
   };
   const canonical = "VOICE_" + setting.replace("STT_LIVE", "STT_STREAM");
-  const value = geminiSetting(env, canonical) || geminiSetting(env, setting);
+  const value = voiceIdentifier(env, canonical) || geminiSetting(env, setting);
   return value && pattern[setting].test(value) ? value : defaults[setting];
 }
 
