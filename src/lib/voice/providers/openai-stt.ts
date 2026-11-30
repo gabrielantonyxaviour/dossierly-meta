@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { openAiBatchModel, resolveRole, type EnvLike } from "../../model/roles";
 import { ModelError } from "../../model/types";
+import { upstreamError } from "./http-failure";
 import { OpenAiRealtime } from "./openai-live";
 import type { FetchLike, SttProvider } from "./types";
 import { transcriptionHints } from "./transcription-hints";
@@ -31,13 +32,15 @@ export function openaiStt(env: EnvLike, upgradeFetch: FetchLike = fetch): SttPro
       const type = clip.format === "wav" ? "audio/wav" : "audio/mpeg";
       form.set("file", new Blob([new Uint8Array(clip.bytes).buffer], { type }), `audio.${clip.format}`);
       const res = await f(`${cfg.baseUrl}/v1/audio/transcriptions`, {
-        method: "POST", headers: { Authorization: `Bearer ${cfg.apiKey}` }, body: form,
+        method: "POST", headers: { Authorization: `Bearer ${cfg.apiKey}` }, body: form, signal: clip.signal,
       });
       if (!res.ok) {
+        if (res.status === 429) {
+          throw await upstreamError(res, new ModelError("Speech service is busy", "rate_limited", 429));
+        }
         await res.body?.cancel().catch(() => undefined);
-        if (res.status === 429) throw new ModelError("Speech service is busy", "rate_limited", 429);
         if ([401, 403].includes(res.status)) throw new ModelError("Speech service is offline", "no_key", 503);
-        throw new ModelError("Speech service returned an error", "provider_unavailable", 502);
+        throw new ModelError("Speech service returned an error", "provider_unavailable", res.status);
       }
       const result = transcript.safeParse(await res.json().catch(() => null));
       if (!result.success) throw new ModelError("Invalid speech service response", "model_error", 502);

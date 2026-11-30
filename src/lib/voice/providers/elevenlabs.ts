@@ -12,7 +12,8 @@ export function elevenStt(env: EnvLike): SttProvider {
     model: cfg.model,
     batchModel: scribeBatchModel(env),
     transcribe: (clip, f) => transcribeFile(
-      { wav: clip.bytes, format: clip.format, lang: clip.lang, keyterms: clip.keyterms }, { env, fetch: f },
+      { signal: clip.signal, wav: clip.bytes, format: clip.format, lang: clip.lang, keyterms: clip.keyterms },
+      { env, fetch: f },
     ),
     live: (options, handlers) => new ElevenAsr(env, options, handlers),
   };

@@ -1,4 +1,5 @@
 // ElevenLabs Scribe for recorded audio clips.
+import { upstreamError } from "../voice/providers/http-failure";
 import { scribeKeyterms } from "../voice/server/asr";
 import { MODEL_ASR_BATCH } from "../config";
 import { resolveRole, type EnvLike } from "../model/roles";
@@ -26,13 +27,13 @@ function scribeSettings(env: EnvLike) {
 function fail(status: number): ModelError {
   if (status === 401 || status === 403) return new ModelError("Speech recognition is offline right now", "no_key", 503);
   if (status === 429) return new ModelError("Speech recognition is busy. Try again shortly.", "rate_limited", 429);
-  if (status === 402) return new ModelError("Speech recognition is out of quota right now", "model_unavailable", 503);
+  if (status === 402) return new ModelError("Speech recognition is out of quota right now", "rate_limited", 429);
   return new ModelError("The speech service returned an error", status >= 500 ? "provider_unavailable" : "bad_request", status >= 500 ? 502 : 400);
 }
 
 /** Recorded clips default to 16 kHz WAV. The bake-off supplies MP3. */
 export async function transcribeFile(
-  args: { wav: Uint8Array; format?: "wav" | "mp3"; lang?: string; keyterms?: string[] },
+  args: { wav: Uint8Array; signal?: AbortSignal; format?: "wav" | "mp3"; lang?: string; keyterms?: string[] },
   o: { env?: EnvLike; fetch?: FetchLike } = {},
 ): Promise<{ text: string; model: string; language: string | null }> {
   const cfg = scribeSettings(o.env);
@@ -45,10 +46,11 @@ export async function transcribeFile(
   if (args.lang) form.append("language_code", args.lang);
   form.append("tag_audio_events", "false");
   for (const k of scribeKeyterms(args.keyterms ?? [])) form.append("keyterms", k);
-  const res = await (o.fetch ?? fetch)(`${cfg.baseUrl}/v1/speech-to-text`, { method: "POST", headers: { "xi-api-key": cfg.apiKey }, body: form });
+  const res = await (o.fetch ?? fetch)(`${cfg.baseUrl}/v1/speech-to-text`, {
+    method: "POST", headers: { "xi-api-key": cfg.apiKey }, body: form, signal: args.signal,
+  });
   if (!res.ok) {
-    await res.body?.cancel().catch(() => undefined);
-    throw fail(res.status);
+    throw await upstreamError(res, fail(res.status));
   }
   const json = (await res.json().catch(() => null)) as { text?: unknown; language_code?: unknown } | null;
   if (!json || typeof json.text !== "string") throw new ModelError("The speech service returned an error", "model_error", 502);

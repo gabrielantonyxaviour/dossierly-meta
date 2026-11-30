@@ -145,7 +145,7 @@ export class OpenAiRealtime implements LiveAsr {
     if (e.type === "error") {
       const code = e.error?.code ?? e.error?.type;
       const status = code === "invalid_api_key" ? 401 : code === "permission_denied" ? 403
-        : code === "insufficient_quota" || code === "rate_limit_exceeded" ? 429 : 502;
+        : ["insufficient_quota", "credit_balance_exhausted", "rate_limit_exceeded"].includes(code ?? "") ? 429 : 502;
       this.h.onError(code === "rate_limit_exceeded" ? code : "Speech recognition failed", status);
       this.disconnect();
       return;

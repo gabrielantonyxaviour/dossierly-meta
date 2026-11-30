@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upstreamError } from "./http-failure";
 import { TtsError } from "../server/tts";
 
 export type OpenReaderSocket = (
@@ -9,8 +10,9 @@ export const openWorkerSocket: OpenReaderSocket = async (url, headers, signal) =
   const res = await fetch(url, { headers, signal });
   const ws = (res as Response & { webSocket?: WebSocket & { accept(): void } }).webSocket;
   if (!ws) {
-    await res.body?.cancel().catch(() => undefined);
-    throw new TtsError("Speech service refused the connection", 502, "provider_unavailable");
+    const status = res.status >= 400 ? res.status : 502;
+    const error = new TtsError("Speech service refused the connection", status, "provider_unavailable");
+    throw await upstreamError(res, error);
   }
   ws.accept();
   return ws;
@@ -30,6 +32,7 @@ export type ReaderUsage = Required<Pick<WireUsage, "input_tokens" | "output_toke
 };
 
 const EventSchema = z.object({
+  error: z.object({ code: z.string().nullish() }).optional(),
   type: z.string(), delta: z.string().optional(), transcript: z.string().optional(),
   response: z.object({ id: z.string().optional(), status: z.string(), usage: UsageSchema.nullish() }).optional(),
 });
@@ -78,7 +81,14 @@ export class ReaderSocket {
       this.wake = undefined;
     }
     const event = this.events.shift();
-    if (!event || event.type === "error") throw new TtsError("Speech output was interrupted", 502);
+    if (event?.type === "error") {
+      const code = event.error?.code;
+      const quota = code === "insufficient_quota" || code === "credit_balance_exhausted";
+      const status = quota || code === "rate_limit_exceeded" ? 429
+        : code === "invalid_api_key" ? 401 : code === "permission_denied" ? 403 : 502;
+      throw new TtsError("Speech output was interrupted", status, status === 429 ? code ?? "tts" : "tts");
+    }
+    if (!event) throw new TtsError("Speech output was interrupted", 502);
     return event;
   }
 

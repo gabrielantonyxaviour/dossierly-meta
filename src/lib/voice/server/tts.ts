@@ -6,6 +6,7 @@
  * https://elevenlabs.io/docs/overview/models
  */
 import { MODEL_TTS, VOICE_ID_DEFAULT, VOICE_ID_OFFICIAL } from "../../config";
+import { upstreamError } from "../providers/http-failure";
 import { releaseTtsChars, reserveTtsChars } from "./tts-budget";
 
 export type TtsFormat = "pcm_16000" | "ulaw_8000";
@@ -93,9 +94,9 @@ export async function* speak(
     throw e;
   }
   if (!res.ok || !res.body) {
-    await res.body?.cancel().catch(() => undefined);
     await args.release?.(chars);
-    throw new TtsError(res.status === 401 ? "Speech output rejected the key" : "Speech output failed", res.status);
+    const message = res.status === 401 ? "Speech output rejected the key" : "Speech output failed";
+    throw await upstreamError(res, new TtsError(message, res.ok ? 502 : res.status));
   }
   const reader = res.body.getReader();
   try {
