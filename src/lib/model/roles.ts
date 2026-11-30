@@ -129,11 +129,14 @@ function peekRole(role: Role | Service, env: EnvLike, originIn: ContentOrigin | 
   const effort = pick(env, up, scope, "EFFORT");
   const customBase = pick(env, up, scope, "BASE_URL") || (provider === "meta" ? read(env, "MODEL_BASE_URL") : "");
   const baseUrl = customBase || (provider === "anthropic" ? ANTHROPIC_BASE_URL : META_BASE_URL);
-  // A custom compatible endpoint must pass the same speech-only gate as an explicit OpenAI route.
-  const isOpenAiHost = !!customBase && URL.parse(customBase)?.hostname.replace(/\.$/, "") === "api.openai.com";
+  const speechHosts: Record<string, SpeechProviderName | undefined> = {
+    "api.openai.com": "openai", "generativelanguage.googleapis.com": "gemini",
+    "api.elevenlabs.io": "elevenlabs", "api.sarvam.ai": "sarvam",
+  };
+  const host = URL.parse(customBase)?.hostname.replace(/\.$/, "") ?? "";
   return {
     name: role,
-    provider: isOpenAiHost ? "openai" : provider,
+    provider: speechHosts[host] ?? provider,
     origin,
     baseUrl: baseUrl.replace(/\/+$/, ""),
     model: modelEnv || taskModel || providerDefault,

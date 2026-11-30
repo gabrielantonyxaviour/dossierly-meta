@@ -1,4 +1,5 @@
 import type { ContentOrigin, Provider } from "../config";
+import { isSpeechProvider } from "../voice/providers/chain";
 import { ModelError } from "./types";
 
 export type { ContentOrigin };
@@ -13,7 +14,7 @@ export const BLOCKED_MESSAGE = "This feature is not available for your account y
 /** True when a call with this origin may go to this provider. */
 export function providerAllowed(provider: Provider, origin: unknown, operation?: string): boolean {
   // Speech is allowed for every origin. "stt" is the attributed run's name for the ASR service.
-  if (provider === "openai") return operation === "asr" || operation === "tts" || operation === "stt";
+  if (isSpeechProvider(provider)) return operation === "asr" || operation === "tts" || operation === "stt";
   return provider !== "meta" || normaliseOrigin(origin) !== "user";
 }
 
