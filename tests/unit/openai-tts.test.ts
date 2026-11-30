@@ -76,7 +76,7 @@ describe("verbatim voice", () => {
     await expect(reader.next()).rejects.toMatchObject({ code: "tts_drift" });
     expect(ws.sent.filter(e => e.type === "response.create")).toHaveLength(2);
     expect(onAttempt).toHaveBeenCalledTimes(2);
-    expect((await ttsCharsToday(env)).used).toBe(2 * line.text.length);
+    expect((await ttsCharsToday(env)).used).toBe(0);
   });
 
   it("releases the corrected retry and accepts token totals with no breakdown", async () => {
@@ -156,14 +156,14 @@ describe("verbatim voice", () => {
     expect(ws.close).toHaveBeenCalledOnce();
   });
 
-  it("applies the kill switch and character cap and refunds a refused handshake", async () => {
+  it("applies the kill switch and keeps the ElevenLabs allowance separate", async () => {
     const mock = vi.fn(async () => new Response(null, { status: 503 }));
     vi.stubGlobal("fetch", mock);
     await expect(collectAudio(openaiTts({ ...env, MODELS_DISABLED: "1" }).stream(line)))
       .rejects.toMatchObject({ code: "models_disabled" });
-    await expect(collectAudio(openaiTts({ ...env, ELEVENLABS_DAILY_CHAR_CAP: "1" }).stream(line)))
-      .rejects.toMatchObject({ code: "tts_cap" });
     expect(mock).not.toHaveBeenCalled();
+    await expect(collectAudio(openaiTts({ ...env, ELEVENLABS_DAILY_CHAR_CAP: "1" }).stream(line)))
+      .rejects.toMatchObject({ code: "provider_unavailable" });
     await expect(collectAudio(openaiTts(env).stream(line))).rejects.toMatchObject({ code: "provider_unavailable" });
     expect((await ttsCharsToday(env)).used).toBe(0);
   });

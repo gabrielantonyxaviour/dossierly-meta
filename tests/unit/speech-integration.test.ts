@@ -53,7 +53,8 @@ describe("speech integration", () => {
     const sttCost = OPENAI_STT_USD_PER_MINUTE / 60;
     const ttsCost = 0.001006;
     const runs = await listRuns(env, "reader");
-    expect(runs).toHaveLength(2);
+    expect(runs.filter(row => row.feature === "voice_attempt")).toHaveLength(2);
+    expect(runs).toHaveLength(4);
     expect(runs).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: "openai", model: "gpt-transcribe", feature: "stt", costUsd: sttCost }),
       expect.objectContaining({ provider: "openai", model: "gpt-realtime-2.1-mini", feature: "tts", costUsd: ttsCost }),

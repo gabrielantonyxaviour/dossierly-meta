@@ -11,10 +11,10 @@ it("matches Sarvam speech capabilities including locale subtags and omits unsupp
   expect(supportsLanguage("sarvam", "pl", "stt")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "tts")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "stt")).toBe(true);
-  expect(supportsLanguage("gemini", "ta", "stt")).toBe(true);
+  expect(supportsLanguage("gemini", "ta", "stt")).toBe(false);
   expect(supportsLanguage("gemini", "ta", "tts")).toBe(true);
   expect(supportsLanguage("gemini", "uk", "stt")).toBe(true);
-  expect(supportsLanguage("gemini", "uk", "tts")).toBe(true);
+  expect(supportsLanguage("gemini", "uk", "tts")).toBe(false);
 });
 
 it("uploads a clip with a documented model, locale, and JSON vocabulary field", async () => {
@@ -43,7 +43,7 @@ it("streams native 8 kHz mulaw and preserves upstream quota statuses", async () 
   for await (const chunk of tts.stream(input)) chunks.push(...chunk);
   expect(chunks).toEqual([23, 24]);
   const refused = sarvamTts(env, async () => new Response(null, { status: 402 }));
-  await expect(refused.stream(input).next()).rejects.toMatchObject({ status: 429 });
+  await expect(refused.stream(input).next()).rejects.toMatchObject({ status: 402, failure: "quota" });
 });
 
 it("uses local VAD to open and finalize turns, and delivers interim and final events", async () => {

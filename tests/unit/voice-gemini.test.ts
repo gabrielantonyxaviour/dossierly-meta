@@ -56,7 +56,7 @@ describe("Gemini dedicated speech models", () => {
   });
 
   it.each([
-    ["agent", "pcm_16000", "Sulafat", 4], ["official", "ulaw_8000", "Charon", 1],
+    ["agent", "pcm_16000", "Kore", 4], ["official", "ulaw_8000", "Charon", 1],
   ] as const)("streams raw audio for %s and converts each PCM group to the transport format", async (role, format,
     voice, bytes) => {
     const request = vi.fn<FetchLike>(async () => speech());

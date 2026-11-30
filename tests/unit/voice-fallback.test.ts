@@ -26,7 +26,7 @@ function recognizer(name: SpeechProviderName, transcribe: SttProvider["transcrib
 it.each(["stt", "tts"] as const)("%s tries quota, auth and server failures in order, then recovers", async cap => {
   vi.useFakeTimers();
   const calls: string[] = [];
-  const statuses = [429, 401, 503, 200];
+  const statuses = [402, 401, 503, 200];
   function attempt(name: typeof names[number]) {
     calls.push(name);
     const status = statuses[names.indexOf(name)];
@@ -40,11 +40,11 @@ it.each(["stt", "tts"] as const)("%s tries quota, auth and server failures in or
   if (cap === "stt") expect(await transcribeChain({}, stt, clip)).toMatchObject({ provider: "sarvam" });
   else expect(await collectAudio(ttsChainSession({}, tts).stream(sentence))).toEqual(Uint8Array.of(7));
   expect(calls).toEqual(names);
-  const ok = () => stt.map(p => providerStatus(p).ok);
-  expect(ok()).toEqual([false, false, false, true]);
+  const ok = () => stt.map(p => providerStatus(p, cap === "tts" ? "tts_stream" : "stt").ok);
+  expect(ok()).toEqual([false, false, true, true]);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(ok()).toEqual([false, false, true, true]);
-  await vi.advanceTimersByTimeAsync(540_000);
+  await vi.advanceTimersByTimeAsync(3_540_000);
   expect(ok()).toEqual([true, true, true, true]);
 });
 
@@ -62,15 +62,15 @@ it.each(["stt", "tts"] as const)("%s aborts a stalled request and continues on t
     { ...fixtures("openai"), async *stream(input) { yield await hang(input.signal); } },
     { ...fixtures("gemini"), async *stream() { yield Uint8Array.of(1); } },
   ]).stream(sentence));
-  await vi.advanceTimersByTimeAsync(cap === "stt" ? 14_999 : 3999);
+  await vi.advanceTimersByTimeAsync(cap === "stt" ? 33 : 7999);
   expect(stalled?.aborted).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   await run;
   expect(stalled?.aborted).toBe(true);
-  expect(providerStatus(a).ok).toBe(false);
+  expect(providerStatus(a, cap === "tts" ? "tts_stream" : "stt").ok).toBe(true);
 });
 
-it("keeps a guarded reading on OpenAI once raw audio arrives within four seconds", async () => {
+it("keeps a guarded reading on OpenAI once raw audio arrives before the startup deadline", async () => {
   vi.useFakeTimers();
   const stream = async function* (input: SpeechInput) {
     input.onFirstAudio?.();
@@ -91,7 +91,7 @@ it("never sends the rest of a playing sentence to another provider", async () =>
   expect((await stream.next()).value).toEqual(Uint8Array.of(1));
   await expect(stream.next()).rejects.toThrow();
   expect(second.stream).not.toHaveBeenCalled();
-  expect(providerStatus(first).ok).toBe(false);
+  expect(providerStatus(first, "tts_stream")).toMatchObject({ ok: true, lastFailure: "network" });
 });
 
 it("skips unsupported Polish and attributes real adapter requests and hops", async () => {
@@ -106,11 +106,11 @@ it("skips unsupported Polish and attributes real adapter requests and hops", asy
   const hosts = f.mock.calls.map(([url]) => new URL(url).host);
   expect(hosts).toEqual(["api.openai.com", "generativelanguage.googleapis.com"]);
   const runs = await listRuns(env, clip.userId);
-  expect(runs.map(r => r.feature).sort()).toEqual(["stt", "voice_fallback", "voice_fallback"]);
+  expect(runs.map(r => r.feature).sort()).toEqual(["stt", "voice_attempt", "voice_attempt", "voice_attempt"]);
   expect(runs.find(r => r.feature === "stt")?.provider).toBe("gemini");
   const rows = await env.DB.prepare("SELECT what, detail FROM ledger ORDER BY seq").all();
   expect(JSON.stringify(rows.results)).not.toContain("sensitive sentence");
-  expect(rows.results.map(row => row.what)).toEqual(["voice_fallback", "voice_fallback", "gemini-3.5-transcribe"]);
+  expect(rows.results.map(row => row.what)).toEqual(["gemini-3.5-transcribe"]);
 });
 
 it("publishes ordered availability and safe configuration warnings through the status endpoint", async () => {
@@ -121,7 +121,8 @@ it("publishes ordered availability and safe configuration warnings through the s
   vi.spyOn(environment, "getEnv").mockReturnValue(env);
   const body = await (await status()).json();
   expect(body.voice).toMatchObject({
-    tts: [{ name: "gemini", ok: true }, { name: "sarvam", ok: false }], stt: [{ name: "elevenlabs", ok: false }],
+    tts: [{ name: "openai" }, { name: "gemini", ok: true }, { name: "elevenlabs" }, { name: "sarvam", ok: false }],
+    config_invalid: ["VOICE_TTS_CHAIN"], stt: [{ name: "elevenlabs", ok: false }],
     configWarning: { stt: false, tts: true },
   });
   expect(getTtsProvider(env).name).toBe("gemini");
@@ -136,7 +137,7 @@ it("distinguishes a temporary request limit from exhausted quota and never retur
   }, { status: 429 });
   await expect(provider.transcribe(clip, f)).rejects.toMatchObject({ status: 429, message: "Speech service is busy" });
   const p = fixtures("openai");
-  expect(providerStatus(p)).toEqual({ name: "openai", ok: false, skippedUntil: Date.now() + 60_000 });
+  expect(providerStatus(p)).toMatchObject({ state: "cooling:rate_limit", until: Date.now() + 30_000 });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(providerStatus(p).ok).toBe(true);
 });
@@ -157,7 +158,7 @@ it("keeps text containing digits intact when OpenAI refuses and the dedicated Ge
     expect(JSON.parse(f.mock.calls[1][1].body).contents[0].parts).toEqual([{ text: sentence.text }]);
     const runs = await listRuns(env, clip.userId);
     expect(runs.map(r => [r.feature, r.provider])).toEqual(expect.arrayContaining([
-      ["tts", "gemini"], ["voice_fallback", "gemini"],
+      ["tts", "gemini"], ["voice_attempt", "gemini"],
     ]));
   } finally { vi.unstubAllGlobals(); }
 });

@@ -4,16 +4,11 @@ import { chainLive } from "@/lib/voice/providers/live-chain";
 import { ModelError } from "@/lib/model/types";
 import type { AsrHandlers, LiveAsr, SpeechProviderName, SttProvider } from "@/lib/voice/providers/types";
 
-const hooks = vi.hoisted(() => ({
-  markFailure: vi.fn(() => "network"), recordHop: vi.fn(), skipReason: vi.fn(),
-  settleLiveLeg: vi.fn(),
-}));
-vi.mock("@/lib/voice/providers/routing", () => hooks);
-vi.mock("@/lib/voice/providers/live-meter", () => hooks);
+import { resetVoiceBreakers } from "@/lib/voice/providers/cooldown";
 
 const handlers = () => ({
   onSpeechStart: vi.fn(), onPartial: vi.fn(), onFinal: vi.fn(), onSpeechEnd: vi.fn(),
-  onError: vi.fn(), onClose: vi.fn(), onTurnLost: vi.fn(),
+  onStreamError: vi.fn(() => true), onError: vi.fn(), onClose: vi.fn(), onTurnLost: vi.fn(),
 });
 const opts = { languageBias: ["en"], keywords: [] };
 const delayed = () => {
@@ -35,7 +30,7 @@ function recognizer(name: SpeechProviderName, connect = () => Promise.resolve())
   };
   return { provider, live, events: () => events };
 }
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => { vi.clearAllMocks(); resetVoiceBreakers(); });
 
 it("replays ten seconds in order after an upgrade failure and another failure before a transcript", async () => {
   const upgrade = delayed();
@@ -52,8 +47,6 @@ it("replays ten seconds in order after an upgrade failure and another failure be
   await ready;
   expect(a.live.send).not.toHaveBeenCalled();
   expect(b.live.send).toHaveBeenCalledTimes(10);
-  expect(hooks.markFailure).toHaveBeenCalledWith("stt", "openai", error);
-  b.events().onSpeechStart();
   b.events().onError("Audio and text are never logged", 429);
   b.events().onClose();
   const silence = new Int16Array(16_000).buffer;
@@ -65,7 +58,7 @@ it("replays ten seconds in order after an upgrade failure and another failure be
   c.events().onFinal("Accepted", "new");
   expect(events.onSpeechStart).toHaveBeenCalledTimes(1);
   expect(events.onFinal.mock.calls).toEqual([["Accepted", "new"]]);
-  expect(hooks.recordHop).toHaveBeenCalledTimes(2);
+  expect(events.onStreamError).not.toHaveBeenCalled();
   expect(events.onError).not.toHaveBeenCalled();
   chain.close();
 });
@@ -86,6 +79,7 @@ it("drops the remainder of an interrupted partial and switches provider for the 
   chain.send(new ArrayBuffer(32 * 400));
   chain.send(speech);
   b.events().onFinal("New turn", "new");
+  expect(events.onStreamError).toHaveBeenCalledWith("server");
   expect(events.onTurnLost).toHaveBeenCalledOnce();
   expect(events.onFinal.mock.calls).toEqual([["New turn", "new"]]);
   expect(b.live.send).toHaveBeenCalledTimes(1);
@@ -99,6 +93,7 @@ it("cancels an in-flight connection and ignores its late callbacks without openi
   const events = handlers();
   const chain = chainLive({}, [a.provider, b.provider], opts, events);
   const ready = chain.connect();
+  await vi.waitFor(() => expect(a.live.connect).toHaveBeenCalledOnce());
   chain.close();
   await ready;
   pending.resolve();

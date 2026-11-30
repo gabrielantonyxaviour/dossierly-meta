@@ -62,7 +62,7 @@ describe("speech to text (ElevenLabs Scribe)", () => {
     const led = (await listLedger(env, "u1", 10)).entries;
     expect(led[0]).toMatchObject({ what: "scribe_v3" });
     const spent = await env.DB.prepare("SELECT spent_micro FROM budgets WHERE kind = 'model_usd' AND scope = 'global'").first<{ spent_micro: number }>();
-    expect(spent?.spent_micro).toBe(Math.round((2 / 3600) * 0.4 * 1e6));
+    expect(spent?.spent_micro).toBe(Math.round((2 / 3600) * 0.2 * 1e6));
   });
 
   it.each(["pl", "en", "uk", "ru", "hi", "ta"] as const)("sends language_code %s", async (lang) => {
