@@ -125,8 +125,8 @@
     }
   ],
   "vars": {
-    "VOICE_STT_PROVIDER": "elevenlabs",
-    "VOICE_TTS_PROVIDER": "elevenlabs",
+    "VOICE_STT_PROVIDER": "openai",
+    "VOICE_TTS_PROVIDER": "openai",
     "ASSISTANT_MODE": "off",
     "ASSISTANT_GUIDE": "off",
     "APP_ENV": "production",
@@ -259,8 +259,8 @@
         }
       ],
       "vars": {
-        "VOICE_STT_PROVIDER": "elevenlabs",
-        "VOICE_TTS_PROVIDER": "elevenlabs",
+        "VOICE_STT_PROVIDER": "openai",
+        "VOICE_TTS_PROVIDER": "openai",
         "ASSISTANT_MODE": "on",
         "ASSISTANT_GUIDE": "on",
         "APP_ENV": "production",
@@ -391,8 +391,8 @@
         }
       ],
       "vars": {
-        "VOICE_STT_PROVIDER": "elevenlabs",
-        "VOICE_TTS_PROVIDER": "elevenlabs",
+        "VOICE_STT_PROVIDER": "openai",
+        "VOICE_TTS_PROVIDER": "openai",
         "ASSISTANT_MODE": "off",
         "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
@@ -517,8 +517,8 @@
         }
       ],
       "vars": {
-        "VOICE_STT_PROVIDER": "elevenlabs",
-        "VOICE_TTS_PROVIDER": "elevenlabs",
+        "VOICE_STT_PROVIDER": "openai",
+        "VOICE_TTS_PROVIDER": "openai",
         "ASSISTANT_MODE": "off",
         "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
@@ -643,8 +643,8 @@
         }
       ],
       "vars": {
-        "VOICE_STT_PROVIDER": "elevenlabs",
-        "VOICE_TTS_PROVIDER": "elevenlabs",
+        "VOICE_STT_PROVIDER": "openai",
+        "VOICE_TTS_PROVIDER": "openai",
         "ASSISTANT_MODE": "off",
         "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",
@@ -769,8 +769,8 @@
         }
       ],
       "vars": {
-        "VOICE_STT_PROVIDER": "elevenlabs",
-        "VOICE_TTS_PROVIDER": "elevenlabs",
+        "VOICE_STT_PROVIDER": "openai",
+        "VOICE_TTS_PROVIDER": "openai",
         "ASSISTANT_MODE": "off",
         "ASSISTANT_GUIDE": "off",
         "APP_ENV": "preview",

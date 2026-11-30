@@ -1,3 +1,4 @@
+import "./assistant-nolive";
 import "./helpers/legacy-meta";
 import { describe, expect, it } from "vitest";
 import {
@@ -31,7 +32,7 @@ describe("roles", () => {
     expect(resolveRole("interpret", ENV)).toMatchObject({ baseUrl: "https://api.meta.ai/v1", model: "muse-spark-1.2", effort: "minimal", apiKey: "test-key" });
     expect(resolveRole("vision", ENV)).toMatchObject({ model: "muse-spark-1.3" });
     expect(resolveRole("sam", ENV).model).toBe("sam-3.1");
-    expect(resolveRole("asr", ENV)).toMatchObject({ provider: "elevenlabs", model: "scribe_v3_live", baseUrl: "https://api.elevenlabs.io" });
+    expect(resolveRole("asr", ENV)).toMatchObject({ provider: "openai", model: "gpt-live-transcribe" });
   });
 
   it("re-points one role at another OpenAI-compatible host without touching the others", () => {

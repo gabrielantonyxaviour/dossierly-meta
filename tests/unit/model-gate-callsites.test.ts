@@ -1,3 +1,4 @@
+import "./assistant-nolive";
 import { beforeEach, describe, expect, it } from "vitest";
 import { asrOnline, transcribeAudio } from "@/lib/server/asr";
 import { ApiError } from "@/lib/server/http";
@@ -22,11 +23,11 @@ function wavB64() {
 }
 
 describe("speech never reaches Meta, for any origin", () => {
-  const EL = { ...KEYS, ELEVENLABS_API_KEY: "el-key" };
+  const EL = { ...KEYS, VOICE_STT_PROVIDER: "elevenlabs", ELEVENLABS_API_KEY: "el-key" };
   const hosts = (urls: string[]) => urls.map((u) => new URL(u).host);
 
   it("is offline without an ElevenLabs key (a Meta key does not help), with no request", async () => {
-    const env = freshLocalEnv(KEYS);
+    const env = freshLocalEnv({ ...KEYS, VOICE_STT_PROVIDER: "elevenlabs" });
     const seen: string[] = [];
     expect(asrOnline(env)).toBe(false);
     const err = await transcribeAudio(env, "u1", { audio: wavB64(), lang: "pl" }, { fetch: async (u) => (seen.push(u), Response.json({})) }).catch((e) => e);

@@ -1,3 +1,6 @@
+import "./assistant-nolive";
+import { readFileSync } from "node:fs";
+import { parseConfigFileTextToJson } from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ModelTask, TASK_ROLE } from "@/lib/config";
 import { assertProviderAllowed, providerAllowed } from "@/lib/model/gate";
@@ -14,10 +17,19 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("speech provider selection", () => {
-  it("defaults both services to ElevenLabs and ignores unsupported provider values", () => {
+  it("defaults both services to OpenAI and ignores unsupported provider values", () => {
     for (const env of [{}, { VOICE_STT_PROVIDER: "meta", VOICE_TTS_PROVIDER: "anthropic" }]) {
-      expect(resolveRole("asr", env)).toMatchObject({ provider: "elevenlabs", model: "scribe_v3_live" });
-      expect(resolveRole("tts", env)).toMatchObject({ provider: "elevenlabs", model: "eleven_v4_turbo" });
+      expect(resolveRole("asr", env)).toMatchObject({ provider: "openai", model: "gpt-live-transcribe" });
+      expect(resolveRole("tts", env)).toMatchObject({ provider: "openai", model: "gpt-realtime-2.1-mini" });
+    }
+  });
+
+  it("sets both defaults explicitly for the base Worker and every named environment", () => {
+    const { config, error } = parseConfigFileTextToJson("wrangler.jsonc", readFileSync("wrangler.jsonc", "utf8"));
+    expect(error).toBeUndefined();
+    expect(config.env).toHaveProperty("larinova");
+    for (const worker of [config, ...Object.values(config.env)]) {
+      expect(worker.vars).toMatchObject(switched);
     }
   });
 
@@ -42,8 +54,10 @@ describe("speech provider selection", () => {
 
   it("keeps OpenAI on its speech endpoints and models regardless of legacy role overrides", () => {
     const env = { ...switched, MODEL_ASR_BASE_URL: "https://example.test", MODEL_ASR_MODEL: "scribe_v3_live" };
-    expect(resolveRole("asr", env)).toMatchObject({ baseUrl: "https://api.openai.com", model: "gpt-4o-transcribe" });
-    expect(resolveRole("tts", env)).toMatchObject({ baseUrl: "https://api.openai.com", model: "gpt-4o-mini-tts" });
+    expect(resolveRole("asr", env)).toMatchObject({ baseUrl: "https://api.openai.com", model: "gpt-live-transcribe" });
+    expect(resolveRole("tts", env))
+      .toMatchObject({ baseUrl: "https://api.openai.com", model: "gpt-realtime-2.1-mini" });
+    expect(resolveRole("tts", { ...env, OPENAI_TTS_MODEL: "reader-snapshot" }).model).toBe("reader-snapshot");
   });
 });
 
