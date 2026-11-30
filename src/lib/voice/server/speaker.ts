@@ -2,7 +2,7 @@
  * Ordered speech output. Each sentence's TTS request starts the moment it is queued (prefetch), while playback to the
  * transport stays strictly in order, so sentence 2 is usually ready before sentence 1 finishes streaming.
  */
-import type { TtsProvider } from "../providers/types";
+import type { TtsProvider, TtsSession } from "../providers/types";
 import type { VoiceName } from "./tts";
 import type { Transport } from "./transport";
 import { TTS_USER_ERROR, userVoiceError } from "./user-errors";
@@ -34,12 +34,16 @@ export class Speaker {
   /** Utterances whose audio_end was sent; the client reports back with `played`. */
   speaking = false;
 
+  private tts: Pick<TtsSession, "stream"> & Partial<Pick<TtsSession, "close">>;
+
   constructor(
-    private tts: TtsProvider,
+    private provider: TtsProvider,
     private t: Transport,
     private hooks: SpeakHooks = {},
     private userId?: string,
-  ) {}
+  ) {
+    this.tts = provider.openSession?.() ?? provider;
+  }
 
   say(utterance: string, text: string, opts: { lang: string; voice?: VoiceName; side: "user" | "official" }): void {
     const clip: Clip = { utterance, side: opts.side, chunks: [], done: false, failed: false, wake: null, gen: this.gen };
@@ -114,6 +118,8 @@ export class Speaker {
   cut(): void {
     this.gen++;
     this.abort.abort();
+    this.tts.close?.();
+    this.tts = this.provider.openSession?.() ?? this.provider;
     this.abort = new AbortController();
     for (const c of this.queue) c.wake?.();
     this.queue = [];
@@ -121,6 +127,14 @@ export class Speaker {
     this.open.clear();
     this.speaking = false;
     this.t.clear();
+  }
+
+  close(): void {
+    this.abort.abort();
+    this.tts.close?.();
+    this.gen++;
+    for (const clip of this.queue) clip.wake?.();
+    this.queue = [];
   }
 
   private waiting: Array<() => void> = [];

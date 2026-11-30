@@ -290,6 +290,7 @@ export class VoiceSession {
     if (this.keepalive) clearInterval(this.keepalive);
     this.turnAbort?.abort();
     this.asr?.close();
+    this.speaker.close();
     this.emit({ t: "ended", reason });
     this.t.close(1000, reason);
     this.onClose();
