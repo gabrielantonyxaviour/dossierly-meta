@@ -72,8 +72,21 @@ const walked = z.object({
   type: z.literal("walkthrough_done"), walkthroughId: walk, steps: z.number().int().min(1).max(12),
   deadlineId: id.optional(),
 }).strict();
+export const callBlock = z.object({
+  type: z.literal("call"),
+  sessionId: id,
+  startedAt: z.iso.datetime(),
+  durationSec: z.number().int().nonnegative(),
+  lines: z.array(z.object({ who: z.enum(["user", "agent"]), text: short(500) }).strict()).max(40),
+  shown: z.array(z.object({
+    kind: z.enum(["countdown", "law_quote", "letter", "case_items"]), label: short(200),
+  }).strict()).max(40),
+  actions: z.array(z.object({ kind: z.enum(["task", "deadline", "reminder"]), title: short(200) }).strict()).max(40),
+}).strict();
+export type CallBlock = z.infer<typeof callBlock>;
+
 export const blockSchema = z.discriminatedUnion("type", [
-  countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock, previewBlock, walked,
+  countdownBlock, lawQuoteBlock, caseItemsBlock, letterBlock, previewBlock, walked, callBlock,
 ]);
 export type Block = z.infer<typeof blockSchema>;
 export type CountdownBlock = z.infer<typeof countdownBlock>;

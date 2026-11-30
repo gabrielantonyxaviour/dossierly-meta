@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pageContextSchema, type Block, type UiAction } from "../assistant/schema";
 import type { Profile } from "../case/types";
 
 /*
@@ -15,6 +16,7 @@ export const VOICE_LANGS = ["en", "uk", "ru", "hi", "ta", "bn", "te", "mr", "kn"
 export type VoiceLang = (typeof VOICE_LANGS)[number] | "pl";
 
 export const LANG_NAME: Record<string, string> = {
+  uk: "Ukrainian", ru: "Russian",
   pl: "Polish", en: "English", hi: "Hindi", ta: "Tamil", bn: "Bengali", te: "Telugu", mr: "Marathi", kn: "Kannada",
   tl: "Tagalog", vi: "Vietnamese", tr: "Turkish", ar: "Arabic", es: "Spanish",
 };
@@ -100,6 +102,9 @@ export interface RehearseFeedback {
 }
 
 export type ServerEvent =
+  | { t: "thread"; threadId: string }
+  | { t: "visual"; block: Block; label: string }
+  | { t: "ui_action"; action: UiAction }
   | { t: "ready"; sessionId: string; mode: VoiceMode; userName: string | null; lang: string; asr: boolean }
   | { t: "listening"; on: boolean }
   | { t: "asr"; phase: "start" | "partial" | "end"; text?: string }
@@ -118,6 +123,7 @@ export type ServerEvent =
   | { t: "debug"; info: Record<string, unknown> };
 
 export const clientEventSchema = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("page"), context: pageContextSchema }).strict(),
   /** Typed input, or the speaker for the next clip frames. */
   z.object({ t: z.literal("text"), text: z.string().trim().min(1).max(1000), as: z.enum(["user", "official"]).optional() }),
   /** The following binary frames come from the labelled test-official clip, not the microphone. */
