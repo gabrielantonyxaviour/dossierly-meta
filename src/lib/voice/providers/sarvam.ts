@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { resolveRole, type EnvLike } from "../../model/roles";
+import { ModelError } from "../../model/types";
+import { sarvamLanguage } from "./langs";
+import { SarvamLive } from "./sarvam-live";
+import type { FetchLike, SttProvider, TtsProvider } from "./types";
+
+const response = z.object({ transcript: z.string(), language_code: z.string().nullable() });
+
+export function sarvamStt(env: EnvLike, fetcher: FetchLike = fetch): SttProvider {
+  const cfg = resolveRole("asr", env);
+  if (cfg.provider !== "sarvam") throw new ModelError("Speech provider mismatch", "provider_blocked", 403);
+  return {
+    name: "sarvam", configured: !!cfg.apiKey, model: cfg.model, batchModel: cfg.model,
+    live: (opts, handlers) => new SarvamLive(cfg, opts, handlers, fetcher),
+    async transcribe(clip, f = fetcher) {
+      if (!cfg.apiKey) throw new ModelError("Speech service is not configured", "no_key", 503);
+      const form = new FormData();
+      const mime = clip.format === "wav" ? "audio/wav" : "audio/mpeg";
+      form.set("file", new Blob([new Uint8Array(clip.bytes).buffer], { type: mime }), "clip." + clip.format);
+      form.set("model", cfg.model);
+      form.set("mode", "verbatim");
+      if (clip.lang) form.set("language_code", sarvamLanguage(clip.lang));
+      if (clip.keyterms?.length) form.set("keyterms", JSON.stringify(clip.keyterms.filter(k => k.length <= 64)
+        .slice(0, 50)));
+      const res = await f(cfg.baseUrl + "/speech-to-text", {
+        method: "POST", headers: { "api-subscription-key": cfg.apiKey }, body: form, signal: clip.signal,
+      });
+      await checkResponse(res);
+      const result = response.safeParse(await res.json().catch(() => null));
+      if (!result.success) throw new ModelError("Invalid transcription response", "invalid_output", 502);
+      return { text: result.data.transcript.trim(), model: cfg.model, language: result.data.language_code };
+    },
+  };
+}
+
+export async function checkResponse(res: Response) {
+  if (res.ok) return;
+  await res.body?.cancel().catch(() => undefined);
+  const status = res.status === 402 ? 429 : res.status;
+  throw new ModelError("Speech service rejected the request", "provider_unavailable", status);
+}
+
+export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider {
+  const cfg = resolveRole("tts", env);
+  if (cfg.provider !== "sarvam") throw new ModelError("Speech provider mismatch", "provider_blocked", 403);
+  return {
+    name: "sarvam", model: cfg.model, configured: !!cfg.apiKey,
+    async *stream(input) {
+      if (!cfg.apiKey) throw new ModelError("Speech service is not configured", "no_key", 503);
+      const text = z.string().min(1).max(3500).safeParse(input.text);
+      if (!text.success) throw new ModelError("Invalid speech text length", "bad_request", 400);
+      const codec = { pcm_16000: "linear16", ulaw_8000: "mulaw", mp3: "mp3" }[input.format];
+      const res = await fetcher(cfg.baseUrl + "/text-to-speech/stream", {
+        method: "POST", headers: { "Content-Type": "application/json", "api-subscription-key": cfg.apiKey },
+        signal: input.signal,
+        body: JSON.stringify({
+          model: cfg.model, text: text.data, language_code: sarvamLanguage(input.lang),
+          speaker: input.role === "official" ? "simran_en_customer" : "shubh_enhi_ads",
+          output_audio_codec: codec, speech_sample_rate: input.format === "ulaw_8000" ? 8000 : 16000,
+        }),
+      });
+      await checkResponse(res);
+      if (!res.body) throw new ModelError("Empty speech response", "invalid_output", 502);
+      const reader = res.body.getReader();
+      let first = true;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value.length) continue;
+          if (first) input.onFirstAudio?.();
+          first = false;
+          yield value;
+        }
+        if (first) throw new ModelError("Empty speech response", "invalid_output", 502);
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+    },
+  };
+}
