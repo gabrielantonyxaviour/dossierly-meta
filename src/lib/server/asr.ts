@@ -59,7 +59,7 @@ export async function transcribeAudio(
       actualUsd: cost(seconds),
     }));
     const ms = Date.now() - t0;
-    if (stt.name === "openai") await recordOpenAiSpeech(env, "stt", seconds, userId, ms);
+    if (stt.name === "openai") await recordOpenAiSpeech(env, "stt", seconds, userId, ms, out.model);
     await recordLedger(env, {
       userId, kind: "model", what: out.model, action: "allowed", bytes: wav.length,
       detail: { task: "asr", seconds: Math.round(seconds) },
