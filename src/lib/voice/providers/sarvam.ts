@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resolveRole, type EnvLike } from "../../model/roles";
 import { ModelError } from "../../model/types";
+import { assertVoiceAllowed, primeVoiceBudget } from "../server/meter";
 import { sarvamLanguage } from "./langs";
 import { SarvamLive } from "./sarvam-live";
 import type { FetchLike, SttProvider, TtsProvider } from "./types";
@@ -12,9 +13,11 @@ export function sarvamStt(env: EnvLike, fetcher: FetchLike = fetch): SttProvider
   if (cfg.provider !== "sarvam") throw new ModelError("Speech provider mismatch", "provider_blocked", 403);
   return {
     name: "sarvam", configured: !!cfg.apiKey, model: cfg.model, batchModel: cfg.model,
-    live: (opts, handlers) => new SarvamLive(cfg, opts, handlers, fetcher),
+    live: (opts, handlers) => new SarvamLive(env, cfg, opts, handlers, fetcher),
     async transcribe(clip, f = fetcher) {
       if (!cfg.apiKey) throw new ModelError("Speech service is not configured", "no_key", 503);
+      await primeVoiceBudget(env);
+      assertVoiceAllowed(env);
       const form = new FormData();
       const mime = clip.format === "wav" ? "audio/wav" : "audio/mpeg";
       form.set("file", new Blob([new Uint8Array(clip.bytes).buffer], { type: mime }), "clip." + clip.format);
@@ -48,6 +51,8 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
     name: "sarvam", model: cfg.model, configured: !!cfg.apiKey,
     async *stream(input) {
       if (!cfg.apiKey) throw new ModelError("Speech service is not configured", "no_key", 503);
+      await primeVoiceBudget(env);
+      assertVoiceAllowed(env);
       const text = z.string().min(1).max(3500).safeParse(input.text);
       if (!text.success) throw new ModelError("Invalid speech text length", "bad_request", 400);
       const codec = { pcm_16000: "linear16", ulaw_8000: "mulaw", mp3: "mp3" }[input.format];

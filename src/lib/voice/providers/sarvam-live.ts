@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { RoleConfig } from "../../model/roles";
+import type { EnvLike, RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
+import { assertVoiceAllowed, primeVoiceBudget } from "../server/meter";
 import { SpeechDetector } from "../server/vad";
 import { sarvamLanguage } from "./langs";
 import type { AsrHandlers, AsrOptions, FetchLike, LiveAsr } from "./types";
@@ -23,13 +24,19 @@ export class SarvamLive implements LiveAsr {
   readonly stats = { sent: 0, dropped: 0, received: 0, last: "" };
   sentMs = 0;
 
-  constructor(private cfg: RoleConfig, private opts: AsrOptions, private h: AsrHandlers, private f: FetchLike) {}
+  constructor(
+    private env: EnvLike, private cfg: RoleConfig, private opts: AsrOptions,
+    private h: AsrHandlers, private f: FetchLike,
+  ) {}
   get isOpen() { return !!this.ws; }
   get state() { return this.isOpen ? "ready" : this.stopped ? "closed" : "handshaking"; }
 
   async connect() {
     if (this.stopped) return;
     if (!this.cfg.apiKey) throw new ModelError("Speech service is not configured", "no_key", 503);
+    await primeVoiceBudget(this.env);
+    assertVoiceAllowed(this.env);
+    if (this.stopped) return;
     const langs = this.opts.languageBias;
     const params = new URLSearchParams({
       model: this.cfg.model, language_code: langs.length === 1 ? sarvamLanguage(langs[0], true) : "auto",
