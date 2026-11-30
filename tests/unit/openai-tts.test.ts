@@ -73,6 +73,30 @@ describe("verbatim voice", () => {
     expect((await ttsCharsToday(env)).used).toBe(2 * line.text.length);
   });
 
+  it("releases the corrected retry and accepts token totals with no breakdown", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ws = new FakeReaderSocket();
+    let attempt = 0;
+    ws.onResponse = () => {
+      if (++attempt === 1) {
+        ws.audio(Uint8Array.of(1, 1));
+        ws.finish("Wrong.");
+        return;
+      }
+      ws.audio(Uint8Array.of(2, 2));
+      ws.emit({ type: "response.output_audio_transcript.done", transcript: line.text });
+      ws.emit({ type: "response.done", response: {
+        status: "completed", usage: { input_tokens: 10, output_tokens: 50 },
+      } });
+    };
+    const onAttempt = vi.fn();
+    const reader = openaiTts(env, { openSocket: async () => dummy(ws), onAttempt });
+    expect(await collectAudio(reader.stream({ ...line, format: "ulaw_8000" }))).toEqual(Uint8Array.of(2, 2));
+    expect(onAttempt.mock.calls.map(([result]) => [result.matched, result.usageKnown])).toEqual([
+      [false, true], [true, false],
+    ]);
+  });
+
   it("streams a digit-free sentence before its transcript and meters drift without logging content", async () => {
     const db = freshLocalEnv(env);
     const ws = new FakeReaderSocket();

@@ -29,7 +29,7 @@ function calendarWords(lang: string): Set<string> {
   const words = new Set<string>();
   // The day-number form includes genitive month names, e.g. "listopada".
   for (const style of ["short", "long"] as const) {
-    for (const options of [{ month: style }, { month: style, day: "numeric" }, { weekday: style }]) {
+    for (const options of [{ month: style }, { month: style, day: "numeric" as const }, { weekday: style }]) {
       const formatter = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
       for (let i = 0; i < 12; i++) {
         const date = options.weekday ? Date.UTC(2024, 0, i + 1) : Date.UTC(2024, i, 1);

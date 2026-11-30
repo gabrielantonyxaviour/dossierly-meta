@@ -4,7 +4,7 @@ import { assertVoiceAllowed, bookReaderAttempt, primeVoiceBudget, readerCost } f
 import { TtsError } from "../server/tts";
 import { releaseTtsChars, reserveTtsChars } from "../server/tts-budget";
 import { SpeechPcm } from "./openai-audio";
-import { openWorkerSocket, ReaderSocket, type OpenReaderSocket, type ReaderUsage } from "./reader-socket";
+import { openWorkerSocket, ReaderSocket, type OpenReaderSocket, type WireUsage } from "./reader-socket";
 import type { SpeechInput, TtsProvider, TtsSession } from "./types";
 import { normaliseSpeech, requiresVerbatim } from "./verbatim";
 
@@ -95,7 +95,7 @@ class Reader implements TtsSession {
     const started = Date.now();
     let firstByteMs: number | null = null;
     let received = 0;
-    let usage: ReaderUsage | null = null;
+    let usage: WireUsage | null = null;
     let transcript: string | undefined;
     let completed = false;
     let matched = false;
@@ -153,14 +153,20 @@ class Reader implements TtsSession {
       this.controller = undefined;
       if (usage || requested) {
         // A transport abort can precede response.done. Estimate that partial response from bytes actually received.
-        const audioTokens = Math.ceil(received / (input.format === "ulaw_8000" ? 8000 : 48000) * 20);
-        const billed = usage ?? {
-          input_tokens: Math.ceil((INSTRUCTIONS.length + input.text.length) / 3),
-          output_tokens: audioTokens, output_token_details: { audio_tokens: audioTokens, text_tokens: 0 },
+        const measuredAudio = Math.ceil(received / (input.format === "ulaw_8000" ? 8000 : 48000) * 20);
+        const detail = usage?.output_token_details;
+        const total = usage?.output_tokens ?? (detail?.audio_tokens ?? measuredAudio) + (detail?.text_tokens ?? 0);
+        const audio = detail?.audio_tokens ?? (detail?.text_tokens === undefined ? total : total - detail.text_tokens);
+        const billed = {
+          input_tokens: usage?.input_tokens ?? Math.ceil((INSTRUCTIONS.length + input.text.length) / 3),
+          input_token_details: usage?.input_token_details, output_tokens: total,
+          output_token_details: { audio_tokens: Math.max(0, Math.min(total, audio)) },
         };
+        const usageKnown = usage?.input_tokens !== undefined && usage.output_tokens !== undefined
+          && (detail?.audio_tokens !== undefined || detail?.text_tokens !== undefined);
         await bookReaderAttempt(this.env, this.cfg.model, billed, input.userId, Date.now() - started,
           completed && !matched);
-        this.options.onAttempt?.({ matched, firstByteMs, costUsd: readerCost(billed), usageKnown: !!usage });
+        this.options.onAttempt?.({ matched, firstByteMs, costUsd: readerCost(billed), usageKnown });
       } else {
         await releaseTtsChars(this.env, input.text.length);
       }

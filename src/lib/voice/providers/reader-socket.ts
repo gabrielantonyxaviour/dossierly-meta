@@ -18,12 +18,16 @@ export const openWorkerSocket: OpenReaderSocket = async (url, headers, signal) =
 
 const count = z.number().int().nonnegative();
 export const UsageSchema = z.object({
-  input_tokens: count,
-  output_tokens: count,
+  input_tokens: count.optional(),
+  output_tokens: count.optional(),
   input_token_details: z.object({ cached_tokens: count.optional() }).optional(),
-  output_token_details: z.object({ audio_tokens: count, text_tokens: count }),
+  output_token_details: z.object({ audio_tokens: count.optional(), text_tokens: count.optional() }).optional(),
 });
-export type ReaderUsage = z.infer<typeof UsageSchema>;
+export type WireUsage = z.infer<typeof UsageSchema>;
+export type ReaderUsage = Required<Pick<WireUsage, "input_tokens" | "output_tokens">> & {
+  input_token_details?: WireUsage["input_token_details"];
+  output_token_details: { audio_tokens: number };
+};
 
 const EventSchema = z.object({
   type: z.string(), delta: z.string().optional(), transcript: z.string().optional(),

@@ -195,7 +195,7 @@ export class VoiceSession {
     }
     if (this.handler.bargeIn) {
       this.turnAbort?.abort();
-      this.speaker.cut();
+      if (this.speaker.busy || this.speaker.speaking) this.speaker.cut();
     }
     this.metrics.set(u.id, u.metric);
     const ctl = this.enqueue((signal) => this.handler.utterance(u, signal));
