@@ -37,7 +37,7 @@ export const TOOL_DEFS: ToolDef[] = [
     },
     required: ["start_kind", "date", "amount", "unit"],
   }),
-  fn("fetch_article", "Verbatim Polish legal text we hold: KPA arts 41, 44, 57, 64; Ustawa o cudzoziemcach (UoC) arts 106f, 108.", {
+  fn("fetch_article", "Verbatim Polish law: KPA arts 41, 44, 57, 64 and UoC arts 106f, 108, 142.", {
     type: "object", properties: { act: { type: "string", enum: ["KPA", "UoC"] }, article: { type: "string" } }, required: ["act", "article"],
   }),
   fn("add_task", "Propose a task for the user. It is stored as a proposal the user must accept; it never changes confirmed facts.", {

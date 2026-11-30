@@ -11,6 +11,7 @@ const GROUND_PL: Record<PermitType, string> = {
   temporary_residence_work: "pobyt czasowy i pracę",
   temporary_residence_blue_card: "pobyt czasowy w celu wykonywania pracy w zawodzie wymagającym wysokich kwalifikacji (Niebieska Karta UE)",
   temporary_residence_family: "pobyt czasowy w celu połączenia z rodziną",
+  temporary_residence_business: "pobyt czasowy w celu prowadzenia działalności gospodarczej",
   temporary_residence_study: "pobyt czasowy w celu podjęcia lub kontynuowania studiów",
   other: "pobyt czasowy",
 };

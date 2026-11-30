@@ -8,7 +8,10 @@ import type { PermitType } from "@/lib/case/types";
 import type { Relation } from "./usePeople";
 
 const RELATIONS: Exclude<Relation, "self">[] = ["spouse", "child", "parent", "friend", "client"];
-const PERMITS: PermitType[] = ["temporary_residence_work", "temporary_residence_family", "temporary_residence_study", "temporary_residence_blue_card", "other"];
+const PERMITS: PermitType[] = [
+  "temporary_residence_work", "temporary_residence_family", "temporary_residence_study",
+  "temporary_residence_blue_card", "temporary_residence_business", "other",
+];
 
 /** Adds a person with a case of their own. A second person needs the Household year; the server says so with 402. */
 export function AddPerson({ open, onClose, onAdded }: { open: boolean; onClose(): void; onAdded(id: string): void }) {

@@ -81,6 +81,7 @@ function caseSummary(c: CaseSnapshot, ledger: Ledger, now: Date, masker: Masker)
   out.push([
     `Profile: ${text(p.fullName ?? "name unknown")}`, `permit ${p.permitType ?? "unknown"}`,
     `city ${text(p.city ?? "unknown")}`, `stage ${currentStage(c, now)}`,
+    p.permitType === "temporary_residence_business" && "Business activity: UoC art. 142 (quote_article)",
     p.organisation && text(p.organisation),
     p.legalStayUntil && `legal stay until ${ledger.tagDate(p.legalStayUntil, { kind: "profile" })}`,
     p.decision && `recorded decision: ${p.decision.outcome}`,

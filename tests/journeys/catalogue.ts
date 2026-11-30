@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { expect } from "vitest";
 import { LOCALES } from "@/lib/i18n/locales";
-import { MESSAGES } from "@/messages";
+import { messageFor } from "@/lib/i18n/translate";
 import { PERMIT_TYPES, RESIDENCE_STAGES, SITUATIONS, type CaseSnapshot } from "@/lib/case/types";
 import { GROUP_ORDER, checklist } from "@/lib/residence/checklist";
 import { LEGAL_HELP } from "@/lib/residence/model";
@@ -45,7 +45,7 @@ export function checkStageKeys(snapshots: CaseSnapshot[]) {
   ];
   for (const key of dynamic) keys.add(key);
   for (const locale of LOCALES) {
-    const messages: Record<string, string> = MESSAGES[locale].residence ?? {};
-    expect([...keys].filter(key => !messages[key]?.trim()), `${locale} missing residence screen strings`).toEqual([]);
+    const missing = [...keys].filter(key => !messageFor(locale, "residence", key)?.trim());
+    expect(missing, `${locale} missing residence screen strings`).toEqual([]);
   }
 }

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { caseClient } from "@/lib/case/client";
 
+type IntakeCall = { system: string; input: string; schema: { parse(x: unknown): unknown } };
 const order: string[] = [];
 vi.mock("@/lib/model", async (orig) => ({
   ...(await orig<typeof import("@/lib/model")>()),
-  runModel: vi.fn(async (_ctx: unknown, call: { system: string }) => {
+  runModel: vi.fn(async (_ctx: unknown, call: IntakeCall) => {
     if (call.system.startsWith("You are Dossierly")) {
       await new Promise((r) => setTimeout(r, 5));
       order.push("reply");
@@ -12,6 +13,10 @@ vi.mock("@/lib/model", async (orig) => ({
     }
     await new Promise((r) => setTimeout(r, 40));
     order.push("extract");
+    if (call.input.includes("run my own business")) {
+      expect(call.system).toContain("business (runs their own business)");
+      return { data: call.schema.parse({ firstName: "Nadia", language: "en", reason: "business" }) };
+    }
     return { data: { firstName: "Arjun", fullName: null, language: "en", reason: "study", city: null } };
   }),
 }));
@@ -31,6 +36,22 @@ describe("voice intake", () => {
     expect(r).toMatchObject({ reply: expect.stringContaining("Hi Arjun"), language: "en", firstName: "Arjun" });
     const saved = (await caseClient(userId).snapshot()).profile;
     expect(saved).toMatchObject({ fullName: "Arjun", permitType: "temporary_residence_study", preferredLanguage: "en" });
+  });
+
+  it("stores an explicit business ground and self-payment from the spoken introduction", async () => {
+    const userId = "intake-nadia-business";
+    const client = caseClient(userId);
+    await client.patchProfile({
+      permitType: "temporary_residence_work", employerPays: "yes", organisation: "Studio Odra",
+    });
+    const pending: Promise<unknown>[] = [];
+    const result = await intakeTurn({} as never, userId, "I am Nadia and I run my own business.", {
+      defer: work => pending.push(work),
+    });
+    const expected = { permitType: "temporary_residence_business", employerPays: "no", organisation: null };
+    expect(result.profile).toMatchObject(expected);
+    await Promise.all(pending);
+    expect((await client.snapshot()).profile).toMatchObject(expected);
   });
 
   it("with defer, returns the merged profile and saves it in the background", async () => {

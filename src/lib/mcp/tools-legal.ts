@@ -52,7 +52,8 @@ const explain: ToolDef = {
   name: "explain_law",
   title: "Explain law article",
   description:
-    "Verbatim Polish text of an article of the KPA (Code of Administrative Procedure) or the Act on Foreigners from Dossierly's verified source, with a plain-language summary written by Claude from that text only. Covered: KPA 41, 44, 57, 64; Act on Foreigners 106f, 108.",
+    "Verbatim Polish text with a plain-language summary by Claude based only on that text. " +
+    "Includes KPA (Code of Administrative Procedure) 41, 44, 57, 64 and Act on Foreigners 106f, 108, 142.",
   scope: "read",
   usesModel: true,
   input: z.object({

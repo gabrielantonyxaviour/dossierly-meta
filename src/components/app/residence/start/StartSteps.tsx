@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n/client";
 import { useSetupT } from "./SetupCopy";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
@@ -68,25 +69,36 @@ export function SituationStep({ profile, busy, onNext }: { profile: Profile; bus
   );
 }
 
-const GROUND_KEY: Record<Ground, string> = { temporary_residence_work: "Work", temporary_residence_blue_card: "Blue", temporary_residence_family: "Family", temporary_residence_study: "Study" };
-const GROUND_ICON: Record<Ground, "case" | "card" | "user" | "book"> = { temporary_residence_work: "case", temporary_residence_blue_card: "card", temporary_residence_family: "user", temporary_residence_study: "book" };
-const ORDER: Ground[] = ["temporary_residence_work", "temporary_residence_family", "temporary_residence_study", "temporary_residence_blue_card"];
+const GROUND_OPTIONS = [
+  { value: "temporary_residence_work", key: "Work", icon: "case" },
+  { value: "temporary_residence_family", key: "Family", icon: "user" },
+  { value: "temporary_residence_study", key: "Study", icon: "book" },
+  { value: "temporary_residence_blue_card", key: "Blue", icon: "card" },
+] as const satisfies readonly { value: Ground; key: string; icon: string }[];
 
-export function GroundStep({ profile, busy, onNext }: { profile: Profile; busy: boolean; onNext: (p: { permitType: PermitType; organisation: string | null }) => void }) {
+type GroundAnswer = { permitType: PermitType; organisation?: string | null };
+export function GroundStep({ profile, busy, onNext }: {
+  profile: Profile; busy: boolean; onNext: (answer: GroundAnswer) => void;
+}) {
   const t = useSetupT("residence");
-  const tp = useSetupT("prepare");
+  const tour = useT("tour");
   const [pick, setPick] = useState<PermitType | null>(profile.permitType);
   const [org, setOrg] = useState(profile.organisation ?? "");
   const [tried, setTried] = useState(false);
   const study = pick === "temporary_residence_study";
-  const needsOrg = !!pick && pick !== "temporary_residence_family" && pick !== "other";
+  const needsOrg = study || isWorkGround(pick);
   return (
-    <form className="ob-answer" noValidate onSubmit={(e) => { e.preventDefault(); if (!pick) return setTried(true); onNext({ permitType: pick, organisation: needsOrg ? org.trim() || null : profile.organisation }); }}>
+    <form className="ob-answer" noValidate onSubmit={e => {
+      e.preventDefault();
+      if (!pick) return setTried(true);
+      onNext({ permitType: pick, ...(needsOrg ? { organisation: org.trim() || null } : {}) });
+    }}>
       <OptionList<PermitType> label={t("groundLabel")} value={pick} onChange={setPick} options={[
-        ...ORDER.map(g => ({
-          value: g, icon: GROUND_ICON[g], label: t(`ground${GROUND_KEY[g]}`), sub: t(`ground${GROUND_KEY[g]}Sub`),
+        ...GROUND_OPTIONS.map(({ value, key, icon }) => ({
+          value, icon, label: t(`ground${key}`), sub: t(`ground${key}Sub`),
         })),
-        { value: "other", icon: "case", label: tp("groundOther") },
+        { value: "temporary_residence_business", icon: "case", label: tour("reasonBusiness") },
+        { value: "other", icon: "case", label: tour("reasonOther") },
       ]} />
       <Err show={tried && !pick} text={t("pickOne")} />
       {needsOrg && (

@@ -21,6 +21,10 @@ export type StepId = "situation" | "ground" | "region" | "expiry" | "employer" |
 export const ONBOARDING_FLOW: StepId[] = ["situation", "ground", "region", "expiry", "employer", "family", "you", "extra", "plan"];
 export const CASE_FLOW: StepId[] = ["situation", "ground", "region", "expiry", "employer", "family", "plan"];
 
+export function setupFlow(steps: StepId[], permit: Profile["permitType"]) {
+  return permit === "temporary_residence_business" ? steps.filter(step => step !== "employer") : steps;
+}
+
 const LABEL: Record<StepId, string> = {
   situation: "stepSituation", ground: "stepPermit", region: "stepRegion", expiry: "stepExpiry", employer: "stepEmployer",
   family: "stepFamily", you: "stepYou", extra: "stepExtra", plan: "stepPlan",
