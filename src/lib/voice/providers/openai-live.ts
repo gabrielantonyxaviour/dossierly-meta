@@ -138,6 +138,7 @@ export class OpenAiRealtime implements LiveAsr {
     this.stats.received++;
     if (e.type === "session.updated") {
       this.ready = true;
+      this.h.onReady?.();
       const pending = this.queue.splice(0);
       this.queuedBytes = 0;
       for (const pcm of pending) this.send(pcm);

@@ -3,7 +3,8 @@ import type { Role, ReasoningEffort } from "../../config";
 import { estimateInputTokens } from "../../model/cost";
 import { metaChat, metaChatStream, type FetchLike } from "../../model/meta";
 import { resolveRole, type EnvLike } from "../../model/roles";
-import { parseChain } from "../providers/chain";
+import { voiceConfig } from "../providers/override";
+import { parseChain, voiceVars } from "../providers/chain";
 import { ModelError, type ChatMessage, type Usage } from "../../model/types";
 import { LineStream, type LineHandlers } from "./lines";
 import { assertVoiceAllowed, bookVoiceUsage } from "./meter";
@@ -39,9 +40,15 @@ export async function streamLines(env: EnvLike, a: StreamArgs, h: Partial<LineHa
   const cfg = resolveRole(a.role, env);
   assertVoiceAllowed(env);
   const fields: Record<string, string> = {};
+  const voice = (await voiceConfig(env)).env;
+  // Bilingual calls can speak different languages within a turn. Split early only if every route uses ElevenLabs.
+  const languages = ["auto", ...Object.keys(voiceVars(voice)).filter(k => k.startsWith("VOICE_TTS_STREAM_CHAIN_"))
+    .map(k => k.split("_").at(-1)!).filter(code => code.length === 2)];
+  const earlyClause = languages.every(lang => parseChain(voice, "tts_stream", lang, "CALL").names
+    .every(name => name === "elevenlabs"));
   const lines = new LineStream(
     { onField: (k, v) => ((fields[k] = fields[k] ? `${fields[k]}\n${v}` : v), h.onField?.(k, v)), onSentence: h.onSentence },
-    new Set(a.speak), "SAY", parseChain(env, "tts").names.every(name => name === "elevenlabs"),
+    new Set(a.speak), "SAY", earlyClause,
   );
   const t0 = Date.now();
   let first: number | null = null;

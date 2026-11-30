@@ -2,7 +2,8 @@
  * Ordered speech output. Each sentence's TTS request starts the moment it is queued (prefetch), while playback to the
  * transport stays strictly in order, so sentence 2 is usually ready before sentence 1 finishes streaming.
  */
-import type { TtsProvider, TtsSession } from "../providers/types";
+import { InterruptedSpeech } from "../providers/interrupted";
+import type { SpeechInput, TtsProvider, TtsSession } from "../providers/types";
 import type { VoiceName } from "./tts";
 import type { Transport } from "./transport";
 import { TTS_USER_ERROR, userVoiceError } from "./user-errors";
@@ -11,6 +12,7 @@ interface Clip {
   utterance: string;
   side: "user" | "official";
   chunks: Uint8Array[];
+  playedBytes?: boolean;
   done: boolean;
   failed: boolean;
   wake: (() => void) | null;
@@ -52,11 +54,15 @@ export class Speaker {
     void (async () => {
       try {
         const role = !opts.voice || opts.voice === "dossierly" ? "agent" : opts.voice;
-        for await (const c of this.tts.stream({
-          text, lang: opts.lang, role, format: this.t.format, signal, userId: this.userId,
-        })) {
-          clip.chunks.push(c);
-          clip.wake?.();
+        const input: SpeechInput = { text, lang: opts.lang, role, format: this.t.format, signal, userId: this.userId };
+        try {
+          await this.fill(clip, input);
+        } catch (error) {
+          if (!(error instanceof InterruptedSpeech) || signal.aborted) throw error;
+          if (clip.playedBytes) throw error;
+          this.hooks.onError?.(error.message, error.failure);
+          clip.chunks = [];
+          await this.fill(clip, { ...input, exclude: error.provider });
         }
       } catch (e) {
         if (!signal.aborted) {
@@ -69,6 +75,13 @@ export class Speaker {
       }
     })();
     void this.pump();
+  }
+
+  private async fill(clip: Clip, input: SpeechInput) {
+    for await (const chunk of this.tts.stream(input)) {
+      clip.chunks.push(chunk);
+      clip.wake?.();
+    }
   }
 
   /** Marks the end of an utterance (all its sentences queued). */
@@ -101,6 +114,7 @@ export class Speaker {
               this.started.add(clip.utterance);
               this.hooks.onFirstAudio?.(clip.utterance);
             }
+            clip.playedBytes = true;
             this.t.audio(c);
           }
           if (clip.done) break;

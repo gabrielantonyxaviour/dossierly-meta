@@ -4,6 +4,8 @@ import type { FetchLike } from "../../model/net";
 export type { FetchLike };
 export type { SpeechProviderName };
 
+export interface SpeechTokens { tokensIn?: number; tokensOut?: number }
+
 export interface SpeechClip {
   durationSec?: number;
   needs?: import("./selection").Need[];
@@ -23,12 +25,13 @@ export interface AsrOptions {
 }
 
 export interface AsrHandlers {
+  onReady?(): void;
   onSpeechStart(): void;
   onPartial(text: string): void;
   /** Position of the last speech sample in the input stream, if known. */
   onSpeechEnd(audioMs: number | null): void;
   onFinal(text: string, turnId: string): void;
-  onError(message: string, status?: number): void;
+  onError(message: string, status?: number, failure?: import("./http-failure").Failure): void;
   onTurnLost?(): void;
   /** The session may start a fresh recognition stream after a committed event. */
   onStreamError?(failure: import("./http-failure").Failure): boolean;
@@ -54,15 +57,16 @@ interface SpeechProvider {
 export interface SttProvider extends SpeechProvider {
   readonly batchModel: string;
   transcribe(clip: SpeechClip, f?: FetchLike): Promise<{
-    text: string; language: string | null; model: string; costUsd?: number;
+    text: string; language: string | null; model: string; costUsd?: number; tokens?: SpeechTokens;
   }>;
   live(options: AsrOptions, handlers: AsrHandlers, userId?: string): LiveAsr;
 }
 
 export interface SpeechInput {
+  exclude?: SpeechProviderName;
   /** Provider audio arrived, even if verification still holds it back. */
   onFirstAudio?(): void;
-  onUsage?(costUsd: number): void;
+  onUsage?(costUsd: number, tokens?: SpeechTokens): void;
   onServed?(provider: SpeechProviderName, model: string): void;
   text: string;
   lang: string;

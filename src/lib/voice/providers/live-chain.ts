@@ -95,7 +95,8 @@ class LiveChain implements LiveAsr {
         const seconds = (leg.live?.sentMs ?? 0) / 1000;
         const completed = this.stopped && leg.connected;
         await log(provider.name, provider.model, {
-          outcome: completed ? "ok" : "failed", failure_class: completed ? undefined : this.stopped ? "aborted" : failure,
+          outcome: completed ? "ok" : "failed",
+          failure_class: completed ? undefined : this.stopped ? "aborted" : failure,
           http_status: httpStatus(error), latency_ms: Date.now() - leg.startedAt, first_byte_ms: leg.firstEvent,
           audio_sec: seconds, est_cost_usd: clipCost(provider.name, seconds, true, this.env),
         });
@@ -110,7 +111,8 @@ class LiveChain implements LiveAsr {
         }
         lastError = error;
       }
-      if (!reopen) throw lastError;
+      if (!reopen) throw Object.assign(lastError instanceof ModelError ? lastError : unavailable(),
+        { attempts: log.attempts });
     }
   }
 
@@ -135,9 +137,9 @@ class LiveChain implements LiveAsr {
     const timeout = setTimeout(() => leg.fail(new DOMException("Speech connection timed out", "TimeoutError")),
       CONNECT_MS);
     try {
-      leg.live = provider.live(this.options, this.events(leg), this.userId);
+      leg.live = provider.live(this.options, this.events(leg, () => clearTimeout(timeout)), this.userId);
       const result = await Promise.race([leg.live.connect().then(() => null), failed]);
-      clearTimeout(timeout);
+      if (leg.live.state !== "handshaking") clearTimeout(timeout);
       if (leg.failed || this.stopped) return { error: result ?? await failed, leg };
       leg.connected = true;
       for (const frame of this.audio.frames()) {
@@ -157,7 +159,7 @@ class LiveChain implements LiveAsr {
     }
   }
 
-  private events(leg: Attempt): AsrHandlers {
+  private events(leg: Attempt, onReady: () => void): AsrHandlers {
     const current = () => this.active === leg && !leg.failed && !this.stopped;
     const event = () => {
       if (leg.firstEvent === undefined) {
@@ -171,6 +173,7 @@ class LiveChain implements LiveAsr {
       leg.transcribed = true;
     };
     return {
+      onReady,
       onSpeechStart: () => {
         if (!current() || this.speech === "speaking") return;
         event();
@@ -194,7 +197,8 @@ class LiveChain implements LiveAsr {
         this.speech = "idle";
         this.handlers.onFinal(text, id);
       },
-      onError: (message, status) => {
+      onError: (message, status, failure) => {
+        if (failure) { leg.fail(Object.assign(socketError(status), { failure })); return; }
         if (status === 504) leg.fail(new DOMException("Speech connection timed out", "TimeoutError"));
         else if (status === 429 && message === "rate_limit_exceeded") leg.fail({ code: message, status });
         else leg.fail(socketError(status));

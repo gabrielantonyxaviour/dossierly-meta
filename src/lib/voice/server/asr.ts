@@ -130,6 +130,7 @@ export class ElevenAsr implements LiveAsr {
   private flush(): void {
     clearTimeout(this.handshake);
     this.ready = true;
+    this.h.onReady?.();
     for (const frame of this.queue.frames()) this.send(frame);
     this.queue.clear();
   }
