@@ -38,9 +38,9 @@ export function openaiStt(env: EnvLike, upgradeFetch: FetchLike = fetch): SttPro
         if (res.status === 429) {
           throw await upstreamError(res, new ModelError("Speech service is busy", "rate_limited", 429));
         }
-        await res.body?.cancel().catch(() => undefined);
-        if ([401, 403].includes(res.status)) throw new ModelError("Speech service is offline", "no_key", 503);
-        throw new ModelError("Speech service returned an error", "provider_unavailable", res.status);
+        const error = [401, 403].includes(res.status) ? new ModelError("Speech service is offline", "no_key", 503)
+          : new ModelError("Speech service returned an error", "provider_unavailable", res.status);
+        throw await upstreamError(res, error);
       }
       const result = transcript.safeParse(await res.json().catch(() => null));
       if (!result.success) throw new ModelError("Invalid speech service response", "model_error", 502);

@@ -1,3 +1,4 @@
+import { upstreamError } from "./http-failure";
 import { logicalVoice } from "./chain";
 import { z } from "zod";
 import { GEMINI_STT_USD_PER_M, geminiTtsPrices } from "../../config";
@@ -60,8 +61,7 @@ async function generate(
     body: JSON.stringify({ contents: [{ role: "user", parts: [part] }], generationConfig }),
   });
   if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    throw geminiFailure(res.status);
+    throw await upstreamError(res, geminiFailure(res.status));
   }
   return res;
 }
@@ -134,7 +134,8 @@ export function geminiTts(env: EnvLike, f: FetchLike = fetch, maxOutputTokens?: 
             }
           }
         }
-        if (!emitted || !completed) throw geminiFailure(502);
+        if (!completed) throw geminiFailure(502);
+        if (!emitted) throw Object.assign(geminiFailure(502), { failure: "empty" });
       } finally {
         controller.abort();
       }

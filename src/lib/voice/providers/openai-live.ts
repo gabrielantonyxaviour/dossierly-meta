@@ -1,3 +1,4 @@
+import { upstreamError } from "./http-failure";
 import type { EnvLike, RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
 import { z } from "zod";
@@ -58,8 +59,8 @@ export class OpenAiRealtime implements LiveAsr {
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
     if (!ws) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new ModelError("Speech service refused the connection", "provider_unavailable", res.ok ? 502 : res.status);
+      throw await upstreamError(res, new ModelError("Speech connection refused", "provider_unavailable",
+        res.ok ? 502 : res.status));
     }
     ws.accept();
     if (generation !== this.generation) {
@@ -77,7 +78,7 @@ export class OpenAiRealtime implements LiveAsr {
         this.h.onError("Speech connection timed out", 504);
         this.disconnect();
       }
-    }, 10_000);
+    }, 8000);
     ws.addEventListener("message", (ev: MessageEvent) => {
       if (this.ws !== ws) return;
       this.message(ev.data);
@@ -145,7 +146,8 @@ export class OpenAiRealtime implements LiveAsr {
     if (e.type === "error") {
       const code = e.error?.code ?? e.error?.type;
       const status = code === "invalid_api_key" ? 401 : code === "permission_denied" ? 403
-        : ["insufficient_quota", "credit_balance_exhausted", "rate_limit_exceeded"].includes(code ?? "") ? 429 : 502;
+        : ["insufficient_quota", "credit_balance_exhausted"].includes(code ?? "") ? 402
+        : code === "rate_limit_exceeded" ? 429 : 502;
       this.h.onError(code === "rate_limit_exceeded" ? code : "Speech recognition failed", status);
       this.disconnect();
       return;

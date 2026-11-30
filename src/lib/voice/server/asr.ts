@@ -1,3 +1,4 @@
+import { upstreamError } from "../providers/http-failure";
 /*
  * ElevenLabs Scribe realtime client for the Workers runtime (scribe_v3_live). It runs server-side inside VoiceDO, so
  * the API key travels in a header and never reaches a browser. Audio in: 16-bit LE mono PCM at 16 kHz as base64
@@ -107,8 +108,8 @@ export class ElevenAsr implements LiveAsr {
     });
     const ws = (res as Response & { webSocket?: WS | null }).webSocket;
     if (!ws) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new ModelError("Speech service refused the connection", "provider_unavailable", res.ok ? 502 : res.status);
+      throw await upstreamError(res, new ModelError("Speech connection refused", "provider_unavailable",
+        res.ok ? 502 : res.status));
     }
     ws.accept?.();
     if (this.closed) {
@@ -120,7 +121,7 @@ export class ElevenAsr implements LiveAsr {
       if (this.ready || this.closed) return;
       this.h.onError("Speech connection timed out", 504);
       this.close();
-    }, 10_000);
+    }, 8000);
     ws.addEventListener("message", (ev: MessageEvent) => { if (!this.closed) this.onMessage(ev.data); });
     ws.addEventListener("close", () => { this.stats.last = "close"; this.finish(); });
     ws.addEventListener("error", () => { this.stats.last = "error"; this.close(); });
@@ -156,7 +157,7 @@ export class ElevenAsr implements LiveAsr {
       }
       this.started = this.ended = false;
     } else if (FATAL.has(type)) {
-      const status = type === "auth_error" ? 401 : type === "quota_exceeded" ? 429
+      const status = type === "auth_error" ? 401 : type === "quota_exceeded" ? 402
         : type === "unaccepted_terms" ? 403 : 502;
       this.h.onError("Speech recognition failed", status);
     } else if (type && !SOFT.has(type) && /error|invalid|limit|rate_limited/.test(type)) {

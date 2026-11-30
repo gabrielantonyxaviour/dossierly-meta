@@ -1,3 +1,4 @@
+import { upstreamError } from "./http-failure";
 import { logicalVoice } from "./chain";
 import { z } from "zod";
 import { resolveRole, type EnvLike } from "../../model/roles";
@@ -40,9 +41,7 @@ export function sarvamStt(env: EnvLike, fetcher: FetchLike = fetch): SttProvider
 
 export async function checkResponse(res: Response) {
   if (res.ok) return;
-  await res.body?.cancel().catch(() => undefined);
-  const status = res.status === 402 ? 429 : res.status;
-  throw new ModelError("Speech service rejected the request", "provider_unavailable", status);
+  throw await upstreamError(res, new ModelError("Speech service rejected the request", "provider_unavailable", res.status));
 }
 
 export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider {
@@ -68,7 +67,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
         }),
       });
       await checkResponse(res);
-      if (!res.body) throw new ModelError("Empty speech response", "invalid_output", 502);
+      if (!res.body) throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
       const reader = res.body.getReader();
       let first = true;
       let carry: number | undefined;
@@ -94,7 +93,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
           if (length) yield chunk.subarray(0, length);
         }
         if (carry !== undefined) throw new ModelError("Incomplete PCM sample", "invalid_output", 502);
-        if (first) throw new ModelError("Empty speech response", "invalid_output", 502);
+        if (first) throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
       } finally {
         await reader.cancel().catch(() => undefined);
       }

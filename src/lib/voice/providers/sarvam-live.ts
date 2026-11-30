@@ -1,3 +1,4 @@
+import { upstreamError } from "./http-failure";
 import { z } from "zod";
 import type { EnvLike, RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
@@ -48,9 +49,7 @@ export class SarvamLive implements LiveAsr {
     });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
     if (!ws) {
-      await res.body?.cancel().catch(() => undefined);
-      const status = res.status === 402 ? 429 : res.status;
-      throw new ModelError("Speech service refused the connection", "provider_unavailable", status);
+      throw await upstreamError(res, new ModelError("Speech connection refused", "provider_unavailable", res.status));
     }
     ws.accept();
     if (this.stopped) { ws.close(); return; }
@@ -112,7 +111,7 @@ export class SarvamLive implements LiveAsr {
 
   private fail(status = 502) {
     if (this.stopped) return;
-    this.h.onError("Speech recognition failed", status === 402 ? 429 : status);
+    this.h.onError("Speech recognition failed", status);
     this.close();
   }
 

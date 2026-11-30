@@ -1,3 +1,4 @@
+import { upstreamError } from "./http-failure";
 import { z } from "zod";
 import type { EnvLike } from "../../model/roles";
 import { assertVoiceAllowed, primeVoiceBudget } from "../server/meter";
@@ -45,7 +46,7 @@ export class GeminiLive implements LiveAsr {
     const key = geminiSetting(this.env, "GEMINI_API_KEY");
     if (!key) throw geminiFailure(401);
     const timer = setTimeout(() => this.controller.abort(new DOMException("Speech setup timed out", "TimeoutError")),
-      10_000);
+      8000);
     try {
       await this.setup(key, this.controller.signal);
     } finally {
@@ -57,8 +58,7 @@ export class GeminiLive implements LiveAsr {
     const res = await this.request(endpoint, { signal, headers: { Upgrade: "websocket", "x-goog-api-key": key } });
     const ws = (res as Response & { webSocket?: Socket }).webSocket;
     if (!ws) {
-      await res.body?.cancel().catch(() => {});
-      throw geminiFailure(res.status);
+      throw await upstreamError(res, geminiFailure(res.status));
     }
     ws.accept();
     if (signal.aborted) {
