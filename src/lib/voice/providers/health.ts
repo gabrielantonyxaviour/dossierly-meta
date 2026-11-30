@@ -5,7 +5,7 @@ import { voiceConfig } from "./override";
 import { providerStatus } from "./selection";
 
 export async function voiceHealth(bindings: object) {
-  const { env, override_invalid } = await voiceConfig(bindings);
+  const { env, invalidKeys, override_invalid } = await voiceConfig(bindings);
   const vars = voiceVars(env);
   const { invalid } = validateVars(vars);
   const capabilities = Object.fromEntries(await Promise.all(CAPS.map(async cap => {
@@ -24,5 +24,5 @@ export async function voiceHealth(bindings: object) {
     }
     return [cap, { chain: parseChain(env, cap).names, overrides, providers }];
   })));
-  return { capabilities, config_invalid: invalid, override_invalid };
+  return { capabilities, config_invalid: [...new Set([...invalid, ...invalidKeys])], override_invalid };
 }

@@ -81,7 +81,7 @@ export function parseChain(env: object | undefined, cap: Capability, lang = "aut
   const language = lang.split(/[-_]/)[0].toUpperCase();
   const keys = [feature && prefix + "_" + feature + "_" + language, feature && prefix + "_" + feature,
     prefix + "_" + language, prefix, "VOICE_" + cap.split("_")[0].toUpperCase() + "_PROVIDER"];
-  for (const key of keys) if (!warning && key && chains[key]) return { names: chains[key], warning };
+  for (const key of keys) if (key && chains[key]) return { names: chains[key], warning };
   return { names: [...SPEECH_PROVIDERS], warning };
 }
 

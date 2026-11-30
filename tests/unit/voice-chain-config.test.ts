@@ -8,7 +8,7 @@ it("uses the default, preserves order, and reports only a boolean warning", () =
     .toEqual({ names: [...SPEECH_PROVIDERS], warning: true });
   for (const value of ["", "bogus"]) {
     expect(parseChain({ VOICE_TTS_CHAIN: value, VOICE_TTS_PROVIDER: "elevenlabs" }, "tts"))
-      .toEqual({ names: [...SPEECH_PROVIDERS], warning: true });
+      .toEqual({ names: ["elevenlabs"], warning: true });
   }
   expect(parseChain({ VOICE_TTS_PROVIDER: "gemini" }, "tts")).toEqual({ names: ["gemini"], warning: false });
 });

@@ -35,12 +35,12 @@ it("reports an unknown key once without logging its value or failing the status 
   expect(response.status).toBe(200);
   const { voice } = await response.json();
   expect(voice.config_invalid).toEqual(["VOICE_TYPO"]);
-  expect(voice.capabilities.tts.chain).toEqual(SPEECH_PROVIDERS);
+  expect(voice.capabilities.tts.chain).toEqual(["sarvam"]);
   expect(warn.mock.calls).toEqual([["config_invalid", "VOICE_TYPO"]]);
   expect(JSON.stringify(voice)).not.toContain("private-value");
 });
 
-it("coalesces KV reads, refreshes at 60 seconds and rejects the entire invalid override", async () => {
+it("coalesces KV reads, refreshes at 60 seconds and rejects an override containing non-voice keys", async () => {
   vi.useFakeTimers();
   const env = freshLocalEnv({ VOICE_TTS_CHAIN: "sarvam" });
   const get = vi.spyOn(env.CACHE, "get");
@@ -129,4 +129,14 @@ it("routes a Tamil call through the streaming overrides independently of batch s
   });
   expect(await collectAudio(audio)).toEqual(Uint8Array.of(2));
   expect(JSON.parse(http.mock.calls[1][1].body).output_audio_codec).toBe("mulaw");
+});
+
+it("retains valid KV keys and falls back to env for the invalid key", async () => {
+  const env = freshLocalEnv({ VOICE_STT_CHAIN: "sarvam" });
+  await env.CACHE.put("voice:config", JSON.stringify({ VOICE_STT_CHAIN: 42, VOICE_TTS_CHAIN: "gemini" }));
+  vi.spyOn(environment, "getEnv").mockReturnValue(env);
+  const { voice } = await (await GET()).json();
+  expect(voice.config_invalid).toEqual(["VOICE_STT_CHAIN"]);
+  expect(voice.capabilities.tts.chain).toEqual(["gemini"]);
+  expect(voice.capabilities.stt.chain).toEqual(["sarvam"]);
 });
