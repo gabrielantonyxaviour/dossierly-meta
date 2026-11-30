@@ -157,3 +157,13 @@ it.each([
   ] } }, { status: 429 });
   expect(await upstreamError(res, new Error("Refused"))).toMatchObject({ failure });
 });
+
+it.each(["900", "http-date"])("caps a %s Retry-After at five minutes", async header => {
+  const retry = header === "http-date" ? new Date(Date.now() + 900_000).toUTCString() : header;
+  const http = async () => new Response(null, { status: 429, headers: { "Retry-After": retry } });
+  const provider = getTtsProvider({ VOICE_TTS_CHAIN: "sarvam", SARVAM_API_KEY: "fixture" });
+  vi.stubGlobal("fetch", http);
+  const stream = provider.stream({ lang: "en", role: "agent", format: "pcm_16000", text: "Hello" });
+  await expect(collectAudio(stream)).rejects.toThrow();
+  expect(coolingFor("sarvam", "tts")?.until).toBe(Date.now() + 300_000);
+});

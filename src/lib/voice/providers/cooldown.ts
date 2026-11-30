@@ -44,7 +44,7 @@ export async function recordFailure(
 ) {
   const key = id(p, cap);
   history.set(key, { ...history.get(key), lastFailure: failure });
-  const ms = failure === "rate_limit" ? retryMs ?? delays.rate_limit : delays[failure];
+  const ms = failure === "rate_limit" ? Math.min(retryMs ?? 30_000, 300_000) : delays[failure];
   if (!ms) return;
   if (["server", "timeout", "network"].includes(failure)) {
     const previous = strikes.get(key);
