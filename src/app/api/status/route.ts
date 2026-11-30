@@ -1,4 +1,6 @@
 import { textOnlyLanguages } from "@/lib/voice/languages";
+import { voiceHealth } from "@/lib/voice/providers/health";
+import { voiceConfig } from "@/lib/voice/providers/override";
 import { getSttProvider, getTtsProvider } from "@/lib/voice/providers";
 import { ttsCharsToday } from "@/lib/voice/server/tts-budget";
 import { getBudgets } from "@/lib/server/budget";
@@ -18,7 +20,9 @@ const ROLE_NOTES = [
 
 export async function GET() {
   try {
-    const env = getEnv();
+    const bindings = getEnv();
+    const health = await voiceHealth(bindings);
+    const { env } = await voiceConfig(bindings);
     const stt = getSttProvider(env);
     const tts = getTtsProvider(env);
     const ready = hasModelKey(env);
@@ -30,7 +34,7 @@ export async function GET() {
     return Response.json({
       models,
       voice: {
-        stt: stt.status, tts: tts.status, textOnly: textOnlyLanguages(env),
+        ...health, stt: stt.status, tts: tts.status, textOnly: textOnlyLanguages(env),
         ...(stt.warning || tts.warning ? { configWarning: { stt: stt.warning, tts: tts.warning } } : {}),
       },
       // The sandbox bridge is retired; the field stays so older clients keep rendering.
