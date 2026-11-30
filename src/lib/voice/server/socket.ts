@@ -78,6 +78,6 @@ export function attachVoiceSocket(ws: ServerSocket, headers: Headers, env: Voice
     clearTimeout(cap);
     void session.finish("socket_closed");
   });
-  ws.addEventListener("error", () => session.close("socket_error"));
+  ws.addEventListener("error", () => void session.finish("socket_error"));
   if (kind === "browser") start();
 }

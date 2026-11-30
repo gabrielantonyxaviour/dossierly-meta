@@ -4,7 +4,7 @@
  */
 import { caseContext } from "../../case/context";
 import type { CaseSnapshot } from "../../case/types";
-import { clientEventSchema, type ServerEvent, type VoiceTurn } from "../protocol";
+import { parseClientEvent, type ServerEvent, type VoiceTurn } from "../protocol";
 import type { Ticket } from "../token";
 import { ModelError } from "../../model/types";
 import { getSttProvider, getTtsProvider } from "../providers";
@@ -12,7 +12,7 @@ import { Microphone } from "./microphone";
 import { TurnClock, type Metric } from "./metrics";
 import { VoiceCase, type CaseNamespace } from "./case";
 import { Speaker } from "./speaker";
-import type { Transport } from "./transport";
+import { previewLocation, type Transport } from "./transport";
 import { MERGE_MS, caseKeywords, shortId, speechKey } from "./util";
 import { modeHandler, type ModeHandler } from "./modes";
 import { side, type Utterance } from "./utterance";
@@ -39,6 +39,8 @@ export class VoiceSession {
   private speechEndAt: number | null = null;
   private metrics = new TurnClock();
   private closed = false;
+  private ending?: Promise<void>;
+  private ready = false;
   readonly turns: VoiceTurn[] = [];
 
   constructor(readonly env: VoiceEnv, readonly ticket: Ticket, readonly t: Transport, private onClose: () => void) {
@@ -70,7 +72,7 @@ export class VoiceSession {
     } catch {
       this.caseText = "CASE: not available right now.";
     }
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
     this.handler = modeHandler(this);
     const bilingual = this.mode === "counter" || this.mode === "rehearse";
     const bias = bilingual ? ["pl", this.lang] : [this.lang, "pl"];
@@ -117,18 +119,19 @@ export class VoiceSession {
         code: e instanceof ModelError ? e.code : "asr_unavailable",
       });
     }
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
     const name = this.snapshot?.profile.fullName ?? null;
     this.emit({
       t: "ready", sessionId: this.ticket.s, mode: this.mode === "phone" ? "agent" : this.mode,
       userName: name, lang: this.lang, asr: asrOk,
     });
-    this.enqueue(() => this.handler.open());
-    // Preview diagnostics include the Cloudflare location.
-    if (this.env.APP_ENV !== "production") void fetch("https://cloudflare.com/cdn-cgi/trace")
-      .then(r => r.text()).then(t => this.emit({ t: "debug", info: {
-        colo: /colo=(\w+)/.exec(t)?.[1] ?? "?", loc: /loc=(\w+)/.exec(t)?.[1] ?? "?",
-      } })).catch(() => undefined);
+    this.ready = true;
+    this.chain = Promise.resolve(this.handler.ready?.()).catch(() => {
+      this.emit({ t: "error", code: "chat_unavailable", error: "Could not open this chat.", fatal: true });
+      this.close("chat_unavailable");
+    });
+    this.enqueue(signal => this.handler.open(signal));
+    if (this.env.APP_ENV !== "production") void previewLocation(this.t);
   }
   /** Partial transcript: captions, and barge-in for conversational modes. */
   private onPartial(text: string): void {
@@ -159,7 +162,7 @@ export class VoiceSession {
   private speculate(): void {
     const text = this.lastPartial.trim();
     this.lastPartial = "";
-    if (!this.handler?.speculate || !text || this.spec) return;
+    if (!this.ready || this.ending || !this.handler?.speculate || !text || this.spec) return;
     const id = shortId();
     const metric = { turnId: id, t0: this.speechEndAt ?? Date.now(), asrMs: 0 };
     this.metrics.set(id, metric);
@@ -169,6 +172,7 @@ export class VoiceSession {
   }
 
   private onFinal(text: string): void {
+    if (!this.ready || this.ending || this.closed) return;
     const now = Date.now();
     const spec = this.spec;
     this.spec = null;
@@ -219,7 +223,7 @@ export class VoiceSession {
   private enqueue(fn: (signal: AbortSignal) => Promise<void>): AbortController {
     const ctl = new AbortController();
     this.chain = this.chain.then(async () => {
-      if (this.closed || ctl.signal.aborted) return;
+      if (this.closed || this.ending || ctl.signal.aborted) return;
       this.turnAbort = ctl;
       try {
         await fn(ctl.signal);
@@ -237,28 +241,18 @@ export class VoiceSession {
     this.speaker.cut();
   }
 
-  sentenceReady(turnId: string, model?: string): void {
-    this.metrics.sentenceReady(turnId, model);
-  }
+  sentenceReady(turnId: string, model?: string) { this.metrics.sentenceReady(turnId, model); }
 
   private firstAudio(utterance: string): void {
     const metric = this.metrics.firstAudio(utterance);
     if (metric) this.emit({ t: "metric", metric });
   }
 
-  newMetric(id: string): Metric {
-    return this.metrics.start(id);
-  }
+  newMetric(id: string): Metric { return this.metrics.start(id); }
 
   onClientText(raw: string): void {
-    let parsed;
-    try {
-      parsed = clientEventSchema.safeParse(JSON.parse(raw));
-    } catch {
-      return;
-    }
-    if (!parsed.success) return;
-    const ev = parsed.data;
+    const ev = parseClientEvent(raw);
+    if (!ev || this.closed || this.ending) return;
     if (ev.t === "source") this.source = ev.source;
     else if (ev.t === "interrupt") this.interrupt();
     else if (ev.t === "played") this.speaker.played();
@@ -266,7 +260,7 @@ export class VoiceSession {
     else if (ev.t === "debug" && this.env.APP_ENV !== "production") {
       this.emit({ t: "debug", info: { ...this.mic.stats, source: this.source } });
     }
-    else if (ev.t === "text") {
+    else if (ev.t === "text" && this.ready) {
       const id = shortId();
       this.submit({ id, text: ev.text, via: "text", as: ev.as, metric: this.newMetric(id) });
     }
@@ -274,13 +268,19 @@ export class VoiceSession {
 
   onAudio(pcm: ArrayBuffer): void { this.mic.send(pcm); }
 
-  async finish(reason: string): Promise<void> {
+  finish(reason: string): Promise<void> {
+    return this.ending ??= this.end(reason);
+  }
+
+  private async end(reason: string): Promise<void> {
     if (this.closed) return;
+    if (this.mode === "agent") this.interrupt();
+    this.mic.close();
     await this.chain.catch(() => undefined);
     try {
       await this.handler?.finish();
     } catch {
-      /* summary is best-effort */
+      this.emit({ t: "error", code: "call_save", error: "Could not save the call summary." });
     }
     this.close(reason);
   }

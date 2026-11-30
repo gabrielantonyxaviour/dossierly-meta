@@ -156,3 +156,12 @@ export function ulaw8kToPcm16k(ulaw: Uint8Array): ArrayBuffer {
   }
   return out.buffer;
 }
+
+export async function previewLocation(t: Transport) {
+  try {
+    const trace = await (await fetch("https://cloudflare.com/cdn-cgi/trace")).text();
+    t.event({ t: "debug", info: {
+      colo: /colo=(\w+)/.exec(trace)?.[1] ?? "?", loc: /loc=(\w+)/.exec(trace)?.[1] ?? "?",
+    } });
+  } catch { /* optional preview diagnostics */ }
+}

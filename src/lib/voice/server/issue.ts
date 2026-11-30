@@ -6,7 +6,11 @@ import { ApiError } from "../../server/http";
 import { VOICE_LANGS, type VoiceMode } from "../protocol";
 import { getTtsProvider } from "../providers";
 import { TEXT_ONLY_MESSAGE, textOnlyLanguages } from "../languages";
-import { signTicket } from "../token";
+import { assistantEnabled, guideEnabled } from "../../assistant/flag";
+import { chatClient } from "../../assistant/chat-client";
+import { notInCase } from "../../assistant/store";
+import { SAMPLE_USER_ID } from "../../server/session";
+import { callContextSchema, signTicket } from "../token";
 
 const TICKET_TTL_MS = 2 * 60_000;
 
@@ -28,11 +32,23 @@ export function sessionId(): string {
 }
 
 export async function issueBrowserTicket(
-  env: Env, userId: string, mode: VoiceMode, opts: { lang?: string; script?: string },
+  env: Env, userId: string, mode: VoiceMode, opts: {
+    accountId: string; lang?: string; script?: string; threadId?: unknown; page?: unknown;
+  },
 ) {
+  let mila;
+  if (mode === "agent" && await assistantEnabled(env, opts)) {
+    const context = callContextSchema.parse({ threadId: opts.threadId, page: opts.page });
+    const sample = userId === SAMPLE_USER_ID;
+    if (context.threadId) {
+      if (sample) throw notInCase();
+      await chatClient(userId, env).get(context.threadId);
+    }
+    mila = { ...context, sample, guide: await guideEnabled(env, opts).catch(() => false) };
+  }
   let pref: string | null = null;
   try {
-    pref = (await caseClient(userId).snapshot()).profile.preferredLanguage;
+    pref = (await caseClient(userId, env).snapshot()).profile.preferredLanguage;
   } catch {
     /* default language */
   }
@@ -43,7 +59,7 @@ export async function issueBrowserTicket(
   }
   const s = sessionId();
   const ticket = await signTicket(env.SESSION_SECRET, {
-    u: userId, s, m: mode, l: lang, e: Date.now() + TICKET_TTL_MS, ...(opts.script ? { r: opts.script } : {}),
+    mila, u: userId, s, m: mode, l: lang, e: Date.now() + TICKET_TTL_MS, ...(opts.script ? { r: opts.script } : {}),
   });
   return { sessionId: s, lang, path: `/api/voice/ws/${s}?t=${encodeURIComponent(ticket)}` };
 }

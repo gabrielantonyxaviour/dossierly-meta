@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { b64url, fromBase64, hmacSha256, timingSafeEqual } from "../server/util";
+import { pageContextSchema, turnInputSchema } from "../assistant/schema";
 import { VOICE_MODES } from "./protocol";
 
 /** Short-lived ticket the authenticated /api/voice/session route issues for one WebSocket session. */
+export const callContextSchema = z.object({
+  threadId: turnInputSchema.shape.thread_id,
+  page: pageContextSchema.optional(),
+}).strict();
+
 export const ticketSchema = z.object({
   /** Effective case user (the sample user while the sample case is active). */
   u: z.string().min(1).max(129),
@@ -14,6 +20,7 @@ export const ticketSchema = z.object({
   /** Expiry, epoch ms. */
   e: z.number().int(),
   /** Phone mode: why we are calling. Welcome mode: the opening line to speak first. */
+  mila: callContextSchema.extend({ guide: z.boolean(), sample: z.boolean() }).optional(),
   r: z.string().max(1500).optional(),
 });
 export type Ticket = z.infer<typeof ticketSchema>;

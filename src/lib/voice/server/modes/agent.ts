@@ -1,6 +1,7 @@
 /* Caseworker call: in-app "Talk to Dossierly", the welcome call after onboarding, and the outbound phone call. */
 import type { ChatMessage } from "../../../model/types";
 import type { CapturedItem } from "../../protocol";
+import { CallThread } from "../call-thread";
 import { streamLines } from "../llm";
 import { agentSystem } from "../prompts";
 import type { Utterance, VoiceSession } from "../session";
@@ -28,7 +29,15 @@ export class AgentMode implements ModeHandler {
   private reminded = new Set<string>();
   private ending = false;
 
-  constructor(private s: VoiceSession) {}
+  private thread?: CallThread;
+
+  constructor(private s: VoiceSession) {
+    if (s.mode === "agent" && s.ticket.mila) this.thread = new CallThread(s);
+  }
+
+  async ready() {
+    if (this.thread) this.history = await this.thread.open();
+  }
 
   private get kind(): "agent" | "welcome" | "phone" {
     return this.s.mode === "welcome" ? "welcome" : this.s.mode === "phone" ? "phone" : "agent";
@@ -40,7 +49,7 @@ export class AgentMode implements ModeHandler {
     return `${agentSystem(this.s.lang, this.kind)}\n\nLocal time now: ${now} (Warsaw).\n${this.s.caseText}${reason}`;
   }
 
-  async open(): Promise<void> {
+  async open(signal: AbortSignal = new AbortController().signal): Promise<void> {
     const script = this.kind === "welcome" ? this.s.ticket.r?.trim() : "";
     const id = shortId();
     const metric = this.s.newMetric(id);
@@ -61,7 +70,7 @@ export class AgentMode implements ModeHandler {
         : this.kind === "welcome"
           ? "(Call connected. Greet the user and start walking them through what you found in their case.)"
           : "(Call connected. Greet the user in one short sentence and ask what they need.)";
-    await this.reply(id, cue, new AbortController().signal, true);
+    await this.reply(id, cue, signal, true);
   }
 
   async utterance(u: Utterance, signal: AbortSignal): Promise<void> {
@@ -172,6 +181,10 @@ export class AgentMode implements ModeHandler {
   }
 
   async finish(): Promise<void> {
+    if (this.thread) {
+      await this.thread.save(this.captured);
+      if (this.s.ticket.mila?.sample) return;
+    }
     const userTurns = this.s.turns.filter((t) => t.who === "user");
     if (!userTurns.length && this.kind !== "phone") return;
     const label = this.kind === "phone" ? "Phone call from Dossierly" : this.kind === "welcome" ? "Welcome call with Dossierly" : "Voice call with Dossierly";

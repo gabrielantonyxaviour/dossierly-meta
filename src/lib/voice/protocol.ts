@@ -135,3 +135,11 @@ export const clientEventSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("debug") }),
 ]);
 export type ClientEvent = z.infer<typeof clientEventSchema>;
+
+export function parseClientEvent(raw: string): ClientEvent | undefined {
+  try {
+    return clientEventSchema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
+}
