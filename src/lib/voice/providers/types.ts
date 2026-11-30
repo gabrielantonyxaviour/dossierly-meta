@@ -5,6 +5,8 @@ export type { FetchLike };
 export type { SpeechProviderName };
 
 export interface SpeechClip {
+  durationSec?: number;
+  needs?: import("./selection").Need[];
   signal?: AbortSignal;
   userId?: string;
   bytes: Uint8Array;
@@ -14,6 +16,7 @@ export interface SpeechClip {
 }
 
 export interface AsrOptions {
+  lang?: string;
   languagesRequired?: string[];
   languageBias: string[];
   keywords: string[];
@@ -27,6 +30,8 @@ export interface AsrHandlers {
   onFinal(text: string, turnId: string): void;
   onError(message: string, status?: number): void;
   onTurnLost?(): void;
+  /** The session may start a fresh recognition stream after a committed event. */
+  onStreamError?(failure: import("./http-failure").Failure): boolean;
   onClose(): void;
 }
 

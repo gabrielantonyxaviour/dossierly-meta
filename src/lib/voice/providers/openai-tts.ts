@@ -3,7 +3,6 @@ import { resolveRole, type EnvLike, type RoleConfig } from "../../model/roles";
 import { ModelError } from "../../model/types";
 import { assertVoiceAllowed, bookReaderAttempt, primeVoiceBudget, readerCost } from "../server/meter";
 import { TtsError } from "../server/tts";
-import { releaseTtsChars, reserveTtsChars } from "../server/tts-budget";
 import { SpeechPcm } from "./openai-audio";
 import { openWorkerSocket, ReaderSocket, type OpenReaderSocket, type WireUsage } from "./reader-socket";
 import type { SpeechInput, TtsProvider, TtsSession } from "./types";
@@ -87,7 +86,6 @@ class Reader implements TtsSession {
   private async *attempt(input: SpeechInput, hold: boolean): AsyncGenerator<Uint8Array, boolean> {
     await primeVoiceBudget(this.env);
     assertVoiceAllowed(this.env);
-    await reserveTtsChars(this.env, input.text.length);
     const controller = new AbortController();
     this.controller = controller;
     const cancel = () => { controller.abort(); this.socket?.close(); };
@@ -135,7 +133,8 @@ class Reader implements TtsSession {
         } else if (event.type === "response.done") {
           ws.active = false;
           usage = event.response?.usage ?? null;
-          if (event.response?.status !== "completed" || !received) throw new TtsError("Speech output failed", 502);
+          if (event.response?.status !== "completed") throw new TtsError("Speech output failed", 502);
+          if (!received) throw Object.assign(new TtsError("Empty speech response", 502), { failure: "empty" });
           ws.send({ type: "conversation.item.delete", item_id: id });
           completed = true;
           matched = !!transcript?.trim()
@@ -168,9 +167,8 @@ class Reader implements TtsSession {
           && (detail?.audio_tokens !== undefined || detail?.text_tokens !== undefined);
         await bookReaderAttempt(this.env, this.cfg.model, billed, input.userId, Date.now() - started,
           completed && !matched);
+        input.onUsage?.(readerCost(billed));
         this.options.onAttempt?.({ matched, firstByteMs, costUsd: readerCost(billed), usageKnown });
-      } else {
-        await releaseTtsChars(this.env, input.text.length);
       }
     }
   }

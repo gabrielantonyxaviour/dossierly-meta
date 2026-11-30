@@ -2,11 +2,17 @@ import { ModelError } from "../../model/types";
 import type { EnvLike } from "../../model/roles";
 import { SpeechDetector } from "../server/vad";
 import { PcmWindow } from "./pcm-window";
-import { markFailure, recordHop, skipReason, type VoiceReason } from "./routing";
+import { attemptLog } from "./attempts";
+import { failureOf, terminal } from "./http-failure";
+import { httpStatus, noteFailure, plan } from "./selection";
+import { success } from "./cooldown";
+import { baseLanguage } from "./langs";
+import { clipCost } from "./prices";
 import { settleLiveLeg } from "./live-meter";
 import type { AsrHandlers, AsrOptions, LiveAsr, SttProvider } from "./types";
 
-const CONNECT_MS = 10_000;
+const CONNECT_MS = 8000;
+type Candidates = SttProvider[] | (() => Promise<SttProvider[]>);
 const unavailable = () => new ModelError("Speech recognition is unavailable", "provider_unavailable", 503);
 const socketError = (status = 502) => new ModelError("Speech connection failed", "provider_unavailable", status);
 
@@ -16,12 +22,13 @@ type Attempt = {
   connected: boolean;
   failed: boolean;
   transcribed: boolean;
+  firstEvent?: number;
   startedAt: number;
   fail(error: unknown): void;
 };
 
 export function chainLive(
-  env: EnvLike, providers: SttProvider[], options: AsrOptions, handlers: AsrHandlers, userId?: string,
+  env: EnvLike, providers: Candidates, options: AsrOptions, handlers: AsrHandlers, userId?: string,
 ): LiveAsr {
   return new LiveChain(env, providers, options, handlers, userId);
 }
@@ -37,7 +44,7 @@ class LiveChain implements LiveAsr {
   private speech: "idle" | "speaking" | "ended" = "idle";
 
   constructor(
-    private env: EnvLike, private providers: SttProvider[], private options: AsrOptions,
+    private env: EnvLike, private providers: Candidates, private options: AsrOptions,
     private handlers: AsrHandlers, private userId?: string,
   ) {}
 
@@ -67,32 +74,47 @@ class LiveChain implements LiveAsr {
   }
 
   private async supervise(ready: () => void): Promise<void> {
-    let previous: { provider: SttProvider; reason: VoiceReason } | undefined;
-    let lastError: unknown = unavailable();
-    for (const provider of this.providers) {
-      if (this.stopped) return;
-      if (previous) {
-        void recordHop(this.env, "stt", previous.provider.name, provider.name, previous.reason, this.userId);
+    const languages = this.options.languagesRequired ?? this.options.languageBias;
+    const lang = baseLanguage(this.options.lang ?? languages[0] ?? "auto");
+    let exclude: SttProvider["name"] | undefined;
+    for (;;) {
+      const list = typeof this.providers === "function" ? await this.providers() : this.providers;
+      const candidates = list.filter(p => p.name !== exclude);
+      const rows = await plan(this.env, "stt_stream", candidates, languages);
+      const log = attemptLog(this.env, "stt_stream", "CALL", lang, this.userId);
+      let reopen = false;
+      let lastError: unknown = unavailable();
+      for (const { provider, skip } of rows) {
+        if (this.stopped) return;
+        if (skip) {
+          await log(provider.name, provider.model, { outcome: "skipped", skip_reason: skip });
+          continue;
+        }
+        const { error, leg } = await this.attempt(provider, ready);
+        const failure = failureOf(error);
+        const seconds = (leg.live?.sentMs ?? 0) / 1000;
+        const completed = this.stopped && leg.connected;
+        await log(provider.name, provider.model, {
+          outcome: completed ? "ok" : "failed", failure_class: completed ? undefined : this.stopped ? "aborted" : failure,
+          http_status: httpStatus(error), latency_ms: Date.now() - leg.startedAt, first_byte_ms: leg.firstEvent,
+          audio_sec: seconds, est_cost_usd: clipCost(provider.name, seconds, true, this.env),
+        });
+        if (this.stopped) return;
+        if (terminal(error, failure)) throw error;
+        await noteFailure(this.env, provider.name, "stt_stream", lang, failure, error);
+        if (leg.firstEvent !== undefined) {
+          if (!this.handlers.onStreamError?.(failure)) throw error;
+          exclude = provider.name;
+          reopen = true;
+          break;
+        }
+        lastError = error;
       }
-      const languages = this.options.languagesRequired ?? this.options.languageBias;
-      const skipped = skipReason("stt", provider, languages);
-      if (skipped) {
-        previous = { provider, reason: skipped };
-        continue;
-      }
-
-      const error = await this.attempt(provider, ready);
-      if (this.stopped) return;
-      if (error instanceof ModelError &&
-          ["models_disabled", "over_budget", "provider_blocked"].includes(error.code)) throw error;
-      const reason = markFailure("stt", provider.name, error) ?? "upstream";
-      previous = { provider, reason };
-      lastError = error;
+      if (!reopen) throw lastError;
     }
-    throw lastError;
   }
 
-  private async attempt(provider: SttProvider, ready: () => void): Promise<unknown> {
+  private async attempt(provider: SttProvider, ready: () => void): Promise<{ error: unknown; leg: Attempt }> {
     let signalFailure!: (e: unknown) => void;
     const failed = new Promise<unknown>(resolve => { signalFailure = resolve; });
     const leg: Attempt = {
@@ -100,7 +122,7 @@ class LiveChain implements LiveAsr {
       fail: error => {
         if (leg.failed || this.active !== leg) return;
         leg.failed = true;
-        if (leg.transcribed) {
+        if (leg.firstEvent !== undefined) {
           this.discardUntilSilence = this.vad.active;
           this.audio.clear();
           this.speech = "idle";
@@ -116,17 +138,17 @@ class LiveChain implements LiveAsr {
       leg.live = provider.live(this.options, this.events(leg), this.userId);
       const result = await Promise.race([leg.live.connect().then(() => null), failed]);
       clearTimeout(timeout);
-      if (leg.failed || this.stopped) return result ?? await failed;
+      if (leg.failed || this.stopped) return { error: result ?? await failed, leg };
       leg.connected = true;
       for (const frame of this.audio.frames()) {
         if (leg.failed || this.stopped) break;
         leg.live.send(frame);
       }
       if (!leg.failed && !this.stopped) ready();
-      return await failed;
+      return { error: await failed, leg };
     } catch (error) {
       leg.fail(error);
-      return error;
+      return { error, leg };
     } finally {
       clearTimeout(timeout);
       this.active = undefined;
@@ -137,18 +159,27 @@ class LiveChain implements LiveAsr {
 
   private events(leg: Attempt): AsrHandlers {
     const current = () => this.active === leg && !leg.failed && !this.stopped;
-    const transcript = () => {
-      leg.transcribed = true;
+    const event = () => {
+      if (leg.firstEvent === undefined) {
+        leg.firstEvent = Date.now() - leg.startedAt;
+        success(leg.provider.name, "stt_stream");
+      }
       this.audio.clear();
+    };
+    const transcript = () => {
+      event();
+      leg.transcribed = true;
     };
     return {
       onSpeechStart: () => {
         if (!current() || this.speech === "speaking") return;
+        event();
         this.speech = "speaking";
         this.handlers.onSpeechStart();
       },
       onSpeechEnd: ms => {
         if (!current() || this.speech === "ended") return;
+        event();
         this.speech = "ended";
         this.handlers.onSpeechEnd(ms);
       },
@@ -168,7 +199,7 @@ class LiveChain implements LiveAsr {
         else if (status === 429 && message === "rate_limit_exceeded") leg.fail({ code: message, status });
         else leg.fail(socketError(status));
       },
-      onClose: () => leg.fail(new TypeError("Speech connection closed")),
+      onClose: () => leg.fail(socketError()),
     };
   }
 
@@ -180,13 +211,13 @@ class LiveChain implements LiveAsr {
       return;
     }
     const leg = this.active;
-    if (!leg?.transcribed || leg.failed) {
+    if (leg?.firstEvent === undefined || leg.failed) {
       // Local VAD confirms an onset after 120 ms. Preserve the word that triggered it and discard earlier turns.
       if (activity?.type === "start") this.audio.trimTo(120 * 32);
       this.audio.push(pcm);
     }
     if (leg?.connected && !leg.failed) {
-      try { leg.live?.send(pcm); } catch { leg.fail(new TypeError("Speech connection closed")); }
+      try { leg.live?.send(pcm); } catch { leg.fail(socketError()); }
     }
   }
 
