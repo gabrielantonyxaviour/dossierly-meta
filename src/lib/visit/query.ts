@@ -9,6 +9,7 @@ export const SEARCH_SYSTEM = [
 ].join(" ");
 
 const PERMIT: Record<string, string> = {
+  temporary_residence_business: "temporary residence permit for conducting business activity (art. 142)",
   temporary_residence_study: "temporary residence permit for studies",
   temporary_residence_work: "temporary residence and work permit",
   temporary_residence_blue_card: "temporary residence permit for highly qualified work (EU Blue Card)",

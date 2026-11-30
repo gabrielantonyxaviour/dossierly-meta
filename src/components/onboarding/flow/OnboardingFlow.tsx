@@ -7,7 +7,7 @@ import type { OnboardingState } from "@/lib/server/onboarding";
 import { failure, flowApi } from "@/lib/client/onboarding-flow";
 import { MobileFlowHeader, MobilePage, ScreenTitle } from "@/components/ui";
 import { LanguagePicker } from "@/components/LanguagePicker";
-import { ONBOARDING_FLOW, SetupWizard, stepTitle } from "@/components/app/residence/start/SetupWizard";
+import { ONBOARDING_FLOW, SetupWizard, setupFlow, stepTitle } from "@/components/app/residence/start/SetupWizard";
 import { wantsLetter } from "@/components/app/residence/start/YouExtra";
 import { CaseFile } from "./CaseFile";
 import "@/components/residence/residence.css";
@@ -33,21 +33,26 @@ function OnboardingSteps({ initial, profile, setProfile }: FormProps & { setProf
   const t = useSetupT("residence");
   const router = useRouter();
   // The exact step lives in the profile; it counts only while D1 agrees (a restart sets D1 back to 1).
+  const flow = setupFlow(ONBOARDING_FLOW, profile.permitType);
   const saved = profile.setupStep;
-  const [at, setAt] = useState(saved && Math.min(6, saved) === initial.step ? saved - 1 : 0);
+  const [at, setAt] = useState(() => {
+    if (!saved || Math.min(6, saved) !== initial.step) return 0;
+    return Math.max(0, flow.findIndex(s => ONBOARDING_FLOW.indexOf(s) >= saved - 1));
+  });
   const [error, setError] = useState<string | null>(null);
-  const id = ONBOARDING_FLOW[at]!;
+  const id = flow[at]!;
   const [title, sub] = stepTitle(t, id, profile);
 
   const signIn = useCallback(() => router.push("/signin?next=%2Fonboarding"), [router]);
 
   const onStep = useCallback(async (i: number) => {
-    const [r, p] = await Promise.all([flowApi.step(Math.min(6, i + 1)), flowApi.profile({ setupStep: i + 1 })]);
+    const step = ONBOARDING_FLOW.indexOf(flow[i]!) + 1;
+    const [r, p] = await Promise.all([flowApi.step(Math.min(6, step)), flowApi.profile({ setupStep: step })]);
     const bad = !r.ok ? r : !p.ok ? p : null;
     if (bad) { if (bad.status === 401) signIn(); else setError(failure(bad) ?? t("saveFailed")); return false; }
     if (p.ok) setProfile(p.data);
     return true;
-  }, [setProfile, signIn, t]);
+  }, [flow, setProfile, signIn, t]);
   const saveProfile = useCallback(async (patch: Partial<Profile>) => {
     const r = await flowApi.profile(patch);
     if (!r.ok && r.status === 401) signIn();
@@ -61,16 +66,17 @@ function OnboardingSteps({ initial, profile, setProfile }: FormProps & { setProf
 
   return (
     <main className="ob" data-screen={id}>
-      <MobileFlowHeader title={t(`step_${id}`)} progress={{ at: at + 1, of: ONBOARDING_FLOW.length }} />
+      <MobileFlowHeader title={t(`step_${id}`)} progress={{ at: at + 1, of: flow.length }} />
       <div className="ob-grid">
         <MobilePage actions="double" className="ob-talk">
           {at === 0 && <LanguagePicker compact className="ob-lang" />}
           <ScreenTitle title={title} sub={sub || undefined} />
           {error && <div className="ob-alert" role="alert"><p>{error}</p></div>}
-          <SetupWizard flow={ONBOARDING_FLOW} profile={profile} setProfile={setProfile} start={at} onStep={onStep} saveProfile={saveProfile}
+          <SetupWizard flow={flow} profile={profile} setProfile={setProfile} start={at} onStep={onStep}
+            saveProfile={saveProfile}
             onIndex={setAt} onFinish={finish} finishLabel={t("openCase")} fail={setError} />
         </MobilePage>
-        <CaseFile profile={profile} step={at + 1} />
+        <CaseFile profile={profile} step={ONBOARDING_FLOW.indexOf(id) + 1} />
       </div>
     </main>
   );

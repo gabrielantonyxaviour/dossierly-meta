@@ -9,6 +9,7 @@ import {
   type CaseSnapshot,
   type Facts,
   type Profile,
+  businessProfileDefaults,
   defaultProfile,
   factsPatchSchema,
   factsSchema,
@@ -103,7 +104,10 @@ export class CaseStore {
     this.requireWritable();
     const patch = profilePatchSchema.parse(input);
     const cur = this.getProfile();
-    const next = profileSchema.parse({ ...cur, ...patch, phone: patch.phone ? { ...cur.phone, ...patch.phone } : cur.phone });
+    const next = profileSchema.parse({
+      ...cur, ...patch, ...businessProfileDefaults(cur, patch),
+      phone: patch.phone ? { ...cur.phone, ...patch.phone } : cur.phone,
+    });
     this.sql.exec(Q.putSingle, "profile", JSON.stringify(next));
     return next;
   }

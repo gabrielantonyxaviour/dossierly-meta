@@ -2,6 +2,7 @@ import "./assistant-nolive";
 import { describe, expect, it } from "vitest";
 import { chatClient } from "@/lib/assistant/chat-client";
 import { fixedLine, LINE_KEYS } from "@/lib/assistant/fixed-lines";
+import { caseClient } from "@/lib/case/client";
 import { TURN } from "@/lib/assistant/limits";
 import { finalEventSchema } from "@/lib/assistant/schema";
 import { go, setup } from "./assistant-turn-helpers";
@@ -211,6 +212,20 @@ describe("tools, blocks and the ledger", () => {
     expect(final.text.split("\n")[0]).toBe(fixedLine(LINE_KEYS.capReached, "en"));
     expect(final.text).toContain("- Reply to the summons: 14 December 2026");
     expect(final.blocks).toEqual([expect.objectContaining({ type: "countdown", daysLeft: 14 })]);
+  });
+
+  it("gives Mila the business checklist and sources Article 142 for this case", async () => {
+    const { env, account } = await setup();
+    await caseClient(account, env).patchProfile({ permitType: "temporary_residence_business" });
+    const p = scripted([
+      () => callTools([["residence_status", {}], ["quote_article", { act: "UoC", article: "142", paragraph: "1" }]]),
+      () => say("The checklist includes your business registration."),
+    ]);
+    await go(deps(env, account, account, { fetch: p.fetch }));
+    const sent = JSON.stringify(p.calls[1]!.messages);
+    expect(sent).toContain("temporary_residence_business");
+    expect(sent).toContain("business_registration");
+    expect(sent).toContain("12-krotność");
   });
 
   it("residence_status gives counts and the stage, with no forecast", async () => {

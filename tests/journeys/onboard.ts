@@ -35,8 +35,10 @@ export async function onboard(
     { situation: p.situation }, { permitType: p.ground, organisation: p.organisation },
     { voivodeship: p.region, city: p.city }, { legalStayUntil: p.fileBy }, { employerPays: p.payer },
   ].entries()) {
+    if (p.ground === "temporary_residence_business" && "employerPays" in answer) continue;
     await patch(answer);
-    await progress(i + 2);
+    const skipPayer = p.ground === "temporary_residence_business" && "legalStayUntil" in answer;
+    await progress(skipPayer ? 6 : i + 2);
   }
   const members = p === arjun ? household : [];
   await json(await residence(s.req("/api/case/residence", "POST", { action: "household", members })));

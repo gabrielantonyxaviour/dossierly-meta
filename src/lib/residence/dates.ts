@@ -7,6 +7,7 @@ import { daysBetween } from "@/lib/case/next-step";
 /*
  * Residence-case dates. Pure, on YYYY-MM-DD Europe/Warsaw calendar days.
  *  - file by: the last day of legal stay (Ustawa o cudzoziemcach art. 105 ust. 1); MOS is online, so no weekend roll-over;
+ *    Business filing deadline confirmed 2026-11-30: https://migrant.poznan.uw.gov.pl/en/procedury/business-activity
  *  - start by: 8 weeks earlier (Dossierly's recommendation: the employer annex alone can take weeks);
  *  - appeal: 14 days from delivery of a refusal (KPA art. 129 §2), counted by the KPA engine;
  *  - renewal prep: 3 months before the permit ends (a new application, filed before the old stay ends).

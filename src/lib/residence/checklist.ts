@@ -1,4 +1,5 @@
 import type { CaseSnapshot, DOC_KINDS, PermitType } from "@/lib/case/types";
+import { BUSINESS_DOCUMENTS } from "./business";
 import { caseFees, isGround } from "./model";
 
 /*
@@ -25,13 +26,16 @@ export type CheckItem = {
 type DocKind = (typeof DOC_KINDS)[number];
 // A university certificate alone does not confirm the university signed Annex 5 in MOS.
 const AUTO: Partial<Record<string, DocKind>> = {
+  business_insurance: "health_insurance",
   photo: "photo", passport: "passport", insurance: "health_insurance", housing: "rental_agreement",
 };
 
 type Base = Omit<CheckItem, "done" | "auto">;
 
+const documentId = (key: string) => key.replace(/[A-Z]/g, m => `_${m.toLowerCase()}`);
+
 function groundItems(ground: PermitType | null): Base[] {
-  const doc = (key: string, href?: string): Base => ({ id: key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`), group: "documents", key, href });
+  const doc = (key: string, href?: string): Base => ({ id: documentId(key), group: "documents", key, href });
   const identity = [doc("photo", "/app/photo-check"), doc("passport")];
   if (!isGround(ground)) return identity;
   const common = [...identity, doc("insurance"), doc("housing")];
@@ -40,6 +44,8 @@ function groundItems(ground: PermitType | null): Base[] {
       return [...common, doc("contract"), { id: "annex", group: "employer", key: "annex" }];
     case "temporary_residence_blue_card":
       return [...common, doc("contract"), doc("qualifications"), { id: "annex", group: "employer", key: "annex" }];
+    case "temporary_residence_business":
+      return [...identity, doc("housing"), ...Object.keys(BUSINESS_DOCUMENTS).map(key => doc(key))];
     case "temporary_residence_study":
       return [...common, doc("university"), doc("means")];
     case "temporary_residence_family":
@@ -78,4 +84,10 @@ export function checklist(c: CaseSnapshot, fees = caseFees(c.profile)): CheckIte
 export const GROUP_ORDER: CheckGroup[] = ["accounts", "documents", "employer", "family", "fees"];
 
 /** Ids a person may tick: the fixed ones and one fee pair per person (ids are checked server-side too). */
-export const CHECK_ID = /^(pesel|trusted|edelivery|photo|passport|insurance|housing|contract|annex|qualifications|university|means|sponsor_card|income|civil|translations|fam_civil|fam_translate|fam_income|fee_(stamp|card)_[a-z0-9]{1,40})$/;
+const FIXED_IDS = [
+  "pesel", "trusted", "edelivery", "photo", "passport", "insurance", "housing", "contract", "annex",
+  "qualifications", "university", "means", "sponsor_card", "income", "civil", "translations",
+  "fam_civil", "fam_translate", "fam_income",
+  ...Object.keys(BUSINESS_DOCUMENTS).map(documentId),
+];
+export const CHECK_ID = new RegExp(`^(?:${FIXED_IDS.join("|")}|fee_(?:stamp|card)_[a-z0-9]{1,40})$`);

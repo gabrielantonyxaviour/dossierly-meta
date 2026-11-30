@@ -39,6 +39,8 @@ const enDate = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS_EN[Number(d.sl
 export const warsawDate = (at = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(at);
 
 const PURPOSE: Record<string, string> = {
+  temporary_residence_business:
+    "o udzielenie zezwolenia na pobyt czasowy w celu prowadzenia działalności gospodarczej",
   temporary_residence_study: "o udzielenie zezwolenia na pobyt czasowy w celu kontynuacji studiów",
   temporary_residence_work: "o udzielenie zezwolenia na pobyt czasowy w celu wykonywania pracy",
   temporary_residence_blue_card: "o udzielenie zezwolenia na pobyt czasowy w celu wykonywania pracy w zawodzie wymagającym wysokich kwalifikacji",
