@@ -1,189 +1,144 @@
-import { appendFile, mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import {
-  OPENAI_STT_LIVE_USD_PER_MINUTE, OPENAI_STT_USD_PER_MINUTE,
-  OPENAI_TTS_AUDIO_OUT_USD_PER_M, OPENAI_TTS_TEXT_IN_USD_PER_M,
-} from "../src/lib/config";
-import { openaiStt } from "../src/lib/voice/providers/openai-stt";
-import { openaiTts } from "../src/lib/voice/providers/openai-tts";
-import { collectAudio } from "../src/lib/voice/server/tts";
+import { parseChain, type SpeechProviderName } from "../src/lib/voice/providers/chain";
+import { supportsLanguage } from "../src/lib/voice/providers/langs";
+import { sarvamTtsCost } from "../src/lib/voice/providers/sarvam-cost";
+import { clipCost, ttsCost } from "../src/lib/voice/providers/prices";
 import { pcm16Wav } from "../src/lib/voice/wav";
 import { csvRow, wordErrors } from "./voice-bakeoff/measure";
-import { liveTranscript, openSocket } from "./voice-bakeoff/socket";
+import { adapters } from "./voice-bakeoff/providers";
+import { readReference } from "./voice-bakeoff/reference";
+import { liveTranscript, nodeFetch } from "./voice-bakeoff/socket";
 import lines from "./voice-bakeoff/lines.json";
 
 const langs = ["en", "pl", "uk", "hi", "ta"] as const;
 const corpus = z.record(z.enum(langs), z.array(z.string().min(1).max(200)).length(3)).parse(lines);
-const out = resolve(homedir(), "Documents/hackathons/dossierly-voice-samples-30nov");
-const csv = resolve(out, "results-new.csv");
-const env = {
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY, VOICE_STT_PROVIDER: "openai", VOICE_TTS_PROVIDER: "openai",
-};
-const maxOutputTokens = 512;
-let reserved = 0;
-let estimatedUsd = 0;
+const columns = ["provider", "lang", "lane", "model", "audio", "first_audio_ms", "errors", "words",
+  "wer", "est_usd", "reserved_usd", "status"];
 
-function reserve(usd: number) {
-  if (!Number.isFinite(usd) || usd <= 0 || reserved + usd > 1) throw new Error("US$1 run cap reached");
-  reserved += usd; // Keep even failed requests charged at their upper bound for the lifetime of the run.
-}
-
-const columns = ["lang", "line", "reference", "clip", "tts_model", "tts_first_byte_ms", "attempts",
-  "guard_passes", "final_guard_pass", "tts_usd", "seconds", "stt_model", "transcript", "errors", "words",
-  "wer", "stt_usd", "status", "guard_pass_rate"];
-type Summary = {
-  latency: number[]; attempts: number; passes: number; ttsUsd: number;
-  scores: Map<string, { errors: number; words: number; usd: number }>;
-};
-const summaries = new Map<string, Summary>();
-function totals(lang: string) {
-  const summary: Summary = summaries.get(lang) ?? { latency: [], attempts: 0, passes: 0, ttsUsd: 0, scores: new Map() };
-  summaries.set(lang, summary);
-  return summary;
-}
-
-async function writeSummaries() {
-  const stt = openaiStt(env);
-  const tts = openaiTts(env);
-  for (const lang of langs) {
-    const s = totals(lang);
-    const mean = s.latency.length ? Math.round(s.latency.reduce((a, b) => a + b, 0) / s.latency.length) : "";
-    for (const model of [stt.batchModel, stt.model]) {
-      const score = s.scores.get(model);
-      await appendFile(csv, csvRow([lang, "summary", "", "", tts.model, mean, s.attempts, s.passes, "",
-        s.ttsUsd.toFixed(7), "", model, "", score?.errors ?? "", score?.words ?? "",
-        score ? (score.errors / score.words).toFixed(6) : "", score?.usd.toFixed(7) ?? "",
-        score ? "measured" : "unmeasured", s.attempts ? s.passes / s.attempts : ""]));
-    }
+function failure(error: unknown, code: string) {
+  const status = z.object({ status: z.number().int() }).safeParse(error).data?.status;
+  const reason = code || (status ? "http_" + status : "");
+  if (/^(http_(401|402|403|429)|credit_balance_exhausted|insufficient_quota|invalid_api_key)$/.test(reason)) {
+    return "refused_" + reason;
   }
-}
-
-async function sample(lang: string, index: number, text: string) {
-  const summary = totals(lang);
-  let serviceCode = "";
-  let attempts = 0;
-  let passes = 0;
-  let matched = false;
-  let ttfb: number | null = null;
-  let ttsUsd = 0;
-  const tts = openaiTts(env, {
-    maxOutputTokens,
-    openSocket: (url, headers, signal) => openSocket(url, headers, signal, code => { serviceCode = code; }),
-    // 512 output tokens at the highest modality price plus 2000 text tokens (one isolated reader line).
-    onBeforeAttempt() {
-      reserve((maxOutputTokens * OPENAI_TTS_AUDIO_OUT_USD_PER_M + 2000 * OPENAI_TTS_TEXT_IN_USD_PER_M) / 1e6);
-    },
-    onAttempt(result) {
-      if (ttfb === null && result.firstByteMs !== null) summary.latency.push(result.firstByteMs);
-      summary.attempts++;
-      summary.passes += Number(result.matched);
-      summary.ttsUsd += result.costUsd;
-      attempts++;
-      if (result.matched) passes++;
-      matched = result.matched;
-      ttfb ??= result.firstByteMs;
-      ttsUsd += result.costUsd;
-      estimatedUsd += result.costUsd;
-    },
-  });
-  const guardRate = () => attempts ? passes / attempts : "";
-  const base = () => [lang, index, text, filename, tts.model, ttfb ?? "", attempts, passes,
-    attempts ? Number(matched) : "", ttsUsd.toFixed(7)];
-  let filename = "";
-  let pcm: Buffer;
-  try {
-    pcm = Buffer.from(await collectAudio(tts.stream({
-      text, lang, role: lang === "pl" ? "official" : "agent", format: "pcm_16000", signal: AbortSignal.timeout(90_000),
-    })));
-  } catch (error) {
-    const failure = [...base(), "", "", "", "", "", "", "", serviceCode || "tts_failed", guardRate()];
-    await appendFile(csv, csvRow(failure));
-    // Stop on a transport/configuration failure. Only content-specific refusals can improve on the next line.
-    if (!(error instanceof Error && "code" in error && error.code === "tts_drift")) throw error;
-    return;
-  }
-  const seconds = pcm.length / 32_000;
-  const bytes = new Uint8Array(pcm16Wav(pcm));
-  filename = lang + "/openai-new-" + index + ".wav";
-  await writeFile(resolve(out, filename), bytes, { flag: "wx" });
-  const stt = openaiStt(env);
-  for (const live of [false, true]) {
-    const model = live ? stt.model : stt.batchModel;
-    const billedSeconds = seconds + (live ? 0.5 : 0);
-    const rate = live ? OPENAI_STT_LIVE_USD_PER_MINUTE : OPENAI_STT_USD_PER_MINUTE;
-    reserve(Math.ceil(billedSeconds / 60) * rate);
-    let transcript: string;
-    try {
-      transcript = live ? await liveTranscript(env, pcm, lang)
-        : (await stt.transcribe({ bytes, format: "wav", lang }, (url, init) =>
-          fetch(url, { ...init, signal: AbortSignal.timeout(45_000) }))).text;
-    } catch {
-      await appendFile(csv, csvRow([...base(), seconds, model, "", "", "", "", "", "stt_failed", guardRate()]));
-      continue;
-    }
-    const { errors, words } = wordErrors(text, transcript, lang);
-    const cost = billedSeconds * rate / 60;
-    estimatedUsd += cost;
-    const score = summary.scores.get(model) ?? { errors: 0, words: 0, usd: 0 };
-    score.errors += errors;
-    score.words += words;
-    score.usd += cost;
-    summary.scores.set(model, score);
-    await appendFile(csv, csvRow([...base(), seconds, model, transcript, errors, words,
-      (errors / words).toFixed(6), cost.toFixed(7), "ok", passes / attempts]));
-  }
-  console.info(lang, index, "measured");
-}
-
-async function startCsv() {
-  try {
-    await writeFile(csv, csvRow(columns), { flag: "wx" });
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    // A refused handshake has no generated clips or usage. Preserve its evidence before retrying.
-    const rows = (await readFile(csv, "utf8")).trimEnd().split("\n").slice(1);
-    const refused = rows.filter(row => !/^"[a-z]+","summary",/.test(row));
-    if (refused.length !== 1 || !refused[0].endsWith(',"credit_balance_exhausted",""')) {
-      throw new Error("The samples directory already contains a run with results");
-    }
-    await rename(csv, resolve(out, "results-new-unfunded-" + Date.now() + ".csv"));
-    await writeFile(csv, csvRow(columns), { flag: "wx" });
-  }
+  return reason || (error instanceof DOMException && /Timeout|Abort/.test(error.name) ? "timeout" : "failed");
 }
 
 export async function runBakeoff() {
-  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is missing");
+  const out = resolve(homedir(), "Documents/hackathons/dossierly-voice-samples-30nov");
+  const csv = resolve(out, "results-chain.csv");
+  const stt = parseChain(process.env, "stt").names;
+  const tts = parseChain(process.env, "tts").names;
+  const references = new Map<string, Buffer>();
+  for (const lang of langs) references.set(lang, await readReference(out, lang));
   await mkdir(out, { recursive: true });
-  const lock = resolve(out, ".new-voice-run");
-  await mkdir(lock);
+  // Exclusive creation prevents a second paid run, including after a crash.
+  await writeFile(csv, csvRow(columns), { flag: "wx" });
+  const original = globalThis.fetch;
+  let code = "";
+  const f = nodeFetch(original, value => { code = value; });
+  globalThis.fetch = (input, init) => f(String(input), init);
+
+  let reserved = 0;
+  const reserve = (usd: number) => {
+    if (!Number.isFinite(usd) || usd <= 0 || reserved + usd > 0.5) return false;
+    reserved += usd;
+    return true;
+  };
+  const refused = new Map<string, string>();
   try {
-    await startCsv();
-    summaries.clear();
-    reserved = estimatedUsd = 0;
-    await measureCorpus();
-  } finally {
-    await rmdir(lock);
-  }
+    for (const name of new Set([...tts, ...stt])) {
+      for (const lang of langs) {
+        const text = corpus[lang][0];
+        const pcm = references.get(lang)!;
+        const seconds = pcm.length / 32000;
+        const chars = Array.from(text).length;
+        let usage: number | undefined;
+        const provider = adapters(name, usd => { usage = usd; }, value => { code = value; });
+        for (const lane of ["tts", "clip", "live"] as const) {
+          if (!(lane === "tts" ? tts : stt).includes(name)) continue;
+          code = "";
+          const adapter = lane === "tts" ? provider.tts : provider.stt;
+          const cap = lane === "tts" ? "tts" : "stt";
+          const model = lane === "clip" ? provider.stt.batchModel : adapter.model;
+          const slot = name + "/" + lane;
+          const row = [name, lang, lane, model];
+          let audio = "";
+          let first: number | "" = "";
+          let errors: number | "" = "";
+          let words: number | "" = "";
+          let wer = "";
+          let usd: number | undefined;
+          let hold = 0;
+          let status = "";
+          if (!adapter.configured) status = "not_configured";
+          else if (!supportsLanguage(name, lang, cap)) status = "unsupported_language";
+          else if (refused.has(slot)) status = "skipped_" + refused.get(slot);
+          else {
+            // Both token-priced readers get at most 512 output tokens per line.
+            const cost = lane === "tts" ? ttsReservation(name, chars)
+              : clipCost(name, Math.ceil(seconds) + (lane === "live" ? 16 : 1), lane === "live");
+            if (!reserve(cost)) status = "budget_cap";
+            else {
+              hold = cost;
+              const start = performance.now();
+              try {
+                if (lane === "tts") {
+                  const chunks: Uint8Array[] = [];
+                  const mark = () => { if (first === "") first = Math.round(performance.now() - start); };
+                  for await (const chunk of provider.tts.stream({
+                    text, lang, role: lang === "pl" ? "official" : "agent", format: "pcm_16000",
+                    signal: AbortSignal.timeout(15_000), onFirstAudio: mark, onUsage: value => { usage = value; },
+                  })) {
+                    if (chunk.length) { mark(); chunks.push(chunk); }
+                  }
+                  if (!chunks.length) throw new Error("Empty audio");
+                  audio = lang + "/" + name + "-chain.wav";
+                  await mkdir(resolve(out, lang), { recursive: true });
+                  await writeFile(resolve(out, audio), new Uint8Array(pcm16Wav(Buffer.concat(chunks))), { flag: "wx" });
+                  usd = usage ?? (name === "elevenlabs" ? cost : ttsCost(name,
+                    { text, lang, role: "agent", format: "pcm_16000" }, chunks.reduce((n, c) => n + c.length, 0)));
+                } else {
+                  audio = lang + "/openai-1.mp3";
+                  const heard = lane === "live" ? await liveTranscript(provider.stt, pcm, lang)
+                    : (await provider.stt.transcribe({ bytes: new Uint8Array(pcm16Wav(pcm)), format: "wav",
+                      lang, signal: AbortSignal.timeout(15_000) })).text;
+                  ({ errors, words } = wordErrors(text, heard, lang));
+                  wer = (errors / words).toFixed(5);
+                  usd = clipCost(name, seconds + (lane === "live" ? 1 : 0), lane === "live");
+                }
+                status = "ok";
+              } catch (e) {
+                status = failure(e, code);
+                if (status.startsWith("refused_")) refused.set(slot, status);
+                if (lane === "tts") usd = usage;
+              }
+            }
+          }
+          if (!hold || status.startsWith("refused_")) usd ??= 0;
+          await appendFile(csv, csvRow([...row, audio, first, errors, words, wer, usd?.toFixed(7) ?? "",
+            hold.toFixed(7), status]));
+        }
+      }
+    }
+  } finally { globalThis.fetch = original; }
 }
 
-async function measureCorpus() {
-  try {
-    for (const lang of langs) {
-      await mkdir(resolve(out, lang), { recursive: true });
-      for (const [i, text] of corpus[lang].entries()) await sample(lang, i + 1, text);
-    }
-  } finally {
-    await writeSummaries();
-    console.info("List-price estimate US$" + estimatedUsd.toFixed(6) + ", reserved ceiling US$" + reserved.toFixed(6));
-  }
+function ttsReservation(name: SpeechProviderName, chars: number) {
+  if (name === "sarvam") return sarvamTtsCost(chars);
+  // Eleven v4 Turbo PAYG $0.04/1k chars; https://elevenlabs.io/pricing/api (2026-11-30).
+  if (name === "elevenlabs") return chars * 0.04 / 1000;
+  // Reserve 512 tokens at the highest modality rate and 2k tokens of isolated input.
+  return name === "openai" ? (512 * 20 + 2000 * 0.60) / 1e6 : (512 * 12 + 2000) / 1e6;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  runBakeoff().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : "Voice comparison failed");
+  runBakeoff().catch(() => {
+    console.error("Voice comparison stopped. Check the reference audio, output permissions and existing results.");
     process.exitCode = 1;
   });
 }

@@ -3,65 +3,75 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { SpeechInput } from "../../src/lib/voice/providers/types";
+import fixtures from "../../scripts/voice-bakeoff/lines.json";
 
-type ReaderOptions = Parameters<typeof import("../../src/lib/voice/providers/openai-tts").openaiTts>[1];
-
-const run = vi.hoisted(() => ({ home: "", text: "", refuse: false }));
+const state = vi.hoisted(() => ({ home: "", refused: false, reads: 0, utterances: 0 }));
 vi.mock("node:os", async original => ({
-  ...await original<typeof import("node:os")>(), homedir: () => run.home,
+  ...await original<typeof import("node:os")>(), homedir: () => state.home,
 }));
+vi.mock("../../scripts/voice-bakeoff/reference", () => ({ readReference: () => Buffer.alloc(3200) }));
 vi.mock("../../scripts/voice-bakeoff/socket", () => ({
-  openSocket() {}, liveTranscript: async () => run.text,
+  nodeFetch: (f: unknown) => f,
+  liveTranscript: async (_stt: unknown, _pcm: Buffer, lang: keyof typeof fixtures) => fixtures[lang][0],
 }));
-vi.mock("../../src/lib/voice/providers/openai-stt", () => ({
-  openaiStt: () => ({ model: "live", batchModel: "clip", transcribe: async () => ({ text: run.text }) }),
-}));
-vi.mock("../../src/lib/voice/providers/openai-tts", () => ({
-  openaiTts: (_env: unknown, options?: ReaderOptions) => ({
-    model: "reader",
-    async *stream(input: { text: string }) {
-      options?.onBeforeAttempt?.();
-      if (run.refuse) throw new Error("Speech service refused the connection");
-      run.text = input.text;
-      options?.onAttempt?.({ matched: true, firstByteMs: 150, usageKnown: true, costUsd: 0.001 });
-      yield new Uint8Array(3200);
-    },
+vi.mock("../../scripts/voice-bakeoff/providers", () => ({
+  adapters: (name: string) => ({
+    stt: { model: "live", batchModel: "batch", configured: name !== "elevenlabs",
+      transcribe: ({ lang }: { lang: keyof typeof fixtures }) => {
+        state.reads++;
+        return { text: fixtures[lang][0] };
+      } },
+    tts: { model: "reader", configured: name !== "elevenlabs",
+      async *stream(input: SpeechInput) {
+        state.utterances++;
+        if (state.refused && name === "openai") throw Object.assign(new Error("Refused"), { status: 429 });
+        input.onUsage?.(0.001);
+        input.onFirstAudio?.();
+        yield new Uint8Array(3200);
+      } },
   }),
 }));
 
 beforeEach(async () => {
-  run.home = await mkdtemp(join(tmpdir(), "voice-bakeoff-"));
-  vi.stubEnv("OPENAI_API_KEY", "offline-fixture");
-  run.refuse = false;
-  vi.resetModules();
-  vi.spyOn(console, "info").mockImplementation(() => {});
+  state.home = await mkdtemp(join(tmpdir(), "voice-chain-bakeoff-"));
+  state.refused = false;
+  state.utterances = state.reads = 0;
+  vi.stubEnv("VOICE_STT_CHAIN", "openai,gemini,elevenlabs,sarvam");
+  vi.stubEnv("VOICE_TTS_CHAIN", "openai,gemini,elevenlabs,sarvam");
 });
 afterEach(async () => {
-  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  await rm(run.home, { recursive: true, force: true });
+  await rm(state.home, { recursive: true, force: true });
 });
-const output = () => join(run.home, "Documents/hackathons/dossierly-voice-samples-30nov");
-it("writes 15 WAVs, both recognizers per line, and ten language-model summaries from measured samples", async () => {
+const output = () => join(state.home, "Documents/hackathons/dossierly-voice-samples-30nov");
+
+it("writes one measurement per configured provider/language/lane and never repeats a paid run", async () => {
   const { runBakeoff } = await import("../../scripts/voice-bakeoff");
   await runBakeoff();
-  const csv = await readFile(join(output(), "results-new.csv"), "utf8");
-  const rows = csv.trimEnd().split("\n");
-  expect(rows).toHaveLength(41);
-  expect(rows.filter(row => row.endsWith(',"ok","1"'))).toHaveLength(30);
-  expect(rows.filter(row => row.includes(',"summary",') && row.endsWith(',"measured","1"'))).toHaveLength(10);
-  const wav = await readFile(join(output(), "ta/openai-new-3.wav"));
-  expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
-  expect(wav.length).toBe(3244);
-  await expect(runBakeoff()).rejects.toThrow("already contains a run");
+  const rows = (await readFile(join(output(), "results-chain.csv"), "utf8")).trimEnd().split("\n").slice(1);
+  expect(rows).toHaveLength(60);
+  expect(rows.filter(s => s.endsWith('"ok"'))).toHaveLength(39);
+  expect(rows.filter(s => s.endsWith('"not_configured"'))).toHaveLength(15);
+  expect(rows.filter(s => s.endsWith('"unsupported_language"'))).toHaveLength(6);
+  expect(state.utterances).toBe(13);
+  const ceiling = rows.reduce((sum, row) => sum + Number(row.split('","').at(-2)), 0);
+  expect(ceiling).toBeGreaterThan(0);
+  expect(ceiling).toBeLessThanOrEqual(0.5);
+  expect((await readFile(join(output(), "ta/gemini-chain.wav"))).toString("ascii", 0, 4)).toBe("RIFF");
+  await expect(runBakeoff()).rejects.toMatchObject({ code: "EEXIST" });
+  expect(state.utterances).toBe(13);
 });
 
-it("keeps language metrics unmeasured when the reader refuses the first line", async () => {
-  run.refuse = true;
+it("records refusals, skips repeat attempts and still benchmarks STT on shared audio", async () => {
+  state.refused = true;
   const { runBakeoff } = await import("../../scripts/voice-bakeoff");
-  await expect(runBakeoff()).rejects.toThrow("refused");
-  const csv = await readFile(join(output(), "results-new.csv"), "utf8");
-  expect(csv.match(/,"unmeasured",""/g)).toHaveLength(10);
-  expect(csv).toContain(',"tts_failed",""');
+  await runBakeoff();
+  const rows = (await readFile(join(output(), "results-chain.csv"), "utf8")).trimEnd().split("\n");
+  expect(rows.filter(s => s.endsWith('"refused_http_429"'))).toHaveLength(1);
+  expect(rows.filter(s => s.endsWith('"skipped_refused_http_429"'))).toHaveLength(4);
+  expect(state.reads).toBe(13);
+  expect(rows.some(s => s.startsWith('"openai","ta","clip"') && s.endsWith('"ok"'))).toBe(true);
+  expect(rows.some(s => s.startsWith('"gemini","ta","tts"') && s.endsWith('"ok"'))).toBe(true);
 });
