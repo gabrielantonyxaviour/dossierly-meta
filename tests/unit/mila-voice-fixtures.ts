@@ -30,4 +30,3 @@ export async function voiceFixture() {
   }, () => {});
   return { chat, create, events, replies, w };
 }
-

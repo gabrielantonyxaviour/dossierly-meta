@@ -80,8 +80,8 @@ export const callBlock = z.object({
   lines: z.array(z.object({ who: z.enum(["user", "agent"]), text: short(500) }).strict()).max(40),
   shown: z.array(z.object({
     kind: z.enum(["countdown", "law_quote", "letter", "case_items"]), label: short(200),
-  }).strict()).max(40),
-  actions: z.array(z.object({ kind: z.enum(["task", "deadline", "reminder"]), title: short(200) }).strict()).max(40),
+  }).strict()),
+  actions: z.array(z.object({ kind: z.enum(["task", "deadline", "reminder"]), title: short(200) }).strict()),
 }).strict();
 export type CallBlock = z.infer<typeof callBlock>;
 
