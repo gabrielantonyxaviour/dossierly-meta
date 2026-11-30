@@ -11,7 +11,10 @@ const PROCESSORS = [
   ["Cloudflare", "Hosting, your case file, sign-in records and sign-in emails (Workers, Durable Objects, D1, Email Service)", "Global network; its own privacy policy applies"],
   ["Anthropic (Claude)", "Reads your letters, photos and emails, answers your questions, drafts notes and reviews your case", "Receives the parts of your case a task needs, with names and ID numbers masked where possible; Anthropic's commercial terms apply"],
   ["Meta (Muse models)", "Reads only the generated test letters in the demo", "Never receives your own content"],
-  ["ElevenLabs", "Turns your speech into text and Dossierly's replies into speech", "Receives your voice audio while you speak, and the reply text; Dossierly keeps only the text"],
+  ["OpenAI", "Turns your speech into text and Dossierly's replies into speech (main speech service)", "Receives your voice audio while you speak, and the reply text; Dossierly keeps only the text"],
+  ["Google (Gemini API)", "Backup speech service when OpenAI is unavailable", "Receives the same voice audio and reply text, only when it is used"],
+  ["ElevenLabs", "Second backup speech service", "Receives the same voice audio and reply text, only when it is used"],
+  ["Sarvam AI", "Last backup speech service, for Hindi, Tamil and English", "Receives the same voice audio and reply text, only when it is used"],
   ["Composio", "Connects your Gmail, Outlook and calendar when you choose to", "Holds the connection; Dossierly reads only messages relevant to your case"],
   ["Dodo Payments", "Takes payments as our merchant of record and issues your receipt", "Receives your name, email, billing country and payment details; Dossierly never sees your card or bank details"],
   ["Twilio", "Places phone calls to you (approved demo accounts only)", "Receives your phone number and the call audio"],
@@ -38,7 +41,7 @@ export default async function PrivacyPolicy() {
             <tr><td>Your account id, sign-in email and plan</td><td>Cloudflare D1</td><td>Your email is used to send sign-in codes</td></tr>
             <tr><td>Sign-in challenges</td><td>Cloudflare D1</td><td>Codes are stored as a keyed hash and expire after 10 minutes</td></tr>
             <tr><td>Photos and screenshots you add with Look</td><td>Sent to Anthropic&apos;s Claude to be read</td><td>Saved to your case only when you add them as documents</td></tr>
-            <tr><td>Audio from voice, Counter and calls</td><td>Your speech goes through Dossierly&apos;s server to ElevenLabs, which turns it into text</td><td>Dossierly stores the transcript and summary, not the audio</td></tr>
+            <tr><td>Audio from voice, Counter and calls</td><td>Your speech goes through Dossierly&apos;s server to OpenAI (or a backup speech service listed below), which turns it into text</td><td>Dossierly stores the transcript and summary, not the audio</td></tr>
             <tr><td>Mail you forward to your Dossierly address</td><td>Received by Cloudflare Email and read like any other letter</td><td>Only official mail is added to your case; you can change the address at any time</td></tr>
             <tr><td>Email and calendar</td><td>Read through your connection when you allow it</td><td>Only messages from Polish offices and your university are added to your case; dates go to your calendar after you confirm</td></tr>
             <tr><td>Chat history</td><td>This device</td><td>Kept in your browser; cleared when you sign out</td></tr>

@@ -19,7 +19,7 @@
   "neverTitle": "Чого Dossierly ніколи не робить",
   "neverSub": "Він ніколи не подає заяв, нічого не підписує і не входить у MOS чи inPOL замість вас.",
   "whereTitle": "Де зберігається ваша справа",
-  "whereSub": "На серверах Dossierly у вашій приватній справі. Моделі: Claude від Anthropic для вашого вмісту; голос — ElevenLabs.",
+  "whereSub": "На серверах Dossierly у вашій приватній справі. Моделі: Claude від Anthropic для вашого вмісту; голос — OpenAI, а як резерв — Google, ElevenLabs або Sarvam.",
   "privacyPolicy": "Політика конфіденційності",
   "terms": "Умови",
   "signOut": "Вийти",

@@ -8,7 +8,7 @@ the Ray kit in `~/Documents/freelance/rax/notes/ray-agent-kit/` (README, ARCHITE
 its reference code `rax-ray-v3` (read only; copy patterns, never data); the ReUI MCP (available, plan Pro).
 
 **Rules this plan keeps:** real users' content goes to Claude only (Meta only for demo, test and eval; never
-Workers AI or Containers); voice is ElevenLabs only; Mila is no legal or tax adviser; every date comes from the
+Workers AI or Containers); voice follows the provider chain Gabriel set on 30 Nov 2026 (OpenAI first, then Gemini, ElevenLabs, Sarvam; per-capability and per-language `VOICE_*_CHAIN` vars, see ~/Documents/freelance/rax/notes/voice-providers/SPEC.md), with Claude always the brain; Mila is no legal or tax adviser; every date comes from the
 deadline engines with its quoted article; Mila never files, submits, pays, logs in or sends; every chat, tool call
 and draft belongs to one (account, person), as the case store does; no native browser controls; the live UI is
 the reference; deploys go only to dossierly.larinova.com (`npm run deploy:larinova`).
@@ -27,7 +27,7 @@ the reference; deploys go only to dossierly.larinova.com (`npm run deploy:larino
 | 8 | ReUI enters as the reference, rebuilt in Dossierly's primitives (§5) | no Tailwind or shadcn here; one primitive set | run the trial in §5 |
 | 9 | No cross-person reads, no free-form agent memory | the case file is the memory; isolation stays simple | add a tool later |
 | 10 | Pointer captions come from the registry (translated), not from model text | one less thing to guard in four languages | pass a model caption through the guards |
-| 11 | On calls Mila shows things through `SHOW:` and `POINT:` lines in VoiceDO, not a tool loop; no browser speech | keeps Talk's latency; ElevenLabs only | none needed |
+| 11 | On calls Mila shows things through `SHOW:` and `POINT:` lines in VoiceDO, not a tool loop; no browser speech | keeps Talk's latency; speech through the voice chain | none needed |
 | 12 | Talk stops saving model-typed tasks and deadlines by itself; they become drafts the person saves | "dates only from the engines", "nothing saved until Save" | revert that commit |
 | 13 | An attached letter is read by Look's reader and counts as a letter read | one reader, one free-tier counter | none needed |
 | 14 | In the shared sample case, chats are not saved | that Durable Object is shared by every visitor | none needed |
@@ -49,7 +49,7 @@ or a liquor shop), Asha (hope again, and only Hindi carries it), Saathi (awkward
 promises no outcome; it does not sound like a law firm; it is not Ray. "Ask Mila" is मीला से पूछें, Запитати Мілу,
 மிலாவிடம் கேளுங்கள். Mila speaks in the first person, feminine in hi and uk ("मैं गिन सकती हूँ", "я порахувала"). The
 existing `AI` pill sits beside her name everywhere, and the fine line under the composer says she is an AI, can
-be wrong and is not a lawyer or tax adviser. Voice stays the configured ElevenLabs voice (Sarah). **Not checked:**
+be wrong and is not a lawyer or tax adviser. Voice is the chain's configured voice (OpenAI Marin first). **Not checked:**
 the meanings are my own reading of the four languages and Polish, with no native-reader review and no trademark
 search; S1 carries a check for the three non-English spellings.
 
@@ -85,7 +85,7 @@ new colour enters the product.
 | "How do I": three routes (5) | adopt | chips under the reply | Tell me, Fill it here, Show me in the app; "where is" never gets the menu (lesson 20) |
 | Walkthroughs (6) | adopt | step card above the composer; top bar on phones | first two in §3.6; they stop at Dossierly's edge, never inside MOS, Profil Zaufany or e-Doręczenia |
 | Tasks the person saves (7) | adapt | "drafts" (the word task is taken twice here) | four kinds first: confirm delivery, reply draft, mark answered, add a to-do |
-| Live voice with visuals (8) | adapt | Talk (`AgentCall`, VoiceDO) | ElevenLabs pipeline kept; visuals over the existing WebSocket; no WebRTC secret, no browser speech |
+| Live voice with visuals (8) | adapt | Talk (`AgentCall`, VoiceDO) | cascade pipeline kept (chain STT, Claude, chain TTS); visuals over the existing WebSocket; no WebRTC secret, no browser speech |
 | Document reading (9) | adapt | attach in chat and sheet | Look's reader (`/api/look`), not a new extractor; chips offer the next step |
 | Reply guard (10) | extend | `src/lib/assistant/guards/*` | adds the date ledger, advice, claim, law and money guards, built to hold in four languages |
 | Role scoping (11) | adapt | account and person, plus plan | no roles; `requirePerson` is the gate; plan limits decide what a walkthrough can finish |
@@ -93,11 +93,11 @@ new colour enters the product.
 | "Can see" eye toggle (2) | adopt | sheet header | off sends no page context at all |
 | Hand-off sheet and page (2) | adopt | "Open full chat"; a reply that navigates reopens the chat in the sheet | lesson 22 |
 | Refresh after Save (2) | adopt | `announceCaseChange()` (`shell/case-data.tsx`) | already how every flow refreshes Home and Case |
-| Dictation mic (1) | adapt | composer, through `/api/asr` (Scribe) | hidden while `/api/status` reports speech offline |
+| Dictation mic (1) | adapt | composer, through `/api/asr` (chain STT) | hidden while `/api/status` reports speech offline |
 | Number tiles, charts (UI §3) | drop charts | `countdown`, `law_quote`, `case_items`, `letter` blocks | Dossierly has dates and letters, not sales figures |
 | Record numbers (4) | adapt | resolve "this letter", "the top one", an exact title | cases have no human record numbers; ambiguous means ask |
 | Daily brief | drop | none | Home's next-step card and the nightly review already do it |
-| Realtime provider, client secret (8) | drop | none | hard rule: ElevenLabs only, Claude only |
+| Realtime provider, client secret (8) | drop | none | the cascade keeps Claude as the brain; a provider realtime agent is not needed |
 | Owner usage page (12) | adapt, last | one row in `/admin` from D1 `runs` | no new screen |
 
 ## 3. Surfaces
@@ -389,7 +389,7 @@ case 1,200 to 2,500, page 600, tool schemas 2,200, history 2,000, tool results 1
 | A turn that reads an attached letter | plus Look on Sonnet 5.5 (`vision`) | plus about US$0.049 a letter (measured, `docs/models.md`) |
 | Saving a reply draft | plus `writeDrafts` on Sonnet 5.5 (`draft`) | plus about US$0.012 |
 | A turn that searches official pages | plus Claude web search | plus about US$0.03 to 0.05 (estimate, not measured) |
-| A voice turn | unchanged (`interpret`, Haiku) plus Scribe and ElevenLabs characters | speech is the cost, not the model |
+| A voice turn | unchanged (`interpret`, Haiku) plus chain STT minutes and TTS audio | speech is the cost, not the model |
 
 `assistant_turn` is a new `ModelTask` under role `agent`, pinned to Haiku in `USER_TASK_MODEL`. Every call
 reserves then settles (`reserveModelSpend`, `settleModelSpend`), obeys `MODELS_DISABLED` and writes a `runs` row.
@@ -573,7 +573,7 @@ site (every P0 and P1 flow, its states, a stranger reaching a counted deadline) 
 | Mila slides into advice during "answer a summons" | the draft stays on the existing route and its `TAX_NO_ADVICE` rule; G2 and the flagged-question path ship in S1, before any walkthrough |
 | The reflow breaks a page at some width | container queries on a dozen rules, checked at five widths; undo is the float class |
 | Chat spend starves letter reading | `assistant_usd` sub-cap and per-account allowances |
-| Voice budget | ElevenLabs allows 4,000 characters a day in total, about four minutes of Mila speaking; S4 is built last |
+| Voice budget | OpenAI carries speech first (prepaid credit, small); ElevenLabs' 4,000-character daily cap now only limits it as a fallback; S4 is built last |
 
 **Needs Gabriel (spend and pricing only):**
 1. **Pricing.** The allowances in §4.7 (10, 60 and 120 questions a day; free users' attached letters counting
@@ -582,8 +582,8 @@ site (every P0 and P1 flow, its states, a stranger reaching a counted deadline) 
    Until then only tagged test accounts see her.
 3. **One model comparison, up to US$5**, to choose Haiku or Sonnet for turns (S1). If he prefers Sonnet without
    a test, a turn costs about US$0.034 instead of US$0.0017 and the US$5 daily cap would need to rise.
-4. **Voice.** S4 needs the ElevenLabs invoice paid (already on his queue as `dossierly-2`) and a decision on the
-   4,000-character daily limit, which today allows about four minutes of speech across all users.
+4. **Voice.** Settled 30 Nov 2026: OpenAI first, then Gemini, ElevenLabs and Sarvam as fallbacks. S4 no longer
+   waits on the ElevenLabs invoice; OpenAI credit (US$10 on 30 Nov) is the limit to watch.
 
 Checked before asking: `docs/models.md`, `src/lib/config.ts`, `src/lib/billing/plans.ts`, the Foundation brief of
 30 Nov (the open ElevenLabs ask). Everything else is decided, with its undo in §0.

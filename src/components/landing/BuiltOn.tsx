@@ -7,8 +7,8 @@ const MODELS: { name: string; role: string }[] = [
   { name: "Claude Sonnet", role: "boWonder" },
 ];
 const VOICE: { name: string; role: string }[] = [
-  { name: "Scribe", role: "boVoice" },
-  { name: "Eleven v4", role: "boSpeak" },
+  { name: "GPT Live Transcribe", role: "boVoice" },
+  { name: "GPT Realtime mini", role: "boSpeak" },
 ];
 
 /** "And it's all one system": official logos, each cell with what that part does in the product. */
@@ -35,7 +35,7 @@ export async function BuiltOn() {
           </li>
           <li className="lp-sys-cell">
             <div className="lp-sys-top">
-              <b className="lp-sys-word">ElevenLabs</b>
+              <b className="lp-sys-word">OpenAI</b>
               <span className="lp-sys-role">{t("boVoiceRole")}</span>
             </div>
             <ul className="lp-sys-models">

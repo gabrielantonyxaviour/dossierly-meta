@@ -254,7 +254,7 @@
   "faq4q": "Which languages can I use?",
   "faq4a": "The official's side is Polish. You can speak English, Ukrainian, Hindi or Tamil, and the app itself can be shown in any of these four languages.",
   "faq5q": "Does Dossierly keep my audio?",
-  "faq5a": "No. When you speak, the sound goes through Dossierly's server to ElevenLabs, which turns it into text. Dossierly keeps the text in your case, never the audio. You can always type instead.",
+  "faq5a": "No. When you speak, the sound goes through Dossierly's server to a speech service (OpenAI, with Google, ElevenLabs or Sarvam as backups), which turns it into text. Dossierly keeps the text in your case, never the audio. You can always type instead.",
   "faq6q": "What happens to my personal data?",
   "faq6a": "Your case lives in a private case file on Cloudflare, one per account, readable only when you are signed in. It is never sold, and you can have it deleted at any time. Identifiers are masked before any model call, and every model call is listed in your privacy ledger.",
   "faq7q": "What does it cost?",
