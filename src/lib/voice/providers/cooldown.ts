@@ -26,7 +26,10 @@ export async function hydrate(env: object | undefined, p: SpeechProviderName, ca
     const raw = await kv.get("voice:cool:" + key);
     if (!raw) return;
     const parsed = remote.safeParse(JSON.parse(raw));
-    if (parsed.success && parsed.data.until > Date.now()) install(key, parsed.data);
+    if (parsed.success && parsed.data.until > Date.now()) {
+      install(key, parsed.data);
+      if (!history.has(key)) history.set(key, { lastFailure: parsed.data.failure });
+    }
   } catch { /* Isolate-local state remains available during a KV outage. */ }
 }
 

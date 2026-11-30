@@ -8,6 +8,7 @@ import { sarvamLanguage } from "./langs";
 import { SarvamLive } from "./sarvam-live";
 import type { FetchLike, SttProvider, TtsProvider } from "./types";
 
+const emptyAudio = () => Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
 const response = z.object({ transcript: z.string(), language_code: z.string().nullable() });
 
 export function sarvamStt(env: EnvLike, fetcher: FetchLike = fetch): SttProvider {
@@ -41,7 +42,8 @@ export function sarvamStt(env: EnvLike, fetcher: FetchLike = fetch): SttProvider
 
 export async function checkResponse(res: Response) {
   if (res.ok) return;
-  throw await upstreamError(res, new ModelError("Speech service rejected the request", "provider_unavailable", res.status));
+  const error = new ModelError("Speech service rejected the request", "provider_unavailable", res.status);
+  throw await upstreamError(res, error);
 }
 
 export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider {
@@ -67,7 +69,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
         }),
       });
       await checkResponse(res);
-      if (!res.body) throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
+      if (!res.body) throw emptyAudio();
       const reader = res.body.getReader();
       let first = true;
       let carry: number | undefined;
@@ -93,7 +95,7 @@ export function sarvamTts(env: EnvLike, fetcher: FetchLike = fetch): TtsProvider
           if (length) yield chunk.subarray(0, length);
         }
         if (carry !== undefined) throw new ModelError("Incomplete PCM sample", "invalid_output", 502);
-        if (first) throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
+        if (first) throw emptyAudio();
       } finally {
         await reader.cancel().catch(() => undefined);
       }

@@ -17,6 +17,8 @@ const languageSets = {
 
 export function baseLanguage(lang: string) {
   const base = lang.trim().toLowerCase().split(/[-_]/)[0];
+  if (base === "auto") return base;
+  if (!/^[a-z]{2,3}$/.test(base)) return "und";
   return base === "od" ? "or" : base;
 }
 

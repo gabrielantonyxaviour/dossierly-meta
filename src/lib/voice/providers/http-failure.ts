@@ -3,12 +3,12 @@ import { z } from "zod";
 export type Failure = "quota" | "auth" | "rate_limit" | "server" | "timeout" | "network"
   | "unsupported" | "empty" | "bad_input" | "aborted";
 
-const fields = z.object({
+export const rejectionFields = z.object({
   code: z.union([z.string(), z.number()]).optional(), type: z.string().optional(), param: z.string().optional(),
   message: z.string().optional(), status: z.string().optional(),
   details: z.array(z.object({ "@type": z.string().optional(), reason: z.string().optional() })).optional(),
 });
-const rejection = z.object({ error: fields.optional(), detail: fields.optional() });
+const rejection = z.object({ error: rejectionFields.optional(), detail: rejectionFields.optional() });
 const quota = /insufficient_quota|quota_exceeded|credit_balance_exhausted|character_limit|out_of_credits/i;
 
 export function failureOf(error: unknown, signal?: AbortSignal): Failure {
@@ -36,10 +36,13 @@ export function responseFailure(status: number, payload: unknown): Failure {
   const ids = [detail?.code, detail?.type, detail?.status].join(" ");
   if (status === 402 || quota.test(ids) || (status === 429 && detail?.details?.some(d =>
     /QuotaFailure|QUOTA_EXCEEDED/i.test([d["@type"], d.reason].join(" "))))) return "quota";
+  const message = detail?.message ?? "";
+  const unsupported = /(?:model|language|voice|parameter).{0,80}(?:not supported|unsupported|not found|invalid)/i;
   if (status === 400 && (/unsupported|model_not_found|invalid_voice|language_not_supported/i.test(ids)
     || /^(model|voice|language|language_code|parameter)$/.test(detail?.param ?? "")
-    || /(?:model|language|voice|parameter).{0,80}(?:not supported|unsupported|not found|invalid)|unsupported.{0,40}(?:model|voice|language|parameter)/i
-      .test(detail?.message ?? ""))) return "unsupported";
+    || unsupported.test(message) || /unsupported.{0,40}(?:model|voice|language|parameter)/i.test(message))) {
+    return "unsupported";
+  }
   return failureOf({ status });
 }
 

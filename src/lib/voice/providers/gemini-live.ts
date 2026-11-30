@@ -1,4 +1,4 @@
-import { upstreamError } from "./http-failure";
+import { rejectionFields, responseFailure, upstreamError, type Failure } from "./http-failure";
 import { z } from "zod";
 import type { EnvLike } from "../../model/roles";
 import { assertVoiceAllowed, primeVoiceBudget } from "../server/meter";
@@ -11,7 +11,7 @@ const endpoint = GEMINI_HOST + "/ws/google.ai.generativelanguage.v1beta.Generati
 const text = z.object({ text: z.string().optional() });
 const event = z.object({
   setupComplete: z.object({}).optional(),
-  error: z.object({ code: z.number() }).optional(),
+  error: rejectionFields.extend({ code: z.number() }).optional(),
   serverContent: z.object({
     interimInputTranscription: text.optional(), inputTranscription: text.optional(),
   }).optional(),
@@ -68,10 +68,10 @@ export class GeminiLive implements LiveAsr {
     this.ws = ws;
     ws.binaryType = "arraybuffer";
     await new Promise<void>((resolve, reject) => {
-      const fail = (status = 502) => {
+      const fail = (status = 502, failure?: Failure) => {
         if (this.ws !== ws) return;
-        if (this.ready) this.h.onError("Speech recognition failed", status);
-        else reject(geminiFailure(status));
+        if (this.ready) this.h.onError("Speech recognition failed", status, failure);
+        else reject(Object.assign(geminiFailure(status), { failure }));
         this.close();
       };
       const abort = () => {
@@ -87,7 +87,9 @@ export class GeminiLive implements LiveAsr {
           const data = typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data);
           const parsed = event.safeParse(JSON.parse(data));
           if (!parsed.success) return fail();
-          if (parsed.data.error) return fail(parsed.data.error.code);
+          if (parsed.data.error) {
+            return fail(parsed.data.error.code, responseFailure(parsed.data.error.code, parsed.data));
+          }
           this.stats.received++;
           if (parsed.data.setupComplete) {
             signal.removeEventListener("abort", abort);
