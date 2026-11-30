@@ -68,6 +68,13 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       });
   }, [threadId, person, again]);
 
+  // Something saved a message server-side (a finished walkthrough): read the open chat again.
+  useEffect(() => {
+    const on = () => { shown.current = null; setAgain((n) => n + 1); };
+    window.addEventListener("dossierly:mila-thread-refresh", on);
+    return () => window.removeEventListener("dossierly:mila-thread-refresh", on);
+  }, []);
+
   useEffect(() => {
     let live = true;
     assistantApi.status().then((s) => { if (live) setLeftToday(s.leftToday); }).catch(() => {});

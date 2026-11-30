@@ -8,6 +8,7 @@ import { assistDom, coverAt, findTarget, reducedMotion, revealTarget } from "./d
 import { pointer, usePoint, type Point } from "./pointer-store";
 import { currentPlace, samePlace } from "./route-match";
 import { yieldPlan } from "./yield";
+import { walkthrough } from "./walkthrough-store";
 
 let escapedPoint = false;
 const hidden: PointerView = { state: "hidden", target: null, tip: { x: 0, y: 0 },
@@ -126,6 +127,9 @@ export function animatePoint(point: Point, text: string, emit: (view: PointerVie
     }
   }
   function tap(e: PointerEvent) {
+    // A walkthrough step's ring stays while the person works the control (live check, 30 Nov: tapping the date
+    // cleared it, the sheet came back to full and covered the calendar and step bar).
+    if (point.step) return;
     if (e.target instanceof Node && findTarget(point.target)?.contains(e.target)) pointer.clear(point);
   }
   frame = requestAnimationFrame(tick);
@@ -143,6 +147,8 @@ let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleRestore(point: Point) {
   clearTimeout(restoreTimer);
   restoreTimer = setTimeout(() => {
+    // During a walkthrough the sheet stays out of the way until the run ends.
+    if (walkthrough.get()) return;
     if (!pointer.get() || pointer.get() === point) mila.restore();
   }, 450);
 }
