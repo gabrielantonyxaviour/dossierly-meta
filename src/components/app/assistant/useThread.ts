@@ -102,7 +102,7 @@ export function useThread(threadId: string | null, origin: "page" | "sheet") {
       setMessages((m) => [...(missing ? [] : m),
         { id: userId ?? `u${Date.now()}`, role: "user", text: clean, page: page?.page, createdAt: now },
         { id: botId ?? `a${Date.now()}`, role: "assistant", text: final.text, blocks: final.blocks, refs: final.refs,
-          suggestions: final.suggestions, createdAt: now }]);
+          suggestions: final.suggestions, ui_actions: final.ui_actions, createdAt: now }]);
       setMissing(false);
       if (botId) setFresh((s) => new Set(s).add(botId));
       shown.current = tid;
