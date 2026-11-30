@@ -1,3 +1,4 @@
+import type { DictationLang } from "../voice/client/dictation-audio";
 import { personHeaders, resetActivePerson } from "./person";
 import { z } from "zod";
 import { tNow } from "@/lib/i18n/current";
@@ -165,10 +166,10 @@ export const api = {
   reminder: (date: string, label: string) => post<unknown>("/api/me/deadlines", { date, label: label.slice(0, 120) }),
   task: <R>(id: string) => call<AgentTask<R>>(`/api/agent/tasks/${encodeURIComponent(id)}`),
   hubChanges: () => call<{ changes: { title: string; summary: string; url: string; detectedAt: string }[]; checkedAt?: string | null; kind?: "official_pages"; personalApplicationStatus?: false }>("/api/hub/changes?country=pl"),
-  asrTranscribe: (audioB64: string, lang: "pl" | "en" | "uk" | "hi" | "ta", translate?: "en" | "pl") =>
-    post<{ status: "done"; text: string; ms: number; model: string; translation?: string; translationModel?: string }>(
-      "/api/asr", translate ? { audio: audioB64, lang, translate } : { audio: audioB64, lang },
-    ),
+  asrTranscribe: (audio: string, lang: DictationLang, signal?: AbortSignal) =>
+    raw<{ status: "done"; text: string; ms: number; model: string }>("/api/asr", {
+      method: "POST", body: JSON.stringify({ audio, lang }), signal,
+    }),
 };
 
 /** Polls an agent task until done/failed, reporting every snapshot. Stops when `signal` aborts. */
