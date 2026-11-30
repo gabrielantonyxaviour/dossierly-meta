@@ -7,11 +7,9 @@ const indicStt = new Set([...indicTts, ..."as brx doi kok ks mai mni ne sa sat s
 
 const languageSets = {
   openai: { stt: appLanguages, tts: appLanguages },
-  // Google’s published Gemini 3.5 Transcribe and Flash-Lite TTS language tables, 2026-11-30.
-  gemini: {
-    stt: new Set([...appLanguages].filter(lang => lang !== "ta")),
-    tts: new Set([...appLanguages].filter(lang => lang !== "uk")),
-  },
+  // In addition to Google's published lists, the 2026-11-30 bake-off measured Tamil clip/live STT
+  // and independently transcribed Gemini's generated Ukrainian audio against the reference sentence.
+  gemini: { stt: appLanguages, tts: appLanguages },
   elevenlabs: { stt: appLanguages, tts: appLanguages },
   sarvam: { stt: indicStt, tts: indicTts },
 };

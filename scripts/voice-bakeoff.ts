@@ -104,12 +104,15 @@ export async function runBakeoff() {
                     { text, lang, role: "agent", format: "pcm_16000" }, chunks.reduce((n, c) => n + c.length, 0)));
                 } else {
                   audio = lang + "/openai-1.mp3";
-                  const heard = lane === "live" ? await liveTranscript(provider.stt, pcm, lang)
-                    : (await provider.stt.transcribe({ bytes: new Uint8Array(pcm16Wav(pcm)), format: "wav",
-                      lang, signal: AbortSignal.timeout(15_000) })).text;
+                  const result: { text: string; costUsd?: number } = lane === "live"
+                    ? { text: await liveTranscript(provider.stt, pcm, lang) }
+                    : await provider.stt.transcribe({ bytes: new Uint8Array(pcm16Wav(pcm)), format: "wav",
+                      lang, signal: AbortSignal.timeout(15_000) });
+                  const heard = result.text;
                   ({ errors, words } = wordErrors(text, heard, lang));
                   wer = (errors / words).toFixed(5);
-                  usd = clipCost(name, seconds + (lane === "live" ? 1 : 0), lane === "live");
+                  const estimate = clipCost(name, seconds + (lane === "live" ? 1 : 0), lane === "live");
+                  usd = result.costUsd ?? estimate;
                 }
                 status = "ok";
               } catch (e) {

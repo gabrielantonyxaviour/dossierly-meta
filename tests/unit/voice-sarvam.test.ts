@@ -11,10 +11,10 @@ it("matches Sarvam speech capabilities including locale subtags and omits unsupp
   expect(supportsLanguage("sarvam", "pl", "stt")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "tts")).toBe(false);
   expect(supportsLanguage("sarvam", "as", "stt")).toBe(true);
-  expect(supportsLanguage("gemini", "ta", "stt")).toBe(false);
+  expect(supportsLanguage("gemini", "ta", "stt")).toBe(true);
   expect(supportsLanguage("gemini", "ta", "tts")).toBe(true);
   expect(supportsLanguage("gemini", "uk", "stt")).toBe(true);
-  expect(supportsLanguage("gemini", "uk", "tts")).toBe(false);
+  expect(supportsLanguage("gemini", "uk", "tts")).toBe(true);
 });
 
 it("uploads a clip with a documented model, locale, and JSON vocabulary field", async () => {
@@ -71,7 +71,6 @@ it("uses local VAD to open and finalize turns, and delivers interim and final ev
   client.close();
 });
 
-
 it("delivers complete PCM16 samples when HTTP splits a sample between chunks", async () => {
   const tts = sarvamTts(env, async () => new Response(new ReadableStream({
     start(stream) {
@@ -80,7 +79,8 @@ it("delivers complete PCM16 samples when HTTP splits a sample between chunks", a
     },
   })));
   const chunks = [];
-  for await (const chunk of tts.stream({ lang: "hi", role: "agent", text: "स्वागत", format: "pcm_16000" })) {
+  const input = { lang: "hi", role: "agent", text: "स्वागत", format: "pcm_16000" } as const;
+  for await (const chunk of tts.stream(input)) {
     chunks.push([...chunk]);
   }
   expect(chunks).toEqual([[1, 2], [3, 4]]);
