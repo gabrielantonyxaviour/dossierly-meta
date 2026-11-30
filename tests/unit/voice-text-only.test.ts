@@ -17,7 +17,7 @@ describe("voice language availability", () => {
     expect(textOnlyLanguages({})).toEqual([]);
     const env = freshLocalEnv({ VOICE_TEXT_ONLY_LANGS: " Ta, uk,ta, " });
     vi.spyOn(environment, "getEnv").mockReturnValue(env);
-    expect((await (await status()).json()).voice).toEqual({ textOnly: ["ta", "uk"] });
+    expect((await (await status()).json()).voice.textOnly).toEqual(["ta", "uk"]);
     expect(() => sessionLanguage(env, "ta")).toThrowError(expect.objectContaining({ code: "voice_lang_text_only" }));
     expect(sessionLanguage(env, "ta", "hi")).toBe("hi");
   });
