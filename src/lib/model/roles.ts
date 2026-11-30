@@ -3,6 +3,7 @@ import {
   OPENAI_STT_LIVE_MODEL, OPENAI_STT_MODEL, OPENAI_TTS_MODEL, ROLE_DEFAULTS, USER_ROLE_DEFAULTS, USER_TASK_MODEL,
   type ContentOrigin, type ModelTask, type Provider, type ReasoningEffort, type Role, type Route,
 } from "../config";
+import { GEMINI_HOST, geminiModel } from "../voice/providers/gemini-config";
 import { parseChain, type SpeechProviderName } from "../voice/providers/chain";
 import { assertProviderAllowed, normaliseOrigin, providerAllowed } from "./gate";
 
@@ -52,12 +53,11 @@ function speechRole(role: SpeechService, env: EnvLike, origin: ContentOrigin, sc
   const provider = speechProvider(role, env);
   if (provider === "gemini" || provider === "sarvam") {
     const gemini = provider === "gemini";
-    const model = role === "asr"
-      ? (gemini ? read(env, "GEMINI_STT_LIVE_MODEL") || "gemini-3.5-transcribe-live" : "saaras:v4")
-      : (gemini ? read(env, "GEMINI_TTS_MODEL") || "gemini-3.8-flash-lite-tts" : "bulbul:v4-flash");
+    const model = gemini ? geminiModel(env, role === "asr" ? "GEMINI_STT_LIVE_MODEL" : "GEMINI_TTS_MODEL")
+      : role === "asr" ? "saaras:v4" : "bulbul:v4-flash";
     return {
       name: role, origin, provider, effort: "minimal", model, apiKey: provider.toUpperCase() + "_API_KEY",
-      baseUrl: gemini ? "https://generativelanguage.googleapis.com" : "https://api.sarvam.ai",
+      baseUrl: gemini ? GEMINI_HOST : "https://api.sarvam.ai",
     };
   }
   if (provider === "openai") {

@@ -27,7 +27,10 @@ function fakeSession() {
     emit: (ev: { t: string; turn?: { who: string; partial?: boolean } }) => log.push(ev.t === "turn" ? `turn:${ev.turn!.who}${ev.turn!.partial ? "~" : ""}` : ev.t),
     sentenceReady: () => log.push("ready"),
     speaker: {
-      say: (_id: string, text: string, opts: { lang: string }) => { languages.push(opts.lang); log.push(`say:${text}`); },
+      say: (_id: string, text: string, opts: { lang: string }) => {
+        languages.push(opts.lang);
+        log.push(`say:${text}`);
+      },
       end: () => log.push("end"), whenPlayed: () => new Promise(() => undefined),
     },
     finish: async () => undefined,

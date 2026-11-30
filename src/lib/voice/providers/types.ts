@@ -48,7 +48,9 @@ interface SpeechProvider {
 
 export interface SttProvider extends SpeechProvider {
   readonly batchModel: string;
-  transcribe(clip: SpeechClip, f?: FetchLike): Promise<{ text: string; language: string | null; model: string }>;
+  transcribe(clip: SpeechClip, f?: FetchLike): Promise<{
+    text: string; language: string | null; model: string; costUsd?: number;
+  }>;
   live(options: AsrOptions, handlers: AsrHandlers, userId?: string): LiveAsr;
 }
 

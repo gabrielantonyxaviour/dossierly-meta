@@ -3,7 +3,6 @@ import { ModelError } from "@/lib/model/types";
 import { AsrStartSchema } from "@/lib/server/asr";
 import { getEnv } from "@/lib/server/env";
 import { ApiError, errorResponse, jsonError } from "@/lib/server/http";
-import { recordLedger } from "@/lib/server/ledger";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { boundedJson, sameOrigin } from "@/lib/server/request";
 import { requireUser } from "@/lib/server/session";
@@ -33,15 +32,10 @@ export async function POST(req: Request): Promise<Response> {
     }
     const tts = getTtsProvider(env);
     if (!tts.configured) throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
-    // Each provider reserves the characters before making a synthesis request.
     const audio = await collectAudio(tts.stream({
       text, lang, role: "agent", format: "pcm_16000", userId: accountId, signal: req.signal,
     }));
     if (!audio.length || audio.length % 2) throw new ApiError(502, "Speech output failed", "tts");
-    await recordLedger(env, {
-      userId: accountId, kind: "model", what: tts.model, action: "allowed", bytes: audio.length,
-      detail: { task: "voice-say", provider: tts.name, lang, characters: text.length },
-    });
     return new Response(pcm16Wav(audio), {
       headers: { "content-type": "audio/wav", "cache-control": "private, no-store" },
     });

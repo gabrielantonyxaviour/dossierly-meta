@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TEST_LINES } from "@/lib/voice/clips";
+import type { SpeechProviderName } from "@/lib/voice/providers/chain";
 import { getTtsProvider } from "@/lib/voice/providers";
 import { collectAudio, TtsError } from "@/lib/voice/server/tts";
 import { pcm16Wav } from "@/lib/voice/wav";
@@ -21,9 +22,19 @@ export async function GET(req: Request): Promise<Response> {
     const env = getEnv();
     const { who, text } = TEST_LINES[i];
     const tts = getTtsProvider(env);
-    const version = tts.name === "elevenlabs" ? "v2"
-      : `${tts.name}:${tts.model}:${who === "official" ? env.OPENAI_VOICE_OFFICIAL || "cedar" : "ash"}:v2`;
-    const key = `voice/clips/${(await sha256Hex(`${who}:${version}:${text}`)).slice(0, 24)}.pcm`;
+    const lang = who === "official" ? "pl" : "en";
+    const voices = {
+      openai: who === "official" ? env.OPENAI_VOICE_OFFICIAL || "cedar" : "ash",
+      gemini: who === "official" ? env.GEMINI_VOICE_OFFICIAL || "Charon" : env.GEMINI_VOICE_AGENT || "Sulafat",
+      elevenlabs: who === "official" ? env.ELEVENLABS_OFFICIAL_VOICE_ID ?? "official" : "tester",
+      sarvam: who,
+    };
+    const cacheKey = async (name: SpeechProviderName, model: string) => {
+      const hash = await sha256Hex(JSON.stringify([name, model, voices[name], who, lang, text]));
+      return `voice/clips/${hash.slice(0, 24)}.pcm`;
+    };
+    let served = tts.preferred(lang);
+    const key = await cacheKey(served.name, served.model);
     let bytes: Uint8Array | null = null;
     const hit = await env.BLOBS.get(key).catch(() => null);
     if (hit) bytes = new Uint8Array(await hit.arrayBuffer());
@@ -31,7 +42,7 @@ export async function GET(req: Request): Promise<Response> {
       if (!tts.configured) throw new ApiError(503, "Speech output is not configured", "tts_unconfigured");
       try {
         const parts = tts.stream({
-          text, userId, signal: req.signal, lang: who === "official" ? "pl" : "en",
+          text, userId, signal: req.signal, lang, onServed(name, model) { served = { name, model }; },
           role: who === "official" ? "official" : "tester", format: "pcm_16000",
         });
         bytes = await collectAudio(parts);
@@ -40,7 +51,7 @@ export async function GET(req: Request): Promise<Response> {
         if (e instanceof TtsError) throw new ApiError(e.status, e.message, e.code);
         throw e;
       }
-      await env.BLOBS.put(key, bytes).catch(() => undefined);
+      await env.BLOBS.put(await cacheKey(served.name, served.model), bytes).catch(() => undefined);
     }
     return new Response(pcm16Wav(bytes), {
       headers: {

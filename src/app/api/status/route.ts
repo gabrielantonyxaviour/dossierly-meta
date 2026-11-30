@@ -29,7 +29,10 @@ export async function GET() {
     }));
     return Response.json({
       models,
-      voice: { textOnly: textOnlyLanguages(env) },
+      voice: {
+        stt: stt.status, tts: tts.status, textOnly: textOnlyLanguages(env),
+        ...(stt.warning || tts.warning ? { configWarning: { stt: stt.warning, tts: tts.warning } } : {}),
+      },
       // The sandbox bridge is retired; the field stays so older clients keep rendering.
       bridge: { online: false, lastSeen: null, sandboxes: 0 },
       budgets: await getBudgets(env),

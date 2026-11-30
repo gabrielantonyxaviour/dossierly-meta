@@ -1,13 +1,11 @@
 import { z } from "zod";
-import { asrCostUsd } from "../model/cost";
+import { clipCost } from "../voice/providers/prices";
 import { meterFixed } from "../model/meter";
 import type { FetchLike } from "../model/net";
 import { getSttProvider } from "../voice/providers";
-import { openAiSpeechCost, recordOpenAiSpeech } from "../voice/server/meter";
 import { ModelError } from "../model/types";
 import type { Env } from "./env";
 import { ApiError } from "./http";
-import { recordLedger } from "./ledger";
 
 export const ASR_MAX_AUDIO = 1_000_000;
 /** WAV mono 16-bit at 16 kHz, 2 bytes per sample. */
@@ -53,17 +51,12 @@ export async function transcribeAudio(
   const seconds = wav.length / BYTES_PER_SECOND;
   const t0 = Date.now();
   try {
-    const cost = (s: number) => stt.name === "openai" ? openAiSpeechCost("stt", s) : asrCostUsd(s);
-    const out = await meterFixed(env, cost(Math.max(seconds, 1)) + 0.0001, async () => ({
-      value: await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang }, deps.fetch),
-      actualUsd: cost(seconds),
-    }));
-    const ms = Date.now() - t0;
-    if (stt.name === "openai") await recordOpenAiSpeech(env, "stt", seconds, userId, ms, out.model);
-    await recordLedger(env, {
-      userId, kind: "model", what: out.model, action: "allowed", bytes: wav.length,
-      detail: { task: "asr", seconds: Math.round(seconds) },
+    const ceiling = Math.max(...stt.status.map(p => clipCost(p.name, Math.max(seconds, 1))));
+    const out = await meterFixed(env, ceiling + 0.0001, async () => {
+      const value = await stt.transcribe({ bytes: wav, format: "wav", lang: input.lang, userId }, deps.fetch);
+      return { value, actualUsd: value.costUsd };
     });
+    const ms = Date.now() - t0;
     return { status: "done", text: out.text, ms, model: out.model };
   } catch (err) {
     if (err instanceof ModelError) {
