@@ -14,7 +14,7 @@ export function applyG9(text: string, state: GuideState, resolve: LineResolver):
       return stepLine(walkthroughById(intent.walkthrough)!, intent.step, resolve);
     return sentences.slice(0, 3).join(" ");
   }
-  if (intent.kind === "where" && state.refusals.length && !state.actions.some(a => a.type === "point"))
+  if (intent.kind === "where" && !state.actions.some(a => a.type === "point"))
     return resolve(state.origin === "sheet" && !state.hasPage ? "line.eye_off" : "line.cant_show");
   return text;
 }

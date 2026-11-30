@@ -9,6 +9,7 @@ import { buildExtras } from "./blocks";
 import { LINE_KEYS, resolverFor } from "./fixed-lines";
 import { runGuards, type GuardCtx } from "./guards";
 import type { GuideState } from "./guide/gate";
+import { withoutProtocolWords } from "./guards/g5-leaks";
 import { applyG9 } from "./guards/g9-guide";
 import { wrongReplyScript } from "./guards/reply-script";
 import type { Ledger } from "./ledger";
@@ -41,8 +42,10 @@ export function finishReply(args: {
   const resolve = resolverFor(locale);
   const guide = args.guide;
   const actions = guide && !guide.menu ? guide.actions : [];
-  const motion = guide ? { ui_actions: actions } : {};
-  const wrongLanguage = wrongReplyScript(raw, locale);
+  const pointing = actions.some(a => a.type === "point");
+  const missingPoint = guide?.intent.kind === "where" && !pointing;
+  const motion = guide ? { ui_actions: missingPoint ? [] : actions } : {};
+  const wrongLanguage = wrongReplyScript(withoutProtocolWords(raw, locale), locale);
   const base = {
     locale,
     ledger,
@@ -51,15 +54,13 @@ export function finishReply(args: {
     decisionOutcome: snapshot.profile.decision?.outcome,
   };
   const provisional = buildExtras(ledger, snapshot, rendered, toolsUsed);
-  const pointing = actions.some(a => a.type === "point");
   const ctx: GuardCtx = { ...base, blockCount: provisional.blocks.length, pointing };
   const guarded = runGuards(wrongLanguage ? "" : rendered.text, ctx);
   const stepEmpty = guide?.intent.kind === "step" && guarded.emptied && guarded.lines.includes(LINE_KEYS.nothingLeft);
   const text = guide ? applyG9(stepEmpty ? "" : guarded.text, guide, resolve) : guarded.text;
   const preview = ledger.previews.at(-1);
   const suggestions = guide?.menu ?? [];
-  const refusedMove = guide && ((guide.refusals.includes("not_in_case") && !actions.length) ||
-    (guide.intent.kind === "where" && guide.refusals.length > 0 && !pointing));
+  const refusedMove = missingPoint || (guide?.refusals.includes("not_in_case") && !actions.length);
   if (guide?.menu || (guarded.emptied && !preview) || refusedMove)
     return { text, blocks: [], refs: [], suggestions, ...motion, trims: guarded.trims };
   const firstOpen = guarded.lines.includes(LINE_KEYS.typedDate)

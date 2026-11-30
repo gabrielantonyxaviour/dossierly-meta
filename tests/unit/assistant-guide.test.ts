@@ -46,7 +46,7 @@ it("resolves deadline aliases, upper-case tabs and related detail entities", asy
   const result = await ask({}, [["navigate", deadlineHint], ["point_at", pointCard]]);
   expect(result.final.ui_actions).toEqual([{ ...nav, route: "/app/case/documents/doc_sum" },
     { type: "point", target: "letter.deadline_card" }]);
-  expect((await ask({}, [["navigate", tabHint]])).final.ui_actions)
+  expect((await ask({ text: "Open Documents." }, [["navigate", tabHint]])).final.ui_actions)
     .toEqual([{ type: "navigate", page: "case", route: "/app/case?tab=documents" }]);
 });
 
@@ -117,7 +117,7 @@ it.each([
 it("keeps a true pointing claim and removes it without an action", async () => {
   const { ask } = await guideWorld();
   const line = "I'm pointing at the date field.";
-  const { final } = await ask({ text: "Show me where to count my deadline", page_context: page },
+  const { final } = await ask({ text: "Where do I enter that?", page_context: page },
     [["point_at", pointDate]], line);
   expect(final.text).toBe(line);
   expect(final.ui_actions).toEqual([point]);

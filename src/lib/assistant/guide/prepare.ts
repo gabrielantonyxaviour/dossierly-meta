@@ -10,8 +10,10 @@ import type { TurnInput, UiAction } from "../schema";
 import type { TurnDeps } from "../turn";
 import { offerMenu, type GuideState } from "./gate";
 import { classifyAsk } from "./intent";
+import { locationTarget } from "./location";
+import { logRefusal } from "./refusal";
 import { completedWalkthroughs } from "./progress";
-import { scopeFor } from "./scope";
+import { reach, scopeFor } from "./scope";
 import { stepContext } from "./step";
 
 export async function prepareGuide(deps: TurnDeps, input: TurnInput, page: ResolvedPage | null, snap: CaseSnapshot) {
@@ -28,7 +30,21 @@ export async function prepareGuide(deps: TurnDeps, input: TurnInput, page: Resol
     early = { text: resolve(key).replace("{title}", title), blocks: [], refs: [], suggestions: state.menu ?? [],
       ui_actions: actions, trims: [] };
   };
-  if ("walkthrough" in intent) {
+  if (intent.kind === "where") {
+    const target = locationTarget(input.text, resolve);
+    if (invalidEntity) reply("line.not_in_case");
+    else if (!page && input.origin === "sheet") reply("line.eye_off");
+    else if (target) {
+      const result = reach(target, scope, snap);
+      if ("reason" in result) {
+        logRefusal(deps.env, "point_at", { target: target.id }, result.reason);
+        reply("line.cant_show");
+      } else {
+        const actions: UiAction[] = result.navigate ? [result.navigate] : [];
+        reply(target.captionKey, [...actions, { type: "point", target: target.id }]);
+      }
+    } else context = "Call point_at for this question even if you already showed the place in an earlier turn.";
+  } else if ("walkthrough" in intent) {
     const w = walkthroughById(intent.walkthrough);
     if (!w?.live) throw new ApiError(400, "Unknown walkthrough", "invalid");
     if (intent.kind === "step") {

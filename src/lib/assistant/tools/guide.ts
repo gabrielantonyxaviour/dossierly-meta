@@ -8,7 +8,7 @@ import { refuse } from "../guide/refusal";
 import { destination, onPage, reach } from "../guide/scope";
 import { modelText } from "../model-data";
 import { CASE_TABS, NAV_PAGES, PAGES } from "../registry/pages";
-import { TARGET_IDS, TARGETS } from "../registry/targets";
+import { LIVE_TARGETS } from "../registry/targets";
 import { WALKTHROUGHS } from "../registry/walkthroughs";
 import type { UiAction } from "../schema";
 import { fit } from "./fit";
@@ -20,19 +20,18 @@ export const pointArgs = z.object({ target: z.string().max(80).regex(/^[a-z_]+(\
 export const navArgs = z.object({ page: z.enum(NAV_PAGES), tab: z.enum(CASE_TABS).optional(),
   entity: entityHint.optional() });
 export const startArgs = z.object({ id: z.string().min(1).max(80), document_id: recordId.optional() });
-const live = TARGETS.filter(t => t.since === "s2");
 
 export function appGuide(raw: unknown, ctx: ToolCtx): ToolOutcome {
   const topic = appArgs.safeParse(raw).data?.topic?.toLowerCase().trim();
   const label = (k: string) => fixedLine(k, ctx.locale);
   const ids = NAV_PAGES.filter(id => {
     if (!topic) return id === ctx.scope.page;
-    const names = [id, label(PAGES[id].titleKey), ...live.filter(t => t.page === id ||
+    const names = [id, label(PAGES[id].titleKey), ...LIVE_TARGETS.filter(t => t.page === id ||
       (id === ctx.scope.page && t.page === "app")).flatMap(t => [t.id, label(t.captionKey)])];
     return names.some(s => s.toLowerCase().includes(topic));
   });
   const pages = ids.slice(0, 6).map(id => ({ id, title: label(PAGES[id].titleKey),
-    targets: live.filter(t => t.page === id || t.page === "app").map(t => ({
+    targets: LIVE_TARGETS.filter(t => t.page === id || t.page === "app").map(t => ({
       id: t.id, label: label(t.captionKey), on_page: onPage(t, ctx.scope),
       reachable: !("reason" in reach(t, ctx.scope, ctx.snapshot)),
     })) }));
@@ -55,14 +54,13 @@ export function pointAt(raw: unknown, ctx: ToolCtx): ToolOutcome {
   const reason = preGate("point_at", ctx.guide, undefined, !!input.data?.entity?.id);
   if (reason) return refuse(reason);
   if (!input.success) return refuse("schema", "Pass a registered target.", { target: "case.tab.documents" });
-  const target = live.find(t => t.id === input.data.target);
-  const seen = live.filter(t => onPage(t, ctx.scope)).map(t => t.id).join(", ");
+  const target = LIVE_TARGETS.find(t => t.id === input.data.target);
+  const seen = LIVE_TARGETS.filter(t => onPage(t, ctx.scope)).map(t => t.id).join(", ");
   if (!target) return refuse("target_unknown", `On this screen: ${seen || "none"}.`);
   const result = reach(target, ctx.scope, ctx.snapshot, input.data.entity);
   if ("reason" in result) return result.reason === "target_not_on_page"
     ? refuse(result.reason, `On this screen: ${seen || "none"}.`) : unavailable(result, ctx);
-  const id = TARGET_IDS.find(id => id === target.id)!;
-  return success([...(result.navigate ? [result.navigate] : []), { type: "point", target: id }],
+  return success([...(result.navigate ? [result.navigate] : []), { type: "point", target: target.id }],
     fixedLine(target.captionKey, ctx.locale));
 }
 

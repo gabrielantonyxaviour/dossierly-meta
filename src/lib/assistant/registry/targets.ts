@@ -18,7 +18,7 @@ function target<I extends string>(id: I, page: TargetDef["page"], file: string,
     since: "s2" as const, ...options };
 }
 
-const live = [
+export const LIVE_TARGETS = [
   target("nav.home", "app", "shell/nav.ts"),
   target("nav.case", "app", "shell/nav.ts"),
   target("nav.look", "app", "shell/nav.ts"),
@@ -50,7 +50,7 @@ const live = [
   target("deadline.mark_answered", "deadline", "case/DeadlineDone.tsx"),
 ] as const;
 
-export const TARGETS: readonly TargetDef[] = [...live,
+export const TARGETS: readonly TargetDef[] = [...LIVE_TARGETS,
   target("letter.summary", "letter", "case/LetterSummary.tsx",
     { since: "s3" }),
   target("letter.adviser_pack", "letter", "case/AdviserPack.tsx",
@@ -85,6 +85,6 @@ export const TARGETS: readonly TargetDef[] = [...live,
     { since: "s5" }),
 ];
 
-export type TargetId = typeof live[number]["id"];
-export const TARGET_IDS = live.map(t => t.id);
+export type TargetId = typeof LIVE_TARGETS[number]["id"];
+export const TARGET_IDS = LIVE_TARGETS.map(t => t.id);
 export const targetById = (id: string) => TARGETS.find(t => t.id === id);

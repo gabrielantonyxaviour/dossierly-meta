@@ -1,5 +1,6 @@
 import "./assistant-nolive";
 import { afterEach, expect, it, vi } from "vitest";
+import { GET as getThread } from "@/app/api/assistant/threads/[id]/route";
 import { POST } from "@/app/api/assistant/progress/route";
 import { chatClient } from "@/lib/assistant/chat-client";
 import { completedWalkthroughs } from "@/lib/assistant/guide/progress";
@@ -40,6 +41,26 @@ it("deduplicates concurrent completions, returns the first timestamp and saves o
     baseInput({ text: "How do I count my deadline?" }));
   expect(provider.calls).toHaveLength(0);
   expect(final.suggestions?.map(s => s.key)).toEqual(["assistant.suggest.route_tell", "assistant.suggest.route_show"]);
+});
+
+it("returns the appended completion note on the first thread GET after the progress POST", async () => {
+  const w = await world({ ASSISTANT_GUIDE: "on" });
+  const { thread, messageIds } = await chatClient(w.a, w.env).startTurn("sheet", null,
+    { text: "Show me in the app." }, { text: "Choose how the letter reached you." });
+  const res = await post(w.cookieA, { ...progress, thread_id: thread.id,
+    saved_ref: { collection: "deadlines", id: "ddl_sum" } });
+  expect(res.status).toBe(200);
+  const { message_id } = await res.json();
+  expect(message_id).toEqual(expect.any(String));
+  const read = await getThread(req(`/api/assistant/threads/${thread.id}`, w.cookieA),
+    { params: Promise.resolve({ id: thread.id }) });
+  expect(read.status).toBe(200);
+  expect((await read.json()).messages).toEqual([
+    ...messageIds.map(id => expect.objectContaining({ id })),
+    expect.objectContaining({ id: message_id, role: "assistant", blocks: [{
+      type: "walkthrough_done", walkthroughId: "count_deadline", steps: 7, deadlineId: "ddl_sum",
+    }] }),
+  ]);
 });
 
 it("checks the active person's deadline, its source letter and the chat before any write", async () => {
