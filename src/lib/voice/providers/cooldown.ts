@@ -10,6 +10,14 @@ const delays: Partial<Record<Failure, number>> = {
   timeout: 30_000, network: 30_000, unsupported: 86_400_000,
 };
 const cooling = new Map<string, Cooldown>();
+const persisted = new Set<string>();
+const pending = new Map<string, Promise<void>>();
+async function persist(key: string, write: () => Promise<void>) {
+  const next = (pending.get(key) ?? Promise.resolve()).then(write).catch(() => undefined);
+  pending.set(key, next);
+  await next;
+  if (pending.get(key) === next) pending.delete(key);
+}
 const strikes = new Map<string, number>();
 const history = new Map<string, { lastSuccess?: number; lastFailure?: Failure }>();
 const id = (p: SpeechProviderName, cap: Capability) => p + ":" + cap;
@@ -23,10 +31,14 @@ export async function hydrate(env: object | undefined, p: SpeechProviderName, ca
   if (!kv) return;
   const key = id(p, cap);
   try {
+    const before = history.get(key);
     const raw = await kv.get("voice:cool:" + key);
-    if (!raw) return;
+    if (!raw || history.get(key) !== before) return;
     const parsed = remote.safeParse(JSON.parse(raw));
     if (parsed.success && parsed.data.until > Date.now()) {
+      const recordedAt = parsed.data.until - delays[parsed.data.failure]!;
+      if (before?.lastSuccess !== undefined && before.lastSuccess >= recordedAt) return;
+      persisted.add(key);
       install(key, parsed.data);
       if (!history.has(key)) history.set(key, { lastFailure: parsed.data.failure });
     }
@@ -54,14 +66,24 @@ export async function recordFailure(
   const state = { until: Date.now() + ms, failure };
   install(failure === "unsupported" ? key + ":" + lang : key, state);
   if (failure === "quota" || failure === "auth") {
-    await voiceKv(env)?.put("voice:cool:" + key, JSON.stringify(state), { expirationTtl: ms / 1000 })
-      .catch(() => undefined);
+    const kv = voiceKv(env);
+    if (kv) {
+      persisted.add(key);
+      await persist(key, () => kv.put("voice:cool:" + key, JSON.stringify(state), { expirationTtl: ms / 1000 }));
+    }
   }
 }
 
-export function success(p: SpeechProviderName, cap: Capability) {
+export async function success(env: object | undefined, p: SpeechProviderName, cap: Capability, languages: string[]) {
   const key = id(p, cap);
   history.set(key, { ...history.get(key), lastSuccess: Date.now() });
+  strikes.delete(key);
+  cooling.delete(key);
+  for (const lang of languages) cooling.delete(key + ":" + lang);
+  const kv = voiceKv(env);
+  if (kv && persisted.delete(key)) {
+    await persist(key, () => kv.delete("voice:cool:" + key).catch(() => { persisted.add(key); }));
+  }
 }
 
 export function providerHistory(p: SpeechProviderName, cap: Capability) {
@@ -74,4 +96,9 @@ export function languageCooldowns(p: SpeechProviderName, cap: Capability) {
     .map(([k, v]) => [k.slice(prefix.length), { state: "cooling:" + v.failure, until: v.until }]));
 }
 
-export function resetVoiceBreakers() { cooling.clear(); strikes.clear(); history.clear(); }
+export function resetVoiceBreakers() {
+  cooling.clear();
+  strikes.clear();
+  history.clear();
+  persisted.clear();
+}

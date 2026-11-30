@@ -137,9 +137,17 @@ class LiveChain implements LiveAsr {
     const timeout = setTimeout(() => leg.fail(new DOMException("Speech connection timed out", "TimeoutError")),
       CONNECT_MS);
     try {
-      leg.live = provider.live(this.options, this.events(leg, () => clearTimeout(timeout)), this.userId);
+      let acknowledged = false;
+      const connected = () => {
+        if (acknowledged || leg.failed || this.stopped) return;
+        acknowledged = true;
+        clearTimeout(timeout);
+        const langs = this.options.languagesRequired ?? this.options.languageBias;
+        void success(this.env, provider.name, "stt_stream", [...langs, this.options.lang ?? "auto"].map(baseLanguage));
+      };
+      leg.live = provider.live(this.options, this.events(leg, connected), this.userId);
       const result = await Promise.race([leg.live.connect().then(() => null), failed]);
-      if (leg.live.state !== "handshaking") clearTimeout(timeout);
+      if (leg.live.state === "ready") connected();
       if (leg.failed || this.stopped) return { error: result ?? await failed, leg };
       leg.connected = true;
       for (const frame of this.audio.frames()) {
@@ -164,7 +172,6 @@ class LiveChain implements LiveAsr {
     const event = () => {
       if (leg.firstEvent === undefined) {
         leg.firstEvent = Date.now() - leg.startedAt;
-        success(leg.provider.name, "stt_stream");
       }
       this.audio.clear();
     };

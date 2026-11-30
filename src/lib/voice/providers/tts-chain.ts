@@ -72,7 +72,7 @@ export function ttsChainSession(env: EnvLike, candidates: TtsProvider[] | ((lang
           }
           if (!bytes) throw Object.assign(new TtsError("Speech output was empty", 502), { failure: "empty" });
           complete = true;
-          success(p.name, cap);
+          await success(env, p.name, cap, [lang]);
           return;
         } catch (error) {
           failure = failureOf(error, signal);

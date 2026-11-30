@@ -167,3 +167,19 @@ it.each(["900", "http-date"])("caps a %s Retry-After at five minutes", async hea
   await expect(collectAudio(stream)).rejects.toThrow();
   expect(coolingFor("sarvam", "tts")?.until).toBe(Date.now() + 300_000);
 });
+
+it("clears a successful probe in memory and KV while preserving unrelated cooldowns", async () => {
+  const env = freshLocalEnv();
+  await recordFailure(env, "openai", "stt", "pl", "unsupported");
+  await recordFailure(env, "openai", "stt", "en", "unsupported");
+  await recordFailure(env, "openai", "stt", "en", "auth");
+  await recordFailure(env, "openai", "tts", "en", "quota");
+  await transcribeChain(env, [recognizer("openai", async () => out)], clip);
+  expect(coolingFor("openai", "stt", ["en"])).toBeUndefined();
+  expect(coolingFor("openai", "stt", ["pl"])?.failure).toBe("unsupported");
+  resetVoiceBreakers();
+  await hydrate(env, "openai", "stt");
+  await hydrate(env, "openai", "tts");
+  expect(coolingFor("openai", "stt")).toBeUndefined();
+  expect(coolingFor("openai", "tts")?.failure).toBe("quota");
+});

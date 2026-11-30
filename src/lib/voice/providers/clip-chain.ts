@@ -38,7 +38,7 @@ export async function transcribeChain(env: EnvLike, providers: SttProvider[], cl
         throw Object.assign(new ModelError("Empty speech response", "invalid_output"), { failure: "empty" });
       }
       const costUsd = estimate;
-      success(p.name, "stt");
+      await success(env, p.name, "stt", [lang]);
       await log(p.name, out.model, { outcome: "ok", latency_ms: Date.now() - start,
         tokens_in: out.tokens?.tokensIn, tokens_out: out.tokens?.tokensOut,
         audio_sec: seconds, est_cost_usd: costUsd });
