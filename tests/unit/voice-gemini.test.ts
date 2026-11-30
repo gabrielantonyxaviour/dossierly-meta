@@ -36,6 +36,7 @@ describe("Gemini dedicated speech models", () => {
     }, request);
     expect(answer).toEqual({
       text: "Dzień dobry", language: "pl-PL", model: "gemini-3.5-transcribe-001", costUsd: 0.0008,
+      tokens: { tokensIn: 250, tokensOut: 25 },
     });
     const [url, init] = request.mock.calls[0];
     expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/" +
@@ -73,7 +74,8 @@ describe("Gemini dedicated speech models", () => {
         responseFormat: { audio: { mimeType: "AUDIO_L16", sampleRate: 24000 } } },
     });
     const prices = geminiTtsPrices();
-    expect(onUsage).toHaveBeenCalledWith((7 * prices.input + 125 * prices.output) / 1e6);
+    expect(onUsage).toHaveBeenCalledWith((7 * prices.input + 125 * prices.output) / 1e6,
+      { tokensIn: 7, tokensOut: 125 });
   });
 
   it("reads the configured voice and fails an incomplete stream after the received audio", async () => {
