@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { getActivePerson } from "@/lib/client/person";
 import { pointer } from "./guide/pointer-store";
 import { walkthrough } from "./guide/walkthrough-store";
 
@@ -39,19 +40,21 @@ function hydrate() {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
   const saved = read(() => JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "null") as
-    { open: boolean; threadId: string | null; at: number } | null, null);
+    { open: boolean; threadId: string | null; at: number; person?: string } | null, null);
   const fresh = saved && Date.now() - saved.at < KEEP_MS;
+  // A chat belongs to one person: after a switch (even across a reload) the saved chat is not reopened.
+  const samePerson = !saved?.person || saved.person === getActivePerson();
   state = {
     ...state,
     open: fresh ? saved.open : false,
-    threadId: fresh ? saved.threadId : null,
+    threadId: fresh && samePerson ? saved.threadId : null,
     eye: read(() => localStorage.getItem(EYE_KEY) !== "off", true),
     width: clampWidth(read(() => Number(localStorage.getItem(WIDTH_KEY)) || 400, 400)),
   };
 }
 
 function persist() {
-  const saved = { open: state.open, threadId: state.threadId, at: Date.now() };
+  const saved = { open: state.open, threadId: state.threadId, at: Date.now(), person: getActivePerson() };
   write(() => sessionStorage.setItem(OPEN_KEY, JSON.stringify(saved)));
 }
 

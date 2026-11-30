@@ -1,9 +1,10 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useDesk } from "../MilaSheet";
 import { mila, useMila } from "../store";
 import { useWalkthroughEngine } from "./engine";
+import { useWalkthrough } from "./walkthrough-store";
 import { Pointer } from "./Pointer";
 import { StepCard, type StepCardActions, type StepCardView } from "./StepCard";
 import "./guide.css";
@@ -36,6 +37,16 @@ function useCardPlace(): "chat" | "top" | "float" {
 
 export function AssistLayer() {
   const { view, act, pointer } = useWalkthroughEngine();
+  const run = useWalkthrough();
+  const had = useRef(false);
+  // When a run ends: the sheet comes back, and the chat re-reads its messages so "Walked through" shows at once.
+  useEffect(() => {
+    if (run) { had.current = true; return; }
+    if (!had.current) return;
+    had.current = false;
+    mila.restore();
+    window.dispatchEvent(new Event("dossierly:mila-thread-refresh"));
+  }, [run]);
   const place = useCardPlace();
   const over = useSyncExternalStore(
     (l) => { const o = new MutationObserver(l); o.observe(document.body, { childList: true, subtree: false }); return () => o.disconnect(); },
