@@ -6,6 +6,8 @@ export type BillingStatus = {
   planName: string;
   expiresAt: string | null;
   renewalDue: boolean;
+  /** A free trial: Household features until expiresAt; lettersLeft counts its letter cap. */
+  trial: boolean;
   lettersUsed: number;
   freeLetters: number;
   lettersLeft: number | null;

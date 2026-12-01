@@ -4,6 +4,7 @@ import { randomId } from "@/lib/server/util";
 export type AuditAction =
   | "whitelist.add" | "whitelist.remove" | "whitelist.used"
   | "promo.add" | "promo.disable" | "promo.used"
+  | "trial.add" | "trial.remove" | "trial.disable" | "trial.started"
   | "admin.denied";
 
 export type AuditEvent = { id: string; at: string; actor: string; action: AuditAction; subject: string; detail: string };

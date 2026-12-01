@@ -4,6 +4,7 @@ import { Button, Card, ErrorState, InlineError, Pill, Section, Segmented, Skelet
 import { DatePicker } from "@/components/ui/DatePicker";
 import { friendlyError } from "@/lib/client/api";
 import { adminApi, day, grantLabel, type Grant, type Summary } from "./types";
+import { TrialSection } from "./TrialSection";
 import "@/components/ui/shell.css";
 import "./admin.css";
 
@@ -27,6 +28,7 @@ export function AdminScreen() {
   return (
     <div className="sh-page sh-page--wide ad">
       <TopBar title="Admin" back={{ href: "/app", label: "App" }} sub="Free access and offers for Dossierly. Every change is written to the audit log." />
+      <TrialSection trials={data.trials ?? []} onDone={load} toast={toast} />
       <Section title="Email whitelist"><WhitelistForm onDone={load} toast={toast} />
         <Card flush className="ad-list">
           {data.whitelist.length === 0 && <p className="ad-empty">No entries yet.</p>}

@@ -23,11 +23,13 @@ export const CHAT = {
   maxSearchChars: 80,
 } as const;
 
-export type AssistantPlan = "free" | "one_case" | "household_year";
+export type AssistantPlan = "free" | "trial" | "one_case" | "household_year";
 
 /** Defaults from 4.7. The numbers are pricing, so they are Gabriel's to confirm; nothing public changes until then. */
 export const ALLOWANCE: Record<AssistantPlan, { questionsPerDay: number; burstPerMinute: number }> = {
   free: { questionsPerDay: 10, burstPerMinute: 6 },
+  /** A 3-day trial: every feature, a nominal cap (Gabriel, 1 Dec 2026). */
+  trial: { questionsPerDay: 40, burstPerMinute: 10 },
   one_case: { questionsPerDay: 60, burstPerMinute: 12 },
   household_year: { questionsPerDay: 120, burstPerMinute: 12 },
 };
@@ -35,7 +37,8 @@ export const ALLOWANCE: Record<AssistantPlan, { questionsPerDay: number; burstPe
 /** Mila's model spend is also capped on its own so chat cannot starve letter reading. */
 export const ASSISTANT_DAILY_USD_CAP_DEFAULT = 1.5;
 
-/** The judge plan behaves like One case. */
-export function planOf(kind: string | undefined): AssistantPlan {
+/** The judge plan behaves like One case; a trial has its own allowance whatever plan it unlocks. */
+export function planOf(kind: string | undefined, trial = false): AssistantPlan {
+  if (trial && kind !== "judge") return "trial";
   return kind === "household_year" ? "household_year" : kind === "one_case" || kind === "judge" ? "one_case" : "free";
 }

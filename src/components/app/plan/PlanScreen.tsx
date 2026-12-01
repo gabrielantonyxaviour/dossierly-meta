@@ -50,7 +50,7 @@ export function PlanScreen() {
     let n = 0;
     const id = window.setInterval(async () => {
       const s = await load();
-      if ((s && s.plan !== "free") || ++n >= 20) { setWaiting(false); window.clearInterval(id); }
+      if ((s && s.plan !== "free" && !s.trial) || ++n >= 20) { setWaiting(false); window.clearInterval(id); }
     }, 2000);
     return () => window.clearInterval(id);
   }, [paid, load]);
@@ -60,7 +60,11 @@ export function PlanScreen() {
   if (!status && loadError) return <div className="sh-page"><ErrorState message={loadError} onRetry={() => void load()} /></div>;
   if (!status) return <div className="sh-page"><div style={{ height: 56 }} /><Skeleton h={40} w="50%" /><Skeleton h={140} r={20} /><Skeleton h={220} r={20} /></div>;
 
-  const founding = status.plan === "free" && status.foundingSeatsLeft > 0;
+  // A trial is not a purchase: it keeps the founding price and the plan choice open.
+  const canBuy = status.plan === "free" || status.trial;
+  const paidPlan = status.plan !== "free" && !status.trial;
+  const founding = canBuy && status.foundingSeatsLeft > 0;
+  const time = (iso: string) => new Date(iso).toLocaleString(LOCALE_TAGS[locale], { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const casePrice = founding ? status.foundingPriceGrosz : status.prices.oneCaseGrosz;
   const validCode = code.trim() === "" || REF.test(code.trim());
   const pay = async () => {
@@ -81,23 +85,26 @@ export function PlanScreen() {
       <TopBar title={t("title")} back={{ href: "/app", label: t("back") }} />
 
       {paid && (
-        <Card className={`pl-paid ${status.plan !== "free" ? "is-ok" : ""}`} role="status">
-          {status.plan !== "free" ? <><Icon name="check" size={18} /><span>{t("paidOk", { plan: status.planName })}</span></>
+        <Card className={`pl-paid ${paidPlan ? "is-ok" : ""}`} role="status">
+          {paidPlan ? <><Icon name="check" size={18} /><span>{t("paidOk", { plan: status.planName })}</span></>
             : waiting ? <><span className="ui-spin" aria-hidden="true" /><span>{t("paidWaiting")}</span></>
             : <span>{t("paidLate")}</span>}
         </Card>
       )}
 
       <Card className="pl-current">
-        <div className="pl-current-top"><span className="ui-meta">{t("current")}</span><Pill tone={status.plan === "free" ? "neutral" : "ok"}>{status.plan === "free" ? t("free") : status.planName}</Pill></div>
+        <div className="pl-current-top"><span className="ui-meta">{t("current")}</span><Pill tone={status.plan === "free" ? "neutral" : "ok"}>{status.plan === "free" ? t("free") : status.trial ? t("trial") : status.planName}</Pill></div>
         {status.plan === "free" && <p className="pl-big">{t("lettersLeft", { n: status.lettersLeft ?? 0, of: status.freeLetters })}</p>}
-        {status.plan !== "free" && status.expiresAt && <p className="pl-big">{t("until", { date: date(status.expiresAt) })}</p>}
+        {status.trial && status.expiresAt && <p className="pl-big">{t("trialUntil", { time: time(status.expiresAt) })}</p>}
+        {status.trial && <p className="ui-meta">{t("trialNote", { n: status.lettersLeft ?? 0 })}</p>}
+        {paidPlan && status.expiresAt && <p className="pl-big">{t("until", { date: date(status.expiresAt) })}</p>}
         {status.renewalDue && <p className="pl-warn">{t("renewalDue")}</p>}
         {status.household && <p className="ui-meta">{t("members", { n: status.household.members.length + 1, of: status.household.limit })}</p>}
       </Card>
 
-      {status.plan === "free" && (
+      {canBuy && (
         <>
+          {status.trial && <p className="pl-keep">{t("trialKeep")}</p>}
           {founding && (
             <div className="pl-founding"><b>{t("foundingTitle", { price: zl(status.foundingPriceGrosz) })}</b><span>{t("foundingLeft", { n: status.foundingSeatsLeft, of: status.foundingCap })}</span></div>
           )}

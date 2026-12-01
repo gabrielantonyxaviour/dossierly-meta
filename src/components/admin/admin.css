@@ -13,4 +13,7 @@
 .ad-main span { font-size: var(--t-sm); color: var(--ink-3); overflow-wrap: anywhere; }
 .ad-code { font-family: var(--mono); letter-spacing: 0.04em; }
 .ad-when { font-size: var(--t-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-@media (max-width: 520px) { .ad-row { grid-template-columns: minmax(0, 1fr) auto; } .ad-row .ui-btn { grid-column: 1 / -1; justify-self: start; } }
+.ad-row--trial { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.ad-link { font-size: var(--t-sm); letter-spacing: 0; }
+.ad-hint { margin: 0; font-size: var(--t-sm); color: var(--ink-2); }
+@media (max-width: 520px) { .ad-row, .ad-row--trial { grid-template-columns: minmax(0, 1fr) auto; } .ad-row .ui-btn { grid-column: 1 / -1; justify-self: start; } }

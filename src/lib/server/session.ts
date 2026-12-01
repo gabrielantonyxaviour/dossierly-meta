@@ -12,7 +12,7 @@ export const SAMPLE_USER_ID = "sample-arjun";
 const MAX_AGE = 60 * 60 * 24 * 400;
 
 export type PlanKind = "free" | "one_case" | "household_year" | "judge";
-export type Plan = { kind: PlanKind; creditsLeft: number; expiresAt?: string | null; family?: boolean };
+export type Plan = { kind: PlanKind; creditsLeft: number; expiresAt?: string | null; family?: boolean; trial?: boolean };
 export type AccountKind = "email" | "passkey" | "device";
 export type ActiveCase = "own" | "sample";
 
@@ -83,6 +83,7 @@ export async function loadUserState(env: Env, userId: string): Promise<UserState
       creditsLeft: row.credits,
       expiresAt: paid.expiresAt ? new Date(paid.expiresAt).toISOString() : null,
       family: paid.kind === "household_year",
+      ...(paid.trial && !judge ? { trial: true } : {}),
     },
     planChosen: row.plan_chosen === 1,
     lettersUsed: row.letters_used,

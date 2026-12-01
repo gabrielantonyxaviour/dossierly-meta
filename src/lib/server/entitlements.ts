@@ -1,5 +1,6 @@
 import { activeEntitlement, legacyPass, type Active } from "@/lib/billing/store";
 import { FREE_LETTERS, type PlanKind } from "@/lib/billing/plans";
+import { TRIAL_LETTERS } from "@/lib/billing/trials";
 import type { Env } from "./env";
 import { ApiError } from "./http";
 import { removePerson } from "@/lib/account/remove-person";
@@ -9,23 +10,26 @@ import { addPerson } from "@/lib/people/store";
 import { displayName, householdCases } from "@/lib/people/summary";
 
 export const LETTER_LIMIT_MESSAGE = `You have used your ${FREE_LETTERS} free letters. Choose One case or Household year to read more.`;
+export const TRIAL_LETTER_MESSAGE = `Your free trial covers ${TRIAL_LETTERS} letters. Choose One case or Household year to read more.`;
 
 /** The plan that applies to an account right now. Expired and revoked grants fall back to free. */
-export async function resolvePlan(env: Env, accountId: string, now = Date.now()): Promise<{ kind: PlanKind; expiresAt: number | null; peopleLimit: number }> {
+export async function resolvePlan(env: Env, accountId: string, now = Date.now()): Promise<{ kind: PlanKind; expiresAt: number | null; peopleLimit: number; trial: boolean }> {
   const a: Active | null = (await activeEntitlement(env, accountId, now)) ?? (await legacyPass(env, accountId, now));
-  if (!a) return { kind: "free", expiresAt: null, peopleLimit: 1 };
-  return { kind: a.plan, expiresAt: a.expiresAt === Number.MAX_SAFE_INTEGER ? null : a.expiresAt, peopleLimit: a.peopleLimit };
+  if (!a) return { kind: "free", expiresAt: null, peopleLimit: 1, trial: false };
+  return { kind: a.plan, expiresAt: a.expiresAt === Number.MAX_SAFE_INTEGER ? null : a.expiresAt, peopleLimit: a.peopleLimit, trial: !!a.trial };
 }
 
-/** Free accounts read FREE_LETTERS letters over their lifetime; any live paid plan is unlimited. */
-export function letterAllowed(plan: { kind: string }, lettersUsed: number): boolean {
-  return plan.kind !== "free" || lettersUsed < FREE_LETTERS;
+/** Free accounts read FREE_LETTERS letters over their lifetime; a trial TRIAL_LETTERS; any live paid plan is unlimited. */
+export function letterAllowed(plan: { kind: string; trial?: boolean }, lettersUsed: number): boolean {
+  if (plan.kind === "free") return lettersUsed < FREE_LETTERS;
+  return !plan.trial || lettersUsed < TRIAL_LETTERS;
 }
 
 /** Throws 402 `payment_required` when the free allowance is used up and no paid plan is live. */
 export async function assertCanReadLetter(env: Env, accountId: string, lettersUsed: number): Promise<void> {
-  if (letterAllowed(await resolvePlan(env, accountId), lettersUsed)) return;
-  throw new ApiError(402, LETTER_LIMIT_MESSAGE, "payment_required");
+  const plan = await resolvePlan(env, accountId);
+  if (letterAllowed(plan, lettersUsed)) return;
+  throw new ApiError(402, plan.trial ? TRIAL_LETTER_MESSAGE : LETTER_LIMIT_MESSAGE, "payment_required");
 }
 
 export type Member = { id: string; name: string };

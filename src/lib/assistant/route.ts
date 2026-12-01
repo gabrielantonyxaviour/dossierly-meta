@@ -37,7 +37,7 @@ export async function assistantGate(req: Request, opts: { write: boolean }): Pro
   return {
     guide: await guideEnabled(env, state).catch(() => false),
     env, userId: person.userId, accountId: person.accountId, personId: person.personId,
-    plan: planOf(person.plan.kind), sample: person.userId === SAMPLE_USER_ID,
+    plan: planOf(person.plan.kind, !!person.plan.trial), sample: person.userId === SAMPLE_USER_ID,
   };
 }
 

@@ -4,6 +4,7 @@ import { ApiError } from "./http";
 import { accountFromCookie, sessionCookie } from "./session";
 import { emailAccount } from "./email-accounts";
 import { applyWhitelist } from "@/lib/admin/whitelist";
+import { applyEmailTrial } from "@/lib/billing/trials";
 import { requireEmailDelivery, sendEmailCode, type SendCode } from "./email-delivery";
 import { rateLimit } from "./ratelimit";
 import { bytesToHex, hmacSha256, randomId, sha256Hex, timingSafeEqual } from "./util";
@@ -90,5 +91,6 @@ export async function verifyEmailCode(env: Env, req: Request, input: unknown, no
   const userId = await emailAccount(env, row.email, attachId, now);
   // Sign-up and sign-in alike: a whitelist entry applies once. A failure here must never block the sign-in.
   await applyWhitelist(env, userId, row.email, now).catch(() => false);
+  await applyEmailTrial(env, userId, row.email, now).catch(() => false);
   return { userId, cookie: await sessionCookie(userId, env), clearChallenge: challengeCookie(env, "", 0) };
 }

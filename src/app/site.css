@@ -90,6 +90,13 @@
 .auth-heading strong { font-weight: 500; color: var(--ink); }
 .auth-legal { margin: 0; text-align: center; text-wrap: balance; }
 .auth-legal a { color: inherit; text-underline-offset: 3px; }
+/* A trial share link: the same focused card, centred copy, full-width actions. */
+.trial-card { text-align: center; gap: 16px; }
+.trial-sub { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+.trial-actions { display: grid; gap: 10px; margin-top: 8px; }
+.trial-actions .btn { width: 100%; justify-content: center; }
+.trial-on { margin: 0; font-weight: 500; }
+.trial-error { margin: 0; color: var(--ink-2); font-size: var(--t-sm, 0.875rem); }
 .compare { max-width: 920px; margin: 80px auto 0; }
 .compare h2 { text-align: center; margin-bottom: 20px; }
 .compare-scroll { overflow-x: auto; border-radius: var(--radius-lg); box-shadow: var(--ring); background: var(--surface); }

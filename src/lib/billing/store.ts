@@ -2,16 +2,19 @@ import type { Env } from "@/lib/server/env";
 import { randomId } from "@/lib/server/util";
 import { FOUNDING_CAP, RENEWAL_WINDOW_DAYS, type PaidPlan } from "./plans";
 
-export type Active = { plan: PaidPlan; expiresAt: number; peopleLimit: number };
+/** `trial`: every live grant of this plan is a free trial (source 'trial'), so it ends soon and has a usage cap. */
+export type Active = { plan: PaidPlan; expiresAt: number; peopleLimit: number; trial?: boolean };
 
 /** The best live entitlement: household beats one case; expiry is the latest end among that plan's grants. */
 export async function activeEntitlement(env: Env, userId: string, now = Date.now()): Promise<Active | null> {
   const row = await env.DB.prepare(
-    `SELECT plan, people_limit, (SELECT MAX(expires_at) FROM entitlements e2 WHERE e2.user_id = e.user_id AND e2.plan = e.plan AND e2.revoked_at IS NULL) AS last_end
-     FROM entitlements e WHERE user_id = ? AND revoked_at IS NULL AND starts_at <= ? AND expires_at > ?
+    `SELECT plan, people_limit, (SELECT MAX(expires_at) FROM entitlements e2 WHERE e2.user_id = e.user_id AND e2.plan = e.plan AND e2.revoked_at IS NULL) AS last_end,
+       (SELECT COUNT(*) FROM entitlements e3 WHERE e3.user_id = e.user_id AND e3.plan = e.plan AND e3.revoked_at IS NULL
+          AND e3.source <> 'trial' AND e3.starts_at <= ?2 AND e3.expires_at > ?2) AS paid_live
+     FROM entitlements e WHERE user_id = ?1 AND revoked_at IS NULL AND starts_at <= ?2 AND expires_at > ?2
      ORDER BY (plan = 'household_year') DESC, expires_at DESC LIMIT 1`,
-  ).bind(userId, now, now).first<{ plan: PaidPlan; people_limit: number; last_end: number }>();
-  return row ? { plan: row.plan, expiresAt: row.last_end, peopleLimit: row.people_limit } : null;
+  ).bind(userId, now).first<{ plan: PaidPlan; people_limit: number; last_end: number; paid_live: number }>();
+  return row ? { plan: row.plan, expiresAt: row.last_end, peopleLimit: row.people_limit, ...(row.paid_live === 0 ? { trial: true } : {}) } : null;
 }
 
 /** Legacy rows written before billing existed: an unexpired `case_pass` counts as One case. */
@@ -66,4 +69,4 @@ export async function addCredit(env: Env, userId: string, delta: number, reason:
 }
 
 export const renewalDue = (a: Active | null, now = Date.now()): boolean =>
-  !!a && a.plan === "household_year" && a.expiresAt - now <= RENEWAL_WINDOW_DAYS * 86_400_000;
+  !!a && a.plan === "household_year" && !a.trial && a.expiresAt - now <= RENEWAL_WINDOW_DAYS * 86_400_000;

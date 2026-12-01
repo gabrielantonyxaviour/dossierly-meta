@@ -21,7 +21,7 @@ export function useAccountState(): AccountState {
 
 /** Only same-site paths under /app are allowed as a post-sign-in destination. */
 export function safeNext(raw: string | null | undefined): string {
-  if (!raw || !(raw.startsWith("/app") || raw === "/plan" || raw.startsWith("/plan?")) || raw.startsWith("//")) return "/app";
+  if (!raw || !(raw.startsWith("/app") || raw === "/plan" || raw.startsWith("/plan?") || /^\/trial\/[A-Za-z0-9_-]{8,64}$/.test(raw)) || raw.startsWith("//")) return "/app";
   return raw;
 }
 

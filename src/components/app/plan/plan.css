@@ -6,6 +6,7 @@
 .pl-current-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pl-big { margin: 4px 0 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
 .pl-warn { margin: 0; color: var(--user); font-size: var(--t-md); }
+.pl-keep { margin: 4px 0 0; font-size: var(--t-md); color: var(--ink-2); }
 .pl-founding { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 14px 16px; border-radius: var(--radius); background: var(--user-soft); box-shadow: 0 0 0 1px var(--user-line); color: var(--ink-2); font-size: var(--t-md); }
 .pl-founding b { color: var(--user); }
 .pl-options { display: grid; gap: 10px; }
