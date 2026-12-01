@@ -36,16 +36,22 @@ async function dodo<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 const items = <T>(r: { items?: T[]; data?: T[] } | T[]): T[] => (Array.isArray(r) ? r : (r.items ?? r.data ?? []));
 
-/** Presigned upload: Dodo returns a URL valid for 60 s; the image is PUT to it as-is. */
-async function upload(path: string, file: string) {
-  const { url } = await dodo<{ url: string }>("PUT", path);
+/**
+ * Presigned upload: Dodo returns a URL valid for 60 s and an image id. The file is PUT to the URL, and the image only
+ * shows once the product or brand is PATCHed with that image id (checked live, 1 Dec 2026).
+ */
+async function upload(kind: "products" | "brands", id: string, file: string) {
+  const { url, image_id } = await dodo<{ url: string; image_id: string }>("PUT", `/${kind}/${id}/images${kind === "products" ? "?force_update=true" : ""}`);
   const res = await fetch(url, { method: "PUT", headers: { "content-type": "image/png" }, body: readFileSync(join(ROOT, file)) });
-  if (!res.ok) throw new Error(`image upload for ${path} -> ${res.status}`);
+  if (!res.ok) throw new Error(`image upload for ${kind}/${id} -> ${res.status}`);
+  await dodo("PATCH", `/${kind}/${id}`, { image_id });
 }
 
 type Brand = { brand_id: string; name?: string | null; image?: string | null; verification_status?: string };
 async function brand(): Promise<string> {
-  const found = items(await dodo<{ items?: Brand[] }>("GET", "/brands")).find((b) => /^dossierly$/i.test(b.name ?? ""));
+  // Two brands are named Dossierly; the live products use this one (verified). Newer ids sort later.
+  const found = items(await dodo<{ items?: Brand[] }>("GET", "/brands")).find((b) => b.brand_id === "brnd_0NsCUNzqvmMGprcQXRxil")
+    ?? items(await dodo<{ items?: Brand[] }>("GET", "/brands")).find((b) => /^dossierly$/i.test(b.name ?? ""));
   const b = found ?? await dodo<Brand>("POST", "/brands", {
     name: "Dossierly",
     description: "Your AI caseworker for residence cases in Poland: letters explained, deadlines counted, help at the office counter.",
@@ -53,7 +59,7 @@ async function brand(): Promise<string> {
     support_email: "gabriel@larinova.com",
     statement_descriptor: "DOSSIERLY",
   });
-  if (!found || !b.image) await upload(`/brands/${b.brand_id}/images`, "public/brand/dodo/brand-logo.png");
+  if (!found || !b.image) await upload("brands", b.brand_id, "public/brand/dodo/brand-logo.png");
   say(`${found ? "exists " : "created"} brand ${b.brand_id} (verification: ${b.verification_status ?? "unknown"})`);
   return b.brand_id;
 }
@@ -71,13 +77,14 @@ async function products(brandId: string): Promise<Record<string, string>> {
   const all = items(await dodo<{ items?: Product[] }>("GET", "/products?page_size=100"));
   const out: Record<string, string> = {};
   for (const p of PLANS) {
-    const found = all.find((x) => x.metadata?.app === "dossierly" && x.metadata?.plan === p.plan);
+    // The first live One case was labelled plan "case"; FOUNDING100 points at it, so it is the one to keep.
+    const found = all.find((x) => x.metadata?.app === "dossierly" && (x.metadata?.plan === p.plan || (p.plan === "one_case" && x.metadata?.plan === "case")));
     const prod = found ?? await dodo<Product>("POST", "/products", {
       name: p.name, description: p.description, tax_category: "saas", brand_id: brandId,
       price: { type: "one_time_price", price: p.grosz, currency: "PLN", discount: 0, purchasing_power_parity: false, tax_inclusive: true, pay_what_you_want: false },
       metadata: { app: "dossierly", plan: p.plan },
     });
-    if (!found || !prod.image) await upload(`/products/${prod.product_id}/images?force_update=true`, p.image);
+    if (!found || !prod.image) await upload("products", prod.product_id, p.image);
     out[p.plan] = prod.product_id;
     say(`${found ? "exists " : "created"} product ${p.plan} ${prod.product_id}`);
   }
