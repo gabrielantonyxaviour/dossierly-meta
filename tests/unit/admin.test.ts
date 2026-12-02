@@ -153,6 +153,17 @@ describe("whitelist", () => {
     expect(au!.n).toBe(1);
   });
 
+  it("applies at once when the email already has an account (no new sign-in needed), and only once", async () => {
+    const a = await admin();
+    const email = uniq("existing");
+    const id = await emailAccount(env, email, null, Date.now());
+    const entry = await (await call(wlPost, "POST", a.cookie, { email, grant: { kind: "household_year" } })).json();
+    expect(entry).toMatchObject({ usedByAccount: id });
+    expect(entry.usedAt).not.toBeNull();
+    expect(await resolvePlan(env, id)).toMatchObject({ kind: "household_year", peopleLimit: 4 });
+    expect(await applyWhitelist(env, id, email)).toBe(false);
+  });
+
   it("applies through the real email sign-in, once, however many times the person signs in", async () => {
     const a = await admin();
     const email = uniq("flow");

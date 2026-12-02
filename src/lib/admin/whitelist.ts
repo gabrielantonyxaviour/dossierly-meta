@@ -53,6 +53,9 @@ export async function addWhitelist(env: Env, actor: string, input: z.infer<typeo
   ).bind(id, input.email, input.grant.kind, value, input.grantExpiresAt ?? null, input.entryExpiresAt ?? null, input.note, actor, now).run();
   if (!r.meta?.changes) throw new ApiError(409, "That email is already on the whitelist. Remove it first to change it.", "whitelist_exists");
   await writeAudit(env, actor, "whitelist.add", input.email, `${input.grant.kind}${value ? ` ${value}%` : ""}`, now);
+  // Someone already signed up (and still signed in) never verifies an email again, so apply the grant now.
+  const account = await env.DB.prepare("SELECT user_id FROM email_identities WHERE email = ?").bind(input.email).first<{ user_id: string }>();
+  if (account) await applyWhitelist(env, account.user_id, input.email, now);
   const row = await env.DB.prepare("SELECT * FROM email_whitelist WHERE id = ?").bind(id).first<Row>();
   return toEntry(row as Row);
 }
