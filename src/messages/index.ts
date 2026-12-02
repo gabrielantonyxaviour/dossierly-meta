@@ -10,6 +10,7 @@ import enCommon from "./en/common.json";
 import enConnections from "./en/connections.json";
 import enCounter from "./en/counter.json";
 import enErrors from "./en/errors.json";
+import enExplain from "./en/explain.json";
 import enHelp from "./en/help.json";
 import enHome from "./en/home.json";
 import enLanding from "./en/landing.json";
@@ -45,6 +46,7 @@ import hiCommon from "./hi/common.json";
 import hiConnections from "./hi/connections.json";
 import hiCounter from "./hi/counter.json";
 import hiErrors from "./hi/errors.json";
+import hiExplain from "./hi/explain.json";
 import hiHelp from "./hi/help.json";
 import hiHome from "./hi/home.json";
 import hiLanding from "./hi/landing.json";
@@ -80,6 +82,7 @@ import ukCommon from "./uk/common.json";
 import ukConnections from "./uk/connections.json";
 import ukCounter from "./uk/counter.json";
 import ukErrors from "./uk/errors.json";
+import ukExplain from "./uk/explain.json";
 import ukHelp from "./uk/help.json";
 import ukHome from "./uk/home.json";
 import ukLanding from "./uk/landing.json";
@@ -115,6 +118,7 @@ import taCommon from "./ta/common.json";
 import taConnections from "./ta/connections.json";
 import taCounter from "./ta/counter.json";
 import taErrors from "./ta/errors.json";
+import taExplain from "./ta/explain.json";
 import taHelp from "./ta/help.json";
 import taHome from "./ta/home.json";
 import taLanding from "./ta/landing.json";
@@ -143,13 +147,13 @@ import taUi from "./ta/ui.json";
 import taVisit from "./ta/visit.json";
 import taVoice from "./ta/voice.json";
 
-const en = { "assistant": enAssistant, "auth": enAuth, "case": enCase, "chat": enChat, "common": enCommon, "connections": enConnections, "counter": enCounter, "errors": enErrors, "help": enHelp, "home": enHome, "landing": enLanding, "legal": enLegal, "letters": enLetters, "look": enLook, "mos": enMos, "notifications": enNotifications, "onboarding": enOnboarding, "people": enPeople, "photo": enPhoto, "plan": enPlan, "prepare": enPrepare, "pricing": enPricing, "ready": enReady, "rehearse": enRehearse, "residence": enResidence, "review": enReview, "settings": enSettings, "setup": enSetup, "shell": enShell, "site": enSite, "time": enTime, "tour": enTour, "ui": enUi, "visit": enVisit, "voice": enVoice } as const;
+const en = { "assistant": enAssistant, "auth": enAuth, "case": enCase, "chat": enChat, "common": enCommon, "connections": enConnections, "counter": enCounter, "errors": enErrors, "explain": enExplain, "help": enHelp, "home": enHome, "landing": enLanding, "legal": enLegal, "letters": enLetters, "look": enLook, "mos": enMos, "notifications": enNotifications, "onboarding": enOnboarding, "people": enPeople, "photo": enPhoto, "plan": enPlan, "prepare": enPrepare, "pricing": enPricing, "ready": enReady, "rehearse": enRehearse, "residence": enResidence, "review": enReview, "settings": enSettings, "setup": enSetup, "shell": enShell, "site": enSite, "time": enTime, "tour": enTour, "ui": enUi, "visit": enVisit, "voice": enVoice } as const;
 export type Namespace = keyof typeof en;
 type Dict = { [N in Namespace]?: Record<string, string> };
 
 export const MESSAGES: Record<Locale, Dict> & { en: typeof en } = {
   en,
-  hi: { "assistant": hiAssistant, "auth": hiAuth, "case": hiCase, "chat": hiChat, "common": hiCommon, "connections": hiConnections, "counter": hiCounter, "errors": hiErrors, "help": hiHelp, "home": hiHome, "landing": hiLanding, "legal": hiLegal, "letters": hiLetters, "look": hiLook, "mos": hiMos, "notifications": hiNotifications, "onboarding": hiOnboarding, "people": hiPeople, "photo": hiPhoto, "plan": hiPlan, "prepare": hiPrepare, "pricing": hiPricing, "ready": hiReady, "rehearse": hiRehearse, "residence": hiResidence, "review": hiReview, "settings": hiSettings, "setup": hiSetup, "shell": hiShell, "site": hiSite, "time": hiTime, "tour": hiTour, "ui": hiUi, "visit": hiVisit, "voice": hiVoice },
-  uk: { "assistant": ukAssistant, "auth": ukAuth, "case": ukCase, "chat": ukChat, "common": ukCommon, "connections": ukConnections, "counter": ukCounter, "errors": ukErrors, "help": ukHelp, "home": ukHome, "landing": ukLanding, "legal": ukLegal, "letters": ukLetters, "look": ukLook, "mos": ukMos, "notifications": ukNotifications, "onboarding": ukOnboarding, "people": ukPeople, "photo": ukPhoto, "plan": ukPlan, "prepare": ukPrepare, "pricing": ukPricing, "ready": ukReady, "rehearse": ukRehearse, "residence": ukResidence, "review": ukReview, "settings": ukSettings, "setup": ukSetup, "shell": ukShell, "site": ukSite, "time": ukTime, "tour": ukTour, "ui": ukUi, "visit": ukVisit, "voice": ukVoice },
-  ta: { "assistant": taAssistant, "auth": taAuth, "case": taCase, "chat": taChat, "common": taCommon, "connections": taConnections, "counter": taCounter, "errors": taErrors, "help": taHelp, "home": taHome, "landing": taLanding, "legal": taLegal, "letters": taLetters, "look": taLook, "mos": taMos, "notifications": taNotifications, "onboarding": taOnboarding, "people": taPeople, "photo": taPhoto, "plan": taPlan, "prepare": taPrepare, "pricing": taPricing, "ready": taReady, "rehearse": taRehearse, "residence": taResidence, "review": taReview, "settings": taSettings, "setup": taSetup, "shell": taShell, "site": taSite, "time": taTime, "tour": taTour, "ui": taUi, "visit": taVisit, "voice": taVoice },
+  hi: { "assistant": hiAssistant, "auth": hiAuth, "case": hiCase, "chat": hiChat, "common": hiCommon, "connections": hiConnections, "counter": hiCounter, "errors": hiErrors, "explain": hiExplain, "help": hiHelp, "home": hiHome, "landing": hiLanding, "legal": hiLegal, "letters": hiLetters, "look": hiLook, "mos": hiMos, "notifications": hiNotifications, "onboarding": hiOnboarding, "people": hiPeople, "photo": hiPhoto, "plan": hiPlan, "prepare": hiPrepare, "pricing": hiPricing, "ready": hiReady, "rehearse": hiRehearse, "residence": hiResidence, "review": hiReview, "settings": hiSettings, "setup": hiSetup, "shell": hiShell, "site": hiSite, "time": hiTime, "tour": hiTour, "ui": hiUi, "visit": hiVisit, "voice": hiVoice },
+  uk: { "assistant": ukAssistant, "auth": ukAuth, "case": ukCase, "chat": ukChat, "common": ukCommon, "connections": ukConnections, "counter": ukCounter, "errors": ukErrors, "explain": ukExplain, "help": ukHelp, "home": ukHome, "landing": ukLanding, "legal": ukLegal, "letters": ukLetters, "look": ukLook, "mos": ukMos, "notifications": ukNotifications, "onboarding": ukOnboarding, "people": ukPeople, "photo": ukPhoto, "plan": ukPlan, "prepare": ukPrepare, "pricing": ukPricing, "ready": ukReady, "rehearse": ukRehearse, "residence": ukResidence, "review": ukReview, "settings": ukSettings, "setup": ukSetup, "shell": ukShell, "site": ukSite, "time": ukTime, "tour": ukTour, "ui": ukUi, "visit": ukVisit, "voice": ukVoice },
+  ta: { "assistant": taAssistant, "auth": taAuth, "case": taCase, "chat": taChat, "common": taCommon, "connections": taConnections, "counter": taCounter, "errors": taErrors, "explain": taExplain, "help": taHelp, "home": taHome, "landing": taLanding, "legal": taLegal, "letters": taLetters, "look": taLook, "mos": taMos, "notifications": taNotifications, "onboarding": taOnboarding, "people": taPeople, "photo": taPhoto, "plan": taPlan, "prepare": taPrepare, "pricing": taPricing, "ready": taReady, "rehearse": taRehearse, "residence": taResidence, "review": taReview, "settings": taSettings, "setup": taSetup, "shell": taShell, "site": taSite, "time": taTime, "tour": taTour, "ui": taUi, "visit": taVisit, "voice": taVoice },
 };

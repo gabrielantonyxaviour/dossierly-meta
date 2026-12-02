@@ -19,7 +19,22 @@
 .rp-path-head b { overflow-wrap: anywhere; }
 
 /* Checklist rows with a real tick button */
-.rs-check-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.rs-check-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 0 14px 0 0; border-bottom: 1px solid var(--line); transition: background var(--d-2); }
+.rs-check-row:hover { background: var(--surface-2); }
+.rs-check-open { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; min-width: 0; padding: 12px 0 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rs-check-open:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: -2px; border-radius: 8px; }
+.rs-check-mark { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: transparent; box-shadow: inset 0 0 0 1.8px var(--line-strong); }
+.rs-check-row.is-done .rs-check-mark { background: var(--ok); color: var(--bg); box-shadow: none; }
+.rs-check-chev { display: grid; color: var(--ink-3); }
+.rs-ask-list { justify-self: start; align-self: flex-start; }
+/* The explanation sheet for one item */
+.rs-explain { display: grid; gap: 18px; }
+.rs-explain-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.45; }
+.rs-explain section { display: grid; gap: 6px; }
+.rs-explain h3 { margin: 0; font-size: var(--t-sm); font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+.rs-explain p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.rs-explain ol { margin: 0; padding-left: 1.25em; display: grid; gap: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.rs-explain-none { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
 .rs-check-row:last-child { border-bottom: 0; }
 .rs-check-row.is-done .rp-check-main b { color: var(--ink-2); }
 .rs-check-row .rp-check-main { display: grid; gap: 2px; min-width: 0; }
