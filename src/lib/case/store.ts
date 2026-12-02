@@ -28,6 +28,11 @@ export interface SqlLike {
   transactionSync<T>(fn: () => T): T;
 }
 
+export type CaseRows = {
+  items: { kind: string; id: string; json: string }[];
+  singles: { key: string; json: string }[];
+};
+
 export class CaseError extends Error {
   constructor(public status: number, message: string, public code: string) {
     super(message);
@@ -43,6 +48,8 @@ const Q = {
   getItem: "SELECT json FROM items WHERE kind = ? AND id = ?",
   putItem: "INSERT OR REPLACE INTO items (kind, id, json) VALUES (?, ?, ?)",
   delItem: "DELETE FROM items WHERE kind = ? AND id = ?",
+  allItems: "SELECT kind, id, json FROM items ORDER BY kind, id",
+  allSingles: "SELECT key, json FROM singles ORDER BY key",
 } as const;
 export const CASE_QUERIES = Q;
 
@@ -74,6 +81,22 @@ export class CaseStore {
   private single<T>(key: string): T | null {
     const row = this.sql.exec<{ json: string }>(Q.getSingle, key)[0];
     return row ? (JSON.parse(row.json) as T) : null;
+  }
+
+  /** Every stored row, verbatim, for a deleted-case archive (see src/lib/case-archive). */
+  dump(): CaseRows {
+    return {
+      items: this.sql.exec<CaseRows["items"][number]>(Q.allItems).map(({ kind, id, json }) => ({ kind, id, json })),
+      singles: this.sql.exec<CaseRows["singles"][number]>(Q.allSingles).map(({ key, json }) => ({ key, json })),
+    };
+  }
+
+  /** Writes archived rows back into an empty case. The caller clears storage first. */
+  load(rows: CaseRows): void {
+    this.sql.transactionSync(() => {
+      for (const r of rows.singles) this.sql.exec(Q.putSingle, r.key, r.json);
+      for (const r of rows.items) this.sql.exec(Q.putItem, r.kind, r.id, r.json);
+    });
   }
 
   retire(): void {

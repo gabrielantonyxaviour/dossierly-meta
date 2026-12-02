@@ -1,3 +1,4 @@
+import { eraseAccountArchives } from "../case-archive/purge";
 import { retireAccountAddress } from "../inbound/address";
 import { caseKey } from "../people/identity";
 import { disconnectAll } from "../server/connections/delete";
@@ -19,6 +20,8 @@ export async function deleteAccount(env: Env, userId: string): Promise<void> {
   await disconnectAll(env, userId);
   await retireAccountAddress(env, userId);
   for (const key of keys) await wipeCaseStorage(env, key);
+  await eraseAccountArchives(env, userId);
   await env.DB.batch(personalDataStatements(env, userId, Date.now(), results.map(row => row.id)));
   for (const key of keys) await sweepDeletedAccount(env, userId, key);
+  await eraseAccountArchives(env, userId).catch(() => undefined);
 }

@@ -57,6 +57,8 @@ describe("account deletion review: in-flight writes", () => {
     const r2 = vi.spyOn(env.BLOBS, "list").mockResolvedValueOnce({ objects: [], truncated: false })
       .mockResolvedValueOnce({ objects: [], truncated: false })
       .mockResolvedValueOnce({ objects: [], truncated: false })
+      .mockResolvedValueOnce({ objects: [], truncated: false })
+      // Deleted cases' kept copies (archives/<account>/) are erased in the first pass too.
       .mockResolvedValueOnce({ objects: [], truncated: false }).mockRejectedValue(new Error("private R2 error"));
     const kv = vi.spyOn(env.CACHE, "list").mockResolvedValueOnce({ keys: [], list_complete: true })
       .mockResolvedValueOnce({ keys: [], list_complete: true }).mockRejectedValue(new Error("private KV error"));
@@ -65,7 +67,7 @@ describe("account deletion review: in-flight writes", () => {
     await expect(deleteAccount(env, id)).resolves.toBeUndefined();
     expect(caseWipe).toHaveBeenCalledTimes(2);
     expect(userWipe).toHaveBeenCalledTimes(2);
-    expect(r2).toHaveBeenCalledTimes(5);
+    expect(r2).toHaveBeenCalledTimes(7); // 4 case roots + archives, then the second-pass sweep and archive retry
     expect(kv).toHaveBeenCalledTimes(3);
     expect(log).toHaveBeenCalledTimes(4);
     expect(log.mock.calls.map(([, entry]) => entry.detail)).toEqual(

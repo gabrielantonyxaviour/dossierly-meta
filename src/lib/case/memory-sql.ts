@@ -34,6 +34,13 @@ export function memorySql(): SqlLike {
         case Q.putItem:
           items.set(k(b[0], b[1]), String(b[2]));
           return [];
+        case Q.allItems:
+          return [...items].map(([key, json]) => {
+            const [kind, id] = key.split("\u0000");
+            return { kind, id, json };
+          }).sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)) as T[];
+        case Q.allSingles:
+          return [...singles].map(([key, json]) => ({ key, json })).sort((a, b) => a.key.localeCompare(b.key)) as T[];
         case Q.delItem:
           items.delete(k(b[0], b[1]));
           return [];

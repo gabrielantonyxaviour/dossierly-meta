@@ -20,6 +20,8 @@
 
 .ob-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--deadline-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--deadline) 30%, transparent); }
 .ob-answer .ob-alert { margin-top: 0; }
+.ob-restore { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin: 4px 0 16px; padding: 12px 14px; border-radius: var(--r-md); background: var(--card); box-shadow: var(--e-1); }
+.ob-restore p { margin: 0; flex: 1 1 200px; }
 .ob-alert p { margin: 0; flex: 1 1 200px; font-size: 15px; }
 .ob-note { padding: 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 6px; }
 .ob-note p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; }

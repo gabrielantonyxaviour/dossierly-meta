@@ -5,7 +5,9 @@ import { getEnv, type Env, type DOStubLike } from "@/lib/server/env";
 import { DELETE_ALL_PATH, RETIRE_CASE_HEADER, deleteAllFromStub, handleDeleteAll } from "@/lib/server/do-delete";
 import { handleCaseRequest } from "./handler";
 import { memorySql } from "./memory-sql";
-import { CaseStore } from "./store";
+import { CaseStore, type SqlLike } from "./store";
+import { ARCHIVE_PATH, handleArchive } from "./archive-do";
+import { dumpChat, loadChat } from "../assistant/chat-dump";
 import { ChatStore } from "../assistant/store";
 import { localChatSql } from "../assistant/local-sql";
 import type { Collection, CaseItemMap, CaseSnapshot, Facts, Profile } from "./types";
@@ -13,12 +15,13 @@ import type { ResidenceAction } from "../residence/actions";
 
 export class CaseClientError extends ApiError {}
 
-type DevCase = { store: CaseStore; chat: ChatStore };
+type DevCase = { store: CaseStore; chat: ChatStore; chatSql: SqlLike };
 const dev = globalThis as unknown as { __caseDev?: Map<string, DevCase> };
 
 function openDev(): DevCase {
   const store = new CaseStore(memorySql());
-  return { store, chat: new ChatStore(localChatSql(), () => store.isRetired()) };
+  const chatSql = localChatSql();
+  return { store, chat: new ChatStore(chatSql, () => store.isRetired()), chatSql };
 }
 
 /** Stub for a user's CaseDO. Without the CASE_DO binding, non-production falls back to in-process memory. */
@@ -31,6 +34,15 @@ export function caseStub(userId: string, env: Env = getEnv()): DOStubLike {
   const s = entry;
   return { fetch: (input, init) => {
     const req = new Request(input, init);
+    if (new URL(req.url).pathname.startsWith(`${ARCHIVE_PATH}/`)) {
+      const current = () => stores.get(userId) ?? s;
+      return handleArchive(req, String(env.BRIDGE_SECRET ?? ""), {
+        dump: () => ({ v: 1, case: current().store.dump(), chat: dumpChat(current().chatSql) }),
+        reset: async () => { stores.set(userId, openDev()); },
+        load: (d) => { current().store.load(d.case); loadChat(current().chatSql, d.chat); },
+        exclusive: (fn) => fn(),
+      });
+    }
     if (new URL(req.url).pathname === DELETE_ALL_PATH) {
       return handleDeleteAll(req, env, async () => {
         stores.delete(userId);

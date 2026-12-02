@@ -10,6 +10,7 @@ import { LanguagePicker } from "@/components/LanguagePicker";
 import { ONBOARDING_FLOW, SetupWizard, setupFlow, stepTitle } from "@/components/app/residence/start/SetupWizard";
 import { wantsLetter } from "@/components/app/residence/start/YouExtra";
 import { CaseFile } from "./CaseFile";
+import { RestoreDeleted } from "./RestoreDeleted";
 import "@/components/residence/residence.css";
 import "@/components/app/residence/residence-app.css";
 import { track } from "@/lib/client/analytics";
@@ -72,6 +73,7 @@ function OnboardingSteps({ initial, profile, setProfile }: FormProps & { setProf
       <div className="ob-grid">
         <MobilePage actions="double" className="ob-talk">
           {at === 0 && <LanguagePicker compact className="ob-lang" />}
+          {at === 0 && <RestoreDeleted />}
           <ScreenTitle title={title} sub={sub || undefined} />
           {error && <div className="ob-alert" role="alert"><p>{error}</p></div>}
           <SetupWizard flow={flow} profile={profile} setProfile={setProfile} start={at} onStep={onStep}

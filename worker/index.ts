@@ -6,6 +6,7 @@ import { routeVoice } from "../src/lib/voice/server/route";
 import { runWatchTick } from "../src/lib/watch/tick";
 import { handleInbound, type InboundMessage } from "../src/lib/inbound/handle";
 import { runNightlyReviews } from "../src/lib/strategist";
+import { purgeArchives } from "../src/lib/case-archive/purge";
 
 export { UserDO } from "./user-do";
 export { CaseDO } from "./case-do";
@@ -49,6 +50,8 @@ export default {
     if (controller.cron === NIGHTLY_CRON) {
       // Muse Wonder reviews every case that changed in the last 24 h.
       ctx.waitUntil(withContext(env, ctx, () => runNightlyReviews(env as never)).then(() => undefined, () => undefined));
+      // Deleted cases are kept 30 days, then erased for good.
+      ctx.waitUntil(withContext(env, ctx, () => purgeArchives(env as never)).then(() => undefined, () => undefined));
     }
     const day = new Date(controller.scheduledTime).toISOString().slice(0, 10);
     try {

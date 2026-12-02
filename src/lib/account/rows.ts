@@ -39,6 +39,7 @@ export function personalDataStatements(env: Env, id: string, now: number, otherP
     q("DELETE FROM budgets WHERE scope = ?", `user:${id}`),
     q("DELETE FROM mcp_tokens WHERE account_id = ? OR case_user_id = ?", id, id),
     q("DELETE FROM household_members WHERE holder_id = ?", id),
+    q("DELETE FROM case_archives WHERE account_id = ?", id),
     q("UPDATE runs SET user_id = NULL, person_id = NULL WHERE user_id = ?", id),
     q("DELETE FROM account_discounts WHERE account_id = ? AND applied_purchase_id IS NULL", id),
     q("UPDATE account_discounts SET account_id = 'deleted' WHERE account_id = ?", id),
