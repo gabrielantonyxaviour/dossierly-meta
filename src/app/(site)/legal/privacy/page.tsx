@@ -44,6 +44,7 @@ export default async function PrivacyPolicy() {
             <tr><td>Audio from voice, Counter and calls</td><td>Your speech goes through Dossierly&apos;s server to OpenAI (or a backup speech service listed below), which turns it into text</td><td>Dossierly stores the transcript and summary, not the audio</td></tr>
             <tr><td>Mail you forward to your Dossierly address</td><td>Received by Cloudflare Email and read like any other letter</td><td>Only official mail is added to your case; you can change the address at any time</td></tr>
             <tr><td>Email and calendar</td><td>Read through your connection when you allow it</td><td>Only messages from Polish offices and your university are added to your case; dates go to your calendar after you confirm</td></tr>
+            <tr><td>Page visits and product events (for example a sign-up or a checkout opened)</td><td>Larinova&apos;s own analytics server (self-hosted Umami at analytics.larinova.com)</td><td>No cookies, no IP addresses stored and no personal data: only counts and short labels</td></tr>
             <tr><td>Chat history</td><td>This device</td><td>Kept in your browser; cleared when you sign out</td></tr>
           </tbody>
         </table>

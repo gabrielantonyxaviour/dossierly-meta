@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { call } from "./api";
 
 export type PaidPlan = "one_case" | "household_year";
@@ -28,7 +29,7 @@ export const billing = {
     call<Checkout>("/api/billing/checkout", {
       method: "POST",
       body: JSON.stringify({ plan, returnPath: "/plan?paid=1", ...(code?.promoCode ? { promoCode: code.promoCode } : {}), ...(code?.referralCode ? { referralCode: code.referralCode } : {}) }),
-    }),
+    }).then((r) => { if (r.ok) track("checkout_opened", { plan }); return r; }),
 };
 
 /** 19900 -> "199 zł"; 9950 -> "99,50 zł" (Polish decimal comma). */

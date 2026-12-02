@@ -49,6 +49,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   return (
     <html lang={LOCALE_TAGS[locale]} className={`${text.variable} ${mono.variable}`} data-theme="dark" style={{ colorScheme: "dark" }}>
+      <head>
+        <script defer src="https://analytics.larinova.com/script.js" data-website-id="7340ee37-1b0f-4f4d-9022-ed59e4318a36"
+          data-domains="dossierly.larinova.com" />
+      </head>
       <body><I18nProvider locale={locale}>{children}</I18nProvider></body>
     </html>
   );

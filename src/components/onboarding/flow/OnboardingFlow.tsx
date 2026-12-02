@@ -12,6 +12,7 @@ import { wantsLetter } from "@/components/app/residence/start/YouExtra";
 import { CaseFile } from "./CaseFile";
 import "@/components/residence/residence.css";
 import "@/components/app/residence/residence-app.css";
+import { track } from "@/lib/client/analytics";
 
 /**
  * Setup as a plain multi-step form (Gabriel, 18 Nov 2026: no voice here). Nine steps, one question group each;
@@ -61,6 +62,7 @@ function OnboardingSteps({ initial, profile, setProfile }: FormProps & { setProf
   const finish = async () => {
     const r = await flowApi.complete();
     if (!r.ok) { setError(failure(r) ?? t("saveFailed")); return; }
+    track("case_created");
     router.push(wantsLetter(profile.situation === "letter") ? "/app/look" : "/app");
   };
 

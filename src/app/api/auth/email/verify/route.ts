@@ -15,7 +15,8 @@ export async function POST(req: Request) {
     let body: unknown;
     try { body = JSON.parse(raw); } catch { throw new ApiError(400, "Request body must be JSON", "invalid_json"); }
     const result = await verifyEmailCode(env, req, emailVerifySchema.parse(body));
-    const response = await authResponse(env, result.userId, result.cookie);
+    const response = await authResponse(env, result.userId, result.cookie,
+      { newAccount: result.newAccount, trialStarted: result.trialStarted });
     response.headers.append("set-cookie", result.clearChallenge);
     return response;
   } catch (e) {

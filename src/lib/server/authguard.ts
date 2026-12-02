@@ -12,8 +12,9 @@ export async function limitAuth(env: Env, req: Request, bucket: string, limit = 
 }
 
 /** Response for a successful sign-up or sign-in: the me payload plus the session cookie. */
-export async function authResponse(env: Env, userId: string, cookie: string): Promise<Response> {
+export async function authResponse(env: Env, userId: string, cookie: string,
+  extra: { newAccount?: boolean; trialStarted?: boolean } = {}): Promise<Response> {
   const state = await loadUserState(env, userId);
   if (!state) throw new ApiError(500, "Could not load your account", "internal");
-  return Response.json(mePayload(state), { headers: { "set-cookie": cookie, "cache-control": "no-store" } });
+  return Response.json({ ...mePayload(state), ...extra }, { headers: { "set-cookie": cookie, "cache-control": "no-store" } });
 }

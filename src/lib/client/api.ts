@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import type { DictationLang } from "../voice/client/dictation-audio";
 import { personHeaders, resetActivePerson } from "./person";
 import { z } from "zod";
@@ -116,6 +117,9 @@ export async function verifyEmailCode(challengeId: string, code: string): Promis
     }),
   }).safeParse(r.data);
   if (!parsed.success) return { ok: false, status: 502, error: "Sign-in is temporarily unavailable." };
+  const extra = (r.data ?? {}) as { newAccount?: unknown; trialStarted?: unknown };
+  track(extra.newAccount === true ? "signed_up" : "signed_in");
+  if (extra.trialStarted === true) track("trial_started", { via: "email" });
   resetActivePerson();
   sessionPromise = Promise.resolve({ ok: true, data: withLegacy(parsed.data) });
   return { ok: true, data: parsed.data };
@@ -157,7 +161,8 @@ export const api = {
     post<WatchResult>("/api/watch", { turns: turns.slice(-12), language: c.profile.language, office: c.office, profile: maskProfile(c) }),
   wrap: (c: Case, turns: TurnInput[]) =>
     post<WrapResult>("/api/wrap", { turns: turns.slice(-80), language: c.profile.language, office: c.office, profile: maskProfile(c) }),
-  readLetter: (pages: string[], language: Language) => post<LetterRead>("/api/letters/read", { pages, language }),
+  readLetter: (pages: string[], language: Language) => post<LetterRead>("/api/letters/read", { pages, language })
+    .then((r) => { if (r.ok) track("document_uploaded", { kind: "letter", pages: pages.length }); return r; }),
   linkLetter: (c: Case, letter: Letter, deliveryDate: string) =>
     post<LetterLink>("/api/letters/link", { letter, deliveryDate, case: c, language: c.profile.language }),
   prepare: (c: Case, appointment: { office: string; purpose: string; date: string }) =>

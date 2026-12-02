@@ -88,9 +88,10 @@ export async function verifyEmailCode(env: Env, req: Request, input: unknown, no
   if (!consumed) throw expired();
   const current = row.attach_user_id ? await accountFromCookie(req.headers.get("cookie"), env) : null;
   const attachId = current?.accountId === row.attach_user_id ? row.attach_user_id : null;
+  const known = await env.DB.prepare("SELECT 1 AS x FROM email_identities WHERE email = ?").bind(row.email).first();
   const userId = await emailAccount(env, row.email, attachId, now);
   // Sign-up and sign-in alike: a whitelist entry applies once. A failure here must never block the sign-in.
   await applyWhitelist(env, userId, row.email, now).catch(() => false);
-  await applyEmailTrial(env, userId, row.email, now).catch(() => false);
-  return { userId, cookie: await sessionCookie(userId, env), clearChallenge: challengeCookie(env, "", 0) };
+  const trialStarted = await applyEmailTrial(env, userId, row.email, now).catch(() => false);
+  return { userId, newAccount: !known, trialStarted, cookie: await sessionCookie(userId, env), clearChallenge: challengeCookie(env, "", 0) };
 }

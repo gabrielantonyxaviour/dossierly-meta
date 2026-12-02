@@ -3,6 +3,7 @@ import type { PageContext } from "./store";
 
 /* The client half of /api/assistant/*. Every call carries the active person through the shell's fetch wrapper. */
 import { finalEventSchema, type Block, type FinalEvent, type MessageDto, type OriginPage, type Ref, type Suggestion, type ThreadDto } from "@/lib/assistant/schema";
+import { track } from "@/lib/client/analytics";
 
 export type { Block, OriginPage, Ref, Suggestion };
 export type Message = MessageDto;
@@ -55,6 +56,7 @@ export async function runTurn(input: TurnInput, on: { stage: (key: string, param
     body: JSON.stringify({ ...input, page_context: input.page_context && pageBody(input.page_context) }), signal,
   });
   if (!res.ok || !res.body) await json<never>(res);
+  track("assistant_message");
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buf = "";

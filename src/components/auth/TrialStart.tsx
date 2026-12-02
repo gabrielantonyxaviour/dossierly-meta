@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { call, friendlyError } from "@/lib/client/api";
+import { track } from "@/lib/client/analytics";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 
@@ -16,7 +17,7 @@ export function TrialStart({ token }: { token: string }) {
   const claim = async () => {
     const r = await call<{ endsAt: string }>("/api/trial/claim", { method: "POST", body: JSON.stringify({ token }) });
     setBusy(false);
-    if (r.ok) { setEndsAt(r.data.endsAt); return; }
+    if (r.ok) { track("trial_started", { via: "link" }); setEndsAt(r.data.endsAt); return; }
     const known: Record<string, string> = { trial_already: t("trialAlready"), trial_has_plan: t("trialHasPlan"), trial_expired: t("trialExpired"), trial_used_up: t("trialUsedUp"), trial_invalid: t("trialInvalid") };
     setError((r.code && known[r.code]) || friendlyError(r));
     setFinal(!!(r.code && known[r.code]));

@@ -11,6 +11,7 @@ import { TEST_LINES, TEST_LINES_VERSION } from "../clips";
 import { frames, Mic, Player } from "./audio";
 import type { AgentCall, AgentCallOptions, CallStatus, IntakeResult } from "./types";
 import { smoothedLevels } from "./levels";
+import { track } from "@/lib/client/analytics";
 
 export type { AgentCall, AgentCallOptions, CallStatus, IntakeResult } from "./types";
 
@@ -187,6 +188,7 @@ export function useAgentCall(opts: AgentCallOptions): AgentCall {
       });
       const data = (await res.json().catch(() => ({}))) as { path?: string; lang?: string; error?: string };
       if (!res.ok || !data.path) throw new Error(data.error ?? "Could not start the call");
+      track("voice_call_started", { mode: String(optsRef.current.mode ?? "call") });
       if (data.lang) setLang(data.lang);
       const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${data.path}`);
       sock.binaryType = "arraybuffer";
