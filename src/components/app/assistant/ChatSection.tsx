@@ -19,12 +19,12 @@ import { GuideSlot } from "./guide/AssistLayer";
 import { startWalkthrough, useRunUiActions } from "./guide/ui-actions";
 
 const FAILURE_KEY: Record<string, string> = {
-  stopped: "errStopped", offline: "errOffline", closed: "errOffline", over_budget: "errBudget",
+  stopped: "errStopped", offline: "errOffline", closed: "errOffline", over_budget: "errBudget", user_cap: "errMonthCap",
   rate_limited: "errBusy", models_disabled: "errPaused", daily_limit: "errDaily", not_in_case: "errMissing",
   load: "errLoad", thread_busy: "errBusy", chat_full: "errFull", chat_limit: "errChatLimit", invalid: "errFailed",
   model_error: "errFailed",
 };
-const FINAL = new Set(["daily_limit", "not_in_case", "chat_full", "chat_limit"]);
+const FINAL = new Set(["daily_limit", "user_cap", "not_in_case", "chat_full", "chat_limit"]);
 
 type Chip = NonNullable<Message["suggestions"]>[number];
 /** A chip's action: a route chip sends its label with the choice; a walkthrough chip starts the run with no turn. */

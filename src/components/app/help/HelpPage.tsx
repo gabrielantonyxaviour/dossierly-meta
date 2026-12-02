@@ -37,6 +37,7 @@ export function HelpPage() {
         <Card flush>
           <Row icon="sparkle" title={t("agentTitle")} sub={t("agentBody")} href="/legal/privacy" chevron />
           <Row icon="shield" title={t("guardTitle")} sub={`${t("guardBody")} ${t("guardLawyer")}`} />
+          <Row icon="chat" title={t("personTitle")} sub={t("personBody")} href="/app/help/person" chevron />
         </Card>
       </Section>
 

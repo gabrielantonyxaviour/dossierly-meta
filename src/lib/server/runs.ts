@@ -15,18 +15,22 @@ export type Run = {
   ranOn: RanOn;
 };
 
-export async function recordRun(env: Env, userId: string | null, run: Run, feature?: string): Promise<void> {
+export function runStatement(env: Env, userId: string | null, run: Run, feature?: string, ts = Date.now()) {
   const owner = userId === null ? null : splitCaseKey(userId);
-  await env.DB.prepare(
+  return env.DB.prepare(
     `INSERT INTO runs
       (id, user_id, person_id, ts, feature, model, ms, tokens_in, tokens_out, cached_tokens,
        cost_micro, ran_on, provider)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(
-    randomId("r"), owner?.accountId ?? null, owner?.personId ?? null, Date.now(), feature ?? null,
+    randomId("r"), owner?.accountId ?? null, owner?.personId ?? null, ts, feature ?? null,
     run.model, Math.round(run.ms), run.tokensIn, run.tokensOut,
     run.cachedTokens, Math.round(run.costUsd * 1_000_000), run.ranOn, run.provider ?? null,
-  ).run();
+  );
+}
+
+export async function recordRun(env: Env, userId: string | null, run: Run, feature?: string): Promise<void> {
+  await runStatement(env, userId, run, feature).run();
 }
 
 export async function listRuns(env: Env, userId: string, limit = 50) {

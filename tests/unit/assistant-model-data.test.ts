@@ -2,6 +2,7 @@ import "./assistant-nolive";
 import { AI_DIRECTED_TEXT_RULE } from "@/lib/safety";
 import { describe, expect, it } from "vitest";
 import { caseClient } from "@/lib/case/client";
+import { createAccountUser } from "@/lib/server/session";
 import { freshLocalEnv } from "@/lib/server/local";
 import { makeMasker } from "@/lib/assistant/masking";
 import { Ledger } from "@/lib/assistant/ledger";
@@ -152,6 +153,7 @@ describe("case fields through to a guarded reply", () => {
         ].join(" "));
       },
     ]);
+    await createAccountUser(f.env, f.account, "device");
     const result = await runTurn(deps(f.env, f.account, f.account, { fetch: provider.fetch, sample: true }),
       baseInput(), () => {});
     expect(result.text).toContain("The letter asks for a passport copy.");

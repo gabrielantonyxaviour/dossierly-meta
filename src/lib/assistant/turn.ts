@@ -61,6 +61,7 @@ export interface TurnDeps {
 
 const CODES: Record<string, [TurnErrorCode, number]> = {
   over_budget: ["over_budget", 429],
+  user_cap: ["user_cap", 429],
   models_disabled: ["models_disabled", 503],
   rate_limited: ["rate_limited", 429],
   chat_limit: ["chat_limit", 409],
@@ -157,7 +158,7 @@ export async function runTurn(deps: TurnDeps, request: TurnInput, emit: (e: Stag
   let meter: ReturnType<typeof turnMeter> | undefined;
   let committed = false;
   try {
-    meter = turnMeter(env, deps.userId, deps.signal, deps.fetch);
+    meter = turnMeter(env, deps.userId, deps.signal, deps.fetch, { accountId: deps.accountId, plan });
     const ledger = new Ledger(warsawToday(now));
     ledger.seedCaseDates(snapshot);
     const masker = makeMasker(snapshot);

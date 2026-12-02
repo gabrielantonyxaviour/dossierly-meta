@@ -57,3 +57,11 @@ export async function sendEmailCode(env: Env, email: string, code: string, chall
     throw new ApiError(503, "We could not send your code. Please try again later.", "email_unavailable");
   }
 }
+
+/** Notify each recipient independently. A delivery outage must not affect a saved support message. */
+export async function sendAdminNotice(env: Env, to: string[], subject: string, text: string): Promise<void> {
+  const binding = emailBinding(env);
+  if (!binding) return;
+  const from = { email: sender(env), name: "Dossierly" };
+  await Promise.allSettled([...new Set(to)].map(async email => binding.send({ to: email, from, subject, text })));
+}

@@ -49,6 +49,7 @@ export type ModelErrorCode =
   | "model_unavailable"
   | "invalid_output"
   | "over_budget"
+  | "user_cap"
   | "models_disabled"
   | "bad_request"
   /** The content-origin gate refused: real user content may not go to this provider (see gate.ts). */

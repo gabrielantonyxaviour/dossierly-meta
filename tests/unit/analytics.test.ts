@@ -39,7 +39,7 @@ describe("analytics", () => {
   });
 
   it("loads the Umami script in the root layout, counting only the production host", () => {
-    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    const layout = readFileSync("src/app/(main)/layout.tsx", "utf8");
     expect(layout).toContain('src="https://analytics.larinova.com/script.js"');
     expect(layout).toContain('data-website-id="7340ee37-1b0f-4f4d-9022-ed59e4318a36"');
     expect(layout).toContain('data-domains="dossierly.larinova.com"');

@@ -100,12 +100,14 @@ describe("a chat belongs to one person of one account", () => {
     expect(theirs.documents.some((d) => d.title === "Summons to complete the application")).toBe(true);
   });
 
-  it("keeps no chat table in D1, and sends no page text or history from the browser", async () => {
+  it("keeps assistant chats out of D1 and sends no page text or history from the browser", async () => {
     await ask(w.cookieA);
     const tables = (
       await w.env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
     ).results.map((t) => t.name);
-    expect(tables.filter((n) => /^chat_|thread|draft/.test(n))).toEqual([]);
+    expect(tables.filter((n) => /^chat_|thread|draft/.test(n))).toEqual(["support_threads"]);
+    expect(await w.env.DB.prepare("SELECT COUNT(*) AS n FROM support_messages").first()).toEqual({ n: 0 });
+    expect(await w.env.DB.prepare("SELECT COUNT(*) AS n FROM support_threads").first()).toEqual({ n: 0 });
     expect(tables).toContain("assistant_progress");
     const res = await turn(
       req("/api/assistant/turn", w.cookieA, "POST", {

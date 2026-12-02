@@ -5,13 +5,23 @@ export type AuditAction =
   | "whitelist.add" | "whitelist.remove" | "whitelist.used"
   | "promo.add" | "promo.disable" | "promo.used"
   | "trial.add" | "trial.remove" | "trial.disable" | "trial.started"
+  | "support.reply" | "support.close" | "support.reopen" | "support.read" | "settings.update"
   | "admin.denied";
 
 export type AuditEvent = { id: string; at: string; actor: string; action: AuditAction; subject: string; detail: string };
 
-export async function writeAudit(env: Env, actor: string, action: AuditAction, subject: string, detail = "", now = Date.now()): Promise<void> {
-  await env.DB.prepare("INSERT INTO audit_log (id, at, actor, action, subject, detail) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(randomId("au", 12), now, actor, action, subject.slice(0, 300), detail.slice(0, 600)).run();
+export function auditStatement(
+  env: Env, actor: string, action: AuditAction, subject: string, detail = "", now = Date.now(), onlyIfChanged = false,
+) {
+  const condition = onlyIfChanged ? " WHERE changes() > 0" : "";
+  return env.DB.prepare(`INSERT INTO audit_log (id, at, actor, action, subject, detail) SELECT ?, ?, ?, ?, ?, ?${condition}`)
+    .bind(randomId("au", 12), now, actor, action, subject.slice(0, 300), detail.slice(0, 600));
+}
+
+export async function writeAudit(
+  env: Env, actor: string, action: AuditAction, subject: string, detail = "", now = Date.now(),
+): Promise<void> {
+  await auditStatement(env, actor, action, subject, detail, now).run();
 }
 
 /** Newest first. */

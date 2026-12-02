@@ -41,6 +41,7 @@
   "errStopped": "Stopped.",
   "errOffline": "Couldn't reach Dossierly. Check your connection and retry.",
   "errBudget": "Mila has reached today's limit. She's back tomorrow; everything else still works.",
+  "errMonthCap": "You've used this month's AI allowance for your plan. Mila is back on the 1st; everything else still works.",
   "errBusy": "Lots of questions just now. Wait a few seconds and retry.",
   "errPaused": "Mila is paused right now. Try again shortly.",
   "errDaily": "Today's questions are used. They come back tomorrow.",

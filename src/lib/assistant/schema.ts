@@ -195,6 +195,7 @@ export type FinalEvent = z.infer<typeof finalEventSchema>;
  */
 export const TURN_ERROR_CODES = [
   "over_budget",
+  "user_cap",
   "rate_limited",
   "models_disabled",
   "daily_limit",
